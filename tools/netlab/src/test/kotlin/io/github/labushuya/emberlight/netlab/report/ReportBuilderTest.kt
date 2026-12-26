@@ -4,6 +4,9 @@ import io.github.labushuya.emberlight.netlab.capability.Capabilities
 import io.github.labushuya.emberlight.netlab.capability.DeviceFacts
 import io.github.labushuya.emberlight.netlab.capability.NetworkFact
 import io.github.labushuya.emberlight.netlab.capability.Transport
+import io.github.labushuya.emberlight.netlab.guest.ConnectPlan
+import io.github.labushuya.emberlight.netlab.guest.SecurityChoice
+import io.github.labushuya.emberlight.netlab.payload.PayloadSecurity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +50,8 @@ class ReportBuilderTest {
             timeline = listOf(TimelineEvent(0, "WLAN verbunden"), TimelineEvent(5_000, "WLAN getrennt")),
             heartbeatsMs = listOf(0, 60_000, 120_000, 300_000),
             runMs = 300_000,
+            hotspotMs = 90_000,
+            wifiAtStart = true,
         )
 
     private val guest =
@@ -124,5 +129,131 @@ class ReportBuilderTest {
         assertEquals("(leer)", ReportBuilder.maskSsid(""))
         assertEquals("A*** (1 Zeichen)", ReportBuilder.maskSsid("A"))
         assertEquals("******** (0 Zeichen)", ReportBuilder.maskPassphrase(""))
+    }
+
+    private fun reportOf(
+        host: HostRun? = null,
+        guest: GuestRun? = null,
+    ): String = ReportBuilder.build(meta, caps, RunSummary(Role.HOST, host, guest, null))
+
+    @Test
+    fun wifiIsNotEvaluableWhenItWasAlreadyOffAtStart() {
+        val report = reportOf(host = host.copy(wifiAtStart = false, timeline = emptyList()))
+        assertTrue(report.contains("Ergebnis: nicht auswertbar, WLAN war schon beim Start inaktiv"))
+        assertFalse(report.contains("WLAN blieb verbunden"))
+    }
+
+    @Test
+    fun wifiUnknownAtStartIsNotEvaluable() {
+        val report = reportOf(host = host.copy(wifiAtStart = null, timeline = emptyList()))
+        assertTrue(report.contains("Ergebnis: nicht auswertbar, WLAN-Zustand beim Start unbekannt"))
+    }
+
+    @Test
+    fun wifiStayedConnectedOnlyWhenConnectedAtStart() {
+        val report = reportOf(host = host.copy(timeline = emptyList()))
+        assertTrue(report.contains("Ergebnis: WLAN blieb verbunden"))
+    }
+
+    @Test
+    fun hotspotDurationIsNamedApartFromSessionRuntime() {
+        assertTrue(text.contains("Hotspot-Dauer: 1 min 30 s"))
+        assertTrue(text.contains("Messlauf: 5 min 0 s"))
+    }
+
+    @Test
+    fun guestSectionNamesChoicesAbortAndVisibility() {
+        val failed =
+            guest.copy(
+                connect =
+                    ConnectOutcome(
+                        ok = false,
+                        millis = null,
+                        error = ErrorKind.UNAVAILABLE_NETWORK,
+                        reason = null,
+                        abort = AbortReason.TIMEOUT,
+                    ),
+                plan = ConnectPlan.of(SecurityChoice.AUTO, 30, PayloadSecurity.TRANSITION),
+                visibility = TargetVisibility(VisibilityState.NOT_VISIBLE, null, 30_000, null, null, null),
+            )
+        val report = reportOf(guest = failed)
+        assertTrue(
+            report.contains(
+                "Auswahl: Verschlüsselung Automatisch, angefragt WPA2, Angabe im Code WPA2/WPA3-Übergang, Zeitlimit 30 s",
+            ),
+        )
+        assertTrue(report.contains("Verbindungsaufbau: fehlgeschlagen (Netz nicht verfügbar)"))
+        assertTrue(report.contains("Abbruch: Zeitlimit abgelaufen"))
+        assertTrue(report.contains("Zielnetz sichtbar: nein, 30 s beobachtet"))
+    }
+
+    @Test
+    fun visibleTargetLineNamesNoNetwork() {
+        val visible = TargetVisibility(VisibilityState.VISIBLE, 4_000, 10_000, "5 GHz", "WPA2", null)
+        val report = reportOf(guest = guest.copy(visibility = visible))
+        assertTrue(report.contains("Zielnetz sichtbar: ja, nach 4 s, Band 5 GHz, Verschlüsselung WPA2"))
+        assertFalse(report.contains(ssid))
+    }
+
+    @Test
+    fun earlyAbortIsNotPresentedAsKnownRefusal() {
+        val early =
+            guest.copy(
+                connect =
+                    ConnectOutcome(
+                        ok = false,
+                        millis = null,
+                        error = ErrorKind.UNAVAILABLE_NETWORK,
+                        reason = null,
+                        abort = AbortReason.EARLY_UNAVAILABLE,
+                    ),
+            )
+        val report = reportOf(guest = early)
+        assertTrue(
+            report.contains(
+                "Abbruch: vor Ablauf des Zeitlimits von Android abgebrochen, Grund nicht angegeben " +
+                    "(eine Ablehnung ist möglich, aber nicht belegbar)",
+            ),
+        )
+    }
+
+    @Test
+    fun cellularStatesAreKeptApartPerPhase() {
+        val cellular =
+            CellularReport(
+                simPresent = true,
+                samples =
+                    listOf(
+                        CellularSample(CellularPhase.BEFORE, CellularState.AVAILABLE, millis = 800, reason = null),
+                        CellularSample(
+                            CellularPhase.DURING,
+                            CellularState.FAILED,
+                            millis = null,
+                            reason = "Android stellt kein Mobilfunknetz bereit",
+                        ),
+                    ),
+            )
+        val report = reportOf(host = host.copy(cellular = cellular))
+        assertTrue(report.contains("SIM vorhanden: ja"))
+        assertTrue(report.contains("Mobilfunk vor dem Start: verfügbar, von Android nach 800 ms validiert"))
+        assertTrue(
+            report.contains("Mobilfunk während des Betriebs: ausgefallen (Android stellt kein Mobilfunknetz bereit)"),
+        )
+        assertTrue(report.contains("Mobilfunk nach dem Ende: nicht gemessen"))
+    }
+
+    @Test
+    fun missingSimIsShownAsNoSim() {
+        val cellular =
+            CellularReport(
+                simPresent = false,
+                samples =
+                    listOf(
+                        CellularSample(CellularPhase.BEFORE, CellularState.NO_SIM, millis = null, reason = null),
+                    ),
+            )
+        val report = reportOf(host = host.copy(cellular = cellular))
+        assertTrue(report.contains("SIM vorhanden: nein"))
+        assertTrue(report.contains("Mobilfunk vor dem Start: keine SIM"))
     }
 }

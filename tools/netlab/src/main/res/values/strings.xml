@@ -103,6 +103,7 @@
     <string name="payload_error_host">Die Adresse im Code ist ungültig.</string>
     <string name="payload_error_port">Der Port im Code ist ungültig.</string>
     <string name="payload_error_token">Der Schlüssel im Code ist ungültig.</string>
+    <string name="payload_error_security">Die Angabe zur Verschlüsselung im Code ist ungültig.</string>
 
     <string name="err_timeout">Zeitüberschreitung</string>
     <string name="err_refused">Verbindung abgelehnt</string>
@@ -113,4 +114,30 @@
     <string name="err_io">Netzfehler</string>
     <string name="err_other">anderer Fehler</string>
     <string name="err_none">kein Fehler</string>
+
+    <string name="guest_security_title">Verschlüsselung</string>
+    <string name="guest_security_auto">Automatisch</string>
+    <string name="guest_security_wpa2">WPA2</string>
+    <string name="guest_security_wpa3">WPA3</string>
+    <string name="guest_timeout_title">Zeitlimit für den Verbindungsaufbau</string>
+    <plurals name="guest_timeout_option">
+        <item quantity="one">%1$d Sekunde</item>
+        <item quantity="other">%1$d Sekunden</item>
+    </plurals>
+    <string name="guest_visibility_line">Zielnetz im WLAN-Scan: %1$s</string>
+    <string name="guest_abort_line">Abbruch: %1$s</string>
+    <string name="guest_abort_timeout">Zeitlimit abgelaufen</string>
+    <string name="guest_abort_early">vor Ablauf von Android abgebrochen, Grund nicht angegeben</string>
+    <string name="guest_abort_unknown">Grund unbekannt</string>
+
+    <string name="cellular_title">Mobilfunk</string>
+    <string name="cellular_sim">SIM vorhanden: %1$s</string>
+    <string name="cellular_line">%1$s: %2$s</string>
+    <string name="cellular_phase_before">vor dem Start</string>
+    <string name="cellular_phase_during">während des Betriebs</string>
+    <string name="cellular_phase_after">nach dem Ende</string>
+    <string name="cellular_state_none">keine SIM</string>
+    <string name="cellular_state_available">verfügbar</string>
+    <string name="cellular_state_failed">ausgefallen (%1$s)</string>
+    <string name="cellular_not_measured">nicht gemessen</string>
 </resources>

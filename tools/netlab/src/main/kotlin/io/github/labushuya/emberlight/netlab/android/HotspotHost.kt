@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.core.util.size
 import io.github.labushuya.emberlight.netlab.guest.GuestTracker
 import io.github.labushuya.emberlight.netlab.net.HotspotAddressPicker
+import io.github.labushuya.emberlight.netlab.payload.PayloadSecurity
 import io.github.labushuya.emberlight.netlab.report.HotspotFailure
 import io.github.labushuya.emberlight.netlab.report.HotspotOutcome
 import io.github.labushuya.emberlight.netlab.server.NetlabServer
@@ -21,6 +22,8 @@ import kotlin.coroutines.resume
 internal data class HostSession(
     val outcome: HotspotOutcome,
     val port: Int?,
+    /** Sicherheitsart für den Code. `null`, wenn Android sie nicht meldet. Dann wird nichts vermutet. */
+    val security: PayloadSecurity? = null,
 )
 
 /**
@@ -124,7 +127,7 @@ internal class HotspotHost(
                 interfaceName = choice?.interfaceName,
                 candidates = candidates.map { "${it.interfaceName}: ${it.address}" },
             )
-        session = HostSession(outcome, port)
+        session = HostSession(outcome, port, config.security)
         onEvent(
             if (choice == null) {
                 "Hotspot läuft, aber keine Adresse erkannt"
@@ -159,6 +162,7 @@ internal class HotspotHost(
         val passphrase: String?,
         val securityType: String?,
         val bands: List<String>?,
+        val security: PayloadSecurity?,
     )
 
     @Suppress("DEPRECATION")
@@ -170,6 +174,7 @@ internal class HotspotHost(
                 passphrase = soft.passphrase,
                 securityType = securityName(soft.securityType),
                 bands = bandNames(soft),
+                security = payloadSecurityOf(soft.securityType),
             )
         } else {
             val legacy = started.wifiConfiguration
@@ -178,7 +183,17 @@ internal class HotspotHost(
                 passphrase = legacy?.preSharedKey?.removeSurrounding("\""),
                 securityType = null,
                 bands = null,
+                security = null,
             )
+        }
+
+    /** Sicherheitsart für den Code. Unbekannte Typen ergeben `null`, damit nichts geraten wird. */
+    private fun payloadSecurityOf(type: Int): PayloadSecurity? =
+        when (type) {
+            SoftApConfiguration.SECURITY_TYPE_WPA2_PSK -> PayloadSecurity.WPA2
+            SoftApConfiguration.SECURITY_TYPE_WPA3_SAE_TRANSITION -> PayloadSecurity.TRANSITION
+            SoftApConfiguration.SECURITY_TYPE_WPA3_SAE -> PayloadSecurity.WPA3
+            else -> null
         }
 
     private fun securityName(type: Int): String =
