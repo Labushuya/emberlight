@@ -7,9 +7,11 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -31,6 +33,7 @@ class NetlabServer(
     private val running = AtomicBoolean(false)
     private var socket: ServerSocket? = null
     private var executor: ExecutorService? = null
+    private var acceptorDone: CountDownLatch? = null
     private val slots = Semaphore(MAX_CONCURRENT_CONNECTIONS)
 
     /** Gebundene Adresse nach dem Start, bei Port 0 mit dem tatsächlichen Port. */
@@ -62,17 +65,36 @@ class NetlabServer(
                     }
                 }
             executor = pool
-            pool.execute { acceptLoop(server, pool) }
+            val done = CountDownLatch(1)
+            acceptorDone = done
+            pool.execute {
+                try {
+                    acceptLoop(server, pool)
+                } finally {
+                    done.countDown()
+                }
+            }
         } catch (e: IOException) {
             running.set(false)
             throw e
         }
     }
 
+    /**
+     * Stoppt den Server und gibt den Port frei. Wartet, bis der Akzeptierer beendet ist: Ein Close während eines
+     * blockierenden accept() gibt den Socket erst zurück, wenn accept() abgebrochen ist (JDK). Ohne Warten könnte
+     * ein sofortiges Neubinden auf demselben Port noch am alten Lauscher scheitern.
+     */
     @Synchronized
     fun stop() {
         if (!running.compareAndSet(true, false)) return
         socket?.close()
+        try {
+            acceptorDone?.await(ACCEPTOR_STOP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        acceptorDone = null
         executor?.shutdownNow()
         socket = null
         executor = null
@@ -197,6 +219,7 @@ class NetlabServer(
         private const val BACKLOG = 32
         private const val MAX_CONCURRENT_CONNECTIONS = 32
         private const val READ_TIMEOUT_MS = 15_000
+        private const val ACCEPTOR_STOP_TIMEOUT_MS = 5_000L
         private const val NANOS_PER_MILLI = 1_000_000L
 
         /** Seite für den Browser-Test. Feste Inhalte, keine Eingabe, keine Skripte. */
