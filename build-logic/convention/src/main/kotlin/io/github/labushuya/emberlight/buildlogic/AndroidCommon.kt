@@ -42,7 +42,7 @@ internal fun VersionCatalog.library(alias: String) =
 /** Compile-SDK und minSdk. Gilt für Application- und Library-Module gleichermaßen. */
 internal fun CommonExtension.configureSdkLevels() {
     compileSdk {
-        version = release(EmberlightConfig.COMPILE_SDK)
+        version = release(EmberlightConfig.COMPILE_SDK) { minorApiLevel = EmberlightConfig.COMPILE_SDK_MINOR }
     }
     defaultConfig.minSdk = EmberlightConfig.MIN_SDK
 }
