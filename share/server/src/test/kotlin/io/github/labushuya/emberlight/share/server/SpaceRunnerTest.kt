@@ -483,6 +483,51 @@ class SpaceRunnerTest {
         }
 
     @Test
+    fun aBusyFixedPortOnResumeMovesTheSpaceSaysSoAndSavesTheNewPort() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.wifiNow = null
+            env.wifiFlow.emit(null)
+            runCurrent()
+            // Während der Pause belegt ein anderer Prozess den festen Port.
+            env.busyPort = FIXED_PORT
+
+            env.wifiNow = wifi
+            env.wifiFlow.emit(wifi)
+            runCurrent()
+
+            val running = env.state.value as RunState.Running
+            assertEquals(FAKE_PORT, running.port)
+            assertTrue("Die Adressänderung muss nach einer Fortsetzung sichtbar sein.", running.addressChanged)
+            assertEquals(listOf(FAKE_PORT), env.host.savedPorts)
+            assertEquals(FAKE_PORT, env.beats.load()?.port)
+        }
+
+    @Test
+    fun aResumeOnTheSameFixedPortChangesNothingVisible() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.wifiNow = null
+            env.wifiFlow.emit(null)
+            runCurrent()
+
+            env.wifiNow = wifi
+            env.wifiFlow.emit(wifi)
+            runCurrent()
+
+            val running = env.state.value as RunState.Running
+            assertEquals(FIXED_PORT, running.port)
+            assertFalse(running.addressChanged)
+            assertTrue(env.host.savedPorts.isEmpty())
+        }
+
+    @Test
     fun aPauseOfTheSystemIsRecordedWithItsStartAndDuration() =
         runTest {
             val env = Env(this)

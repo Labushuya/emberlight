@@ -794,6 +794,20 @@ internal class SpaceRunner(
                 host.onEvent(RunEvent.ResumeFailed)
                 return
             }
+        // Die Gäste haben den QR-Code mit dem Port vor der Pause. Weicht der Port ab, gilt dasselbe wie beim Start (ADR 0018,
+        // Entscheidung 8): Hinweis in der Oberfläche und der neue Port wird gemerkt, auch für den nächsten Start.
+        if (bound != paused.port) {
+            addressChanged = true
+            runBeat = runBeat?.copy(port = bound)?.also(beats::save)
+            if (setup.persisted) {
+                try {
+                    host.savePort(setup.spaceId, bound)
+                } catch (failure: Exception) {
+                    // Das Speichern scheitert: Der Server läuft trotzdem auf dem neuen Port, und der Hinweis bleibt. Beim nächsten
+                    // Start versucht der Server den alten Port erneut und weicht sonst wieder aus.
+                }
+            }
+        }
         phase = Phase.Running(setup, paused.opened, address, bound)
         publish(runningState(setup, bound, address, setup.startedAtMillis ?: clock.wallMillis()))
     }

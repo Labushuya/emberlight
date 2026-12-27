@@ -109,6 +109,7 @@ Quellen: die Testkataloge aus den PR-Beschreibungen von #30 (Paket 3.2), #32 (Pa
 
 - [ ] **4.12 WLAN aus und wieder an.** Handlung: WLAN am Gerät ausschalten, nach einer Weile wieder einschalten (gleiches Netz). Erwartet: Der Space pausiert, der Status bleibt „Läuft“, ein Banner erscheint. Nach der Rückkehr setzt der Space automatisch fort. Adresse und QR-Code bleiben gleich, ohne Hinweis. *(seit 3.3, PR #32 Punkt 13, mit PR #35 Punkt 16)*
 - [ ] **4.13 Anderes WLAN.** Handlung: Gerät in ein anderes WLAN wechseln. Erwartet: Benachrichtigung „Neues WLAN erkannt – Space hier fortsetzen?“. Erst die Bestätigung in der App ändert die Adresse. *(seit 3.3, PR #32 Punkt 14)*
+- [ ] **4.13a [Entwickler] Fester Port belegt beim Fortsetzen.** Handlung: Space läuft, WLAN aus. Den festen Port während der Pause durch einen anderen Prozess belegen lassen, dann WLAN wieder an. Auf dem Gerät schwer herstellbar, abgedeckt durch `SpaceRunnerTest.aBusyFixedPortOnResumeMovesTheSpaceSaysSoAndSavesTheNewPort`. Erwartet: Nach der Rückkehr des WLAN läuft der Space auf einem neuen Port, der Hinweis „Neue Adresse. Gäste brauchen den neuen QR-Code.“ steht im Space, der QR-Code zeigt die neue Adresse. *(Fix Port-Fortsetzen, Unit-Test; Gerät offen)*
 - [ ] **4.14 [Entwickler] WLAN-Verlust.** Handlung: `adb shell svc wifi disable`, dann `adb shell svc wifi enable`, Log prüfen. Erwartet: Pause und Fortsetzen im Log, Adresse unverändert. *(seit 3.3, PR #32, Entwickler-Prüfung)*
 
 ### Neustart nach Prozess-Tod
