@@ -929,6 +929,9 @@ internal class SpaceRunner(
         for (port in listOf(preferredPort, 0).distinct()) {
             try {
                 return server.start(serverConfig(port, address, setup))
+            } catch (cancelled: CancellationException) {
+                // Abbruch des Dienstes: kein Ausweichen auf einen anderen Port. Der Aufrufer räumt auf und reicht ihn weiter.
+                throw cancelled
             } catch (failure: Exception) {
                 // Nächster Versuch mit einem freien Port.
             }
