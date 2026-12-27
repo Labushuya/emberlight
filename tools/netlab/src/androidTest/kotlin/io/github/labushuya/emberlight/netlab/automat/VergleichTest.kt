@@ -155,7 +155,7 @@ class VergleichTest {
         }
     }
 
-    private fun uebergeben(
+    internal fun uebergeben(
         scenario: ActivityScenario<MainActivity>,
         model: NetlabViewModel,
         join: JoinPayload,
@@ -187,7 +187,7 @@ class VergleichTest {
         Automat.waitUntil(5_000) { model.state.value.guestPayload != null }
     }
 
-    private fun anfragen(
+    internal fun anfragen(
         ui: Ui,
         model: NetlabViewModel,
         join: JoinPayload,
