@@ -607,6 +607,28 @@ class SpaceRunnerTest {
         }
 
     @Test
+    fun aCancelWhileOpeningTheFixedPortRethrowsAndNeverFallsBackToAnotherPort() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.cancelledPort = FIXED_PORT
+
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            assertTrue("Der Abbruch muss den Verarbeiter beenden.", checkNotNull(env.runJob).isCancelled)
+            assertFalse("Ein Abbruch darf keinen Lauf starten.", env.state.value is RunState.Running)
+            val server = env.servers.single()
+            assertEquals(
+                "Nach einem Abbruch darf kein Ausweichport versucht werden.",
+                listOf(FIXED_PORT),
+                server.requestedPorts,
+            )
+            assertEquals(ServerState.Stopped, server.state.value)
+            assertEquals(listOf(spaceId), env.host.aborted)
+        }
+
+    @Test
     fun aPauseOfTheSystemIsRecordedWithItsStartAndDuration() =
         runTest {
             val env = Env(this)
@@ -1306,6 +1328,9 @@ class SpaceRunnerTest {
 
         /** Ein Port, der belegt ist: Bindung schlägt fehl. */
         var busyPort: Int? = null
+
+        /** Auf diesem Port kommt der Abbruch des Dienstes während des Öffnens an. */
+        var cancelledPort: Int? = null
         var inviteRenewed: Boolean = false
         private val stateFlow = MutableStateFlow<RunState>(RunState.Idle)
         val state: StateFlow<RunState> get() = stateFlow.asStateFlow()
@@ -1495,6 +1520,7 @@ class SpaceRunnerTest {
         private val startCount = AtomicInteger()
         private val stopCount = AtomicInteger()
         var refuseStarts = false
+        val requestedPorts = mutableListOf<Int>()
         val starts: Int get() = startCount.get()
         val stops: Int get() = stopCount.get()
 
@@ -1502,8 +1528,10 @@ class SpaceRunnerTest {
 
         override suspend fun start(config: ServerConfig): Int {
             startCount.incrementAndGet()
+            requestedPorts += config.port
             if (env.failStart || refuseStarts) throw IllegalStateException("Bindung verweigert")
             if (config.port != 0 && config.port == env.busyPort) throw IllegalStateException("Port belegt")
+            if (config.port != 0 && config.port == env.cancelledPort) throw CancellationException("Dienst beendet.")
             val port = if (config.port != 0) config.port else FAKE_PORT
             running.value = ServerState.Running(port)
             return port
