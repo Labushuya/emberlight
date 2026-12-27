@@ -84,6 +84,8 @@ class GuestAutomationTest {
                         Automat.report(prefix + "messung", "keine Ergebnisse")
                     }
                 }
+                // Netzzustand bei bestehender Verbindung: Standardnetz, Validierung (ohne Namen und Adressen).
+                if (connected) Automat.report(prefix + "netz", NetProbe.snapshot().text())
                 if (connected && holdLossSec > 0) {
                     watchLossAndReport(join, prefix, holdLossSec)
                 }
@@ -123,6 +125,7 @@ class GuestAutomationTest {
             val seen = lost.await(holdSec, TimeUnit.SECONDS)
             Automat.report(prefix + "verlustGesehen", Automat.yesNo(seen))
             Automat.report(prefix + "verlustEpochMs", if (seen) lostAtEpoch.toString() else "")
+            Automat.report(prefix + "netzNachVerlust", NetProbe.snapshot().text())
         } finally {
             cm.unregisterNetworkCallback(callback)
         }

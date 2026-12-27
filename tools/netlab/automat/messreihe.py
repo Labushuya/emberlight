@@ -27,6 +27,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 # adb aus dem PATH oder über NETLAB_ADB (Pfad zu adb.exe).
 ADB = os.environ.get("NETLAB_ADB", "adb")
@@ -105,6 +106,9 @@ class Lauf:
 def _instrument_once(g: Geraet, methode: str, args: dict[str, str], protokoll: Protokoll, lauf_id: str,
                      on_status=None) -> Lauf:
     teile = ["am", "instrument", "-w", "-r", "-e", "class", f"{TEST_CLASS}.{methode}"]
+    if os.environ.get("NETLAB_NO_HIDDEN") == "1":
+        # Versteckte WifiManager-Schnittstellen (Match-Callback) auf Android 10. Nur für die Zuordnungsmessung.
+        teile.insert(2, "--no-hidden-api-checks")
     for k, v in args.items():
         teile += ["-e", k, str(v)]
     teile.append(f"{TEST_PKG}/{RUNNER}")
@@ -342,6 +346,248 @@ def dfall(host_label: str, gast_label: str, geraete: dict[str, Geraet], prot: Pr
     return ergebnis
 
 
+ZUORDNUNG_VARIANTEN = ("a", "b", "c", "d")
+
+
+def zuordnung_paar(name: str, host_label: str, gast_label: str, geraete: dict[str, Geraet], prot: Protokoll,
+                   wlan_aus: bool = False) -> None:
+    """Ein Gastgeber, ein Gast. Jede Anfragevariante bekommt eine eigene Hotspot-Sitzung mit neuem Namen, sonst
+    verbindet Android nach einer Freigabe (Variante a) die Folgevarianten ohne Zuordnung. Nur Ja/Nein und Zahlen
+    ausgeben. Mit wlan_aus: WLAN des Gastes für die Messung aus (Diagnose). Danach immer an."""
+    gast = geraete[gast_label]
+    if wlan_aus:
+        wlan_schalten(gast, an=False)
+    try:
+        for v in ZUORDNUNG_VARIANTEN:
+            host = Gastgeber(geraete[host_label], prot, f"z-{name}-{v}-host", "HostAutomationTest#hostRun",
+                             {"holdSec": "600"})
+            try:
+                if not host.warte_auf_join():
+                    print(f"Paar {name} Variante {v}: Hotspot nicht bereit")
+                    continue
+                join = host.join
+                assert join is not None
+                s = instrument(gast, "MatchProbeTest#matchProbe",
+                               {"joinText": join, "variant": v, "timeoutSec": "90"}, prot, f"z-{name}-{v}").status
+                p = f"m.{v}."
+                print(f"Paar {name} Variante {v}: Treffer {s.get(p + 'treffer', '-')}, "
+                      f"Fenster zeigt Ziel {s.get(p + 'fenster.zielEnde', '-')}, "
+                      f"verbunden {s.get(p + 'verbunden', '-')}, Auswahl {s.get(p + 'auswahl', '-')}")
+            finally:
+                host.stoppen()
+                host.warten(90)
+    finally:
+        if wlan_aus:
+            wlan_schalten(gast, an=True)
+
+
+def uhr_versatz(g: Geraet) -> int:
+    """Versatz der Geräteuhr gegen den PC in ms (Gerät minus PC). adb-Aufruf zwischen zwei PC-Zeitpunkten geklammert."""
+    vor = time.time() * 1000
+    dev = int(g.shell("date +%s%3N", timeout=30).strip())
+    nach = time.time() * 1000
+    return round(dev - (vor + nach) / 2)
+
+
+def beitritt_serie(host_label: str, gast_label: str, geraete: dict[str, Geraet], prot: Protokoll, wdh: int) -> None:
+    """Netlab-Gastweg (Oberfläche, Systemdialog bestätigen, Messungen) mit je einer Hotspot-Sitzung pro Beitritt,
+    damit jede Verbindung neu zugeordnet wird. Der letzte Beitritt misst den Verlust nach dem Stopp des Gastgebers.
+    Die Verlustzeit wird um den Uhrenversatz beider Geräte gegen den PC korrigiert."""
+    gast = geraete[gast_label]
+    host_g = geraete[host_label]
+    for n in list(range(1, wdh + 1)) + ["verlust"]:
+        verlust = n == "verlust"
+        lauf = f"B-{host_label}-{gast_label}-{n}"
+        host = Gastgeber(host_g, prot, lauf + "-host", "HostAutomationTest#hostRun", {"holdSec": "900"})
+        try:
+            if not host.warte_auf_join():
+                print(f"Beitritt {host_label}->{gast_label} {n}: Hotspot nicht bereit")
+                continue
+            join = host.join
+            assert join is not None
+            # Der Gast-Weg der App bricht nach 30 s ab. Deshalb erst warten, bis der Hotspot im Scan sichtbar ist.
+            sicht = sichtbarkeit(gast, join, prot, lauf + "-sicht")
+            print(f"Sichtbar {host_label}->{gast_label} {n}: {sicht.get('scan.sichtbar', '-')}, "
+                  f"Sekunden {sicht.get('scan.sekunden', '-')}")
+            off_h = uhr_versatz(host_g) if verlust else 0
+            off_g = uhr_versatz(gast) if verlust else 0
+            r = gast_beitritt(gast, join, prot, lauf, measure=1, loss_s=120 if verlust else 0,
+                              host=host if verlust else None)
+            st = r["status"]
+            zeile = (f"Beitritt {host_label}->{gast_label} {n}: verbunden {'ja' if r['verbunden'] else 'nein'}, "
+                     f"Ms {r['ms'] if r['ms'] is not None else '-'}, gebunden {'ja' if r['gebunden'] else 'nein'}, "
+                     f"ungebunden {'ja' if r['ungebunden'] else 'nein'}, Upload {'ja' if r['upload'] else 'nein'}, "
+                     f"VPN {'ja' if r['vpn'] else 'nein'}, Fehler {r['fehler']}, "
+                     f"Netz {st.get('rep1.netz', '-')}")
+            if verlust:
+                stopp = _ms(host.status.get("stopEpochMs"))
+                if r["verlust_gesehen"] and r["verlust_epoch"] is not None and stopp is not None:
+                    korr = (r["verlust_epoch"] - off_g) - (stopp - off_h)
+                    zeile += f", Verlust {round(korr / 1000, 2)} s (uhrkorrigiert, Versatz {off_h}/{off_g} ms)"
+                else:
+                    zeile += ", Verlust nicht gesehen"
+                zeile += f", danach {st.get('rep1.netzNachVerlust', '-')}"
+            print(zeile)
+        finally:
+            host.stoppen()
+            host.warten(90)
+
+
+def reihe_paar(name: str, host_label: str, gast_label: str, variante: str, wdh: int,
+               geraete: dict[str, Geraet], prot: Protokoll) -> None:
+    """Wiederholungen des besten Wegs (Zuordnung über den Match-Callback). Je Wiederholung eine eigene
+    Hotspot-Sitzung, damit keine Freigabe aus der vorigen Verbindung wirkt. Misst Sekunden bis verbunden."""
+    gast = geraete[gast_label]
+    for n in range(1, wdh + 1):
+        host = Gastgeber(geraete[host_label], prot, f"R-{name}-{n}-host", "HostAutomationTest#hostRun", {"holdSec": "300"})
+        try:
+            if not host.warte_auf_join():
+                print(f"Reihe {name} {n}: Hotspot nicht bereit")
+                continue
+            join = host.join
+            assert join is not None
+            s = instrument(gast, "MatchProbeTest#matchProbe",
+                           {"joinText": join, "variant": variante, "timeoutSec": "60"}, prot, f"R-{name}-{n}").status
+            p = f"m.{variante}."
+            print(f"Reihe {name} {n} ({host_label}->{gast_label}, {variante}): verbunden {s.get(p + 'verbunden', '-')}, "
+                  f"Sekunden {round(int(s[p + 'verbundenMs']) / 1000, 1) if s.get(p + 'verbundenMs') else '-'}, "
+                  f"Treffer {s.get(p + 'treffer', '-')}, Trennung ms {s.get(p + 'trennungMs', '-')}")
+        finally:
+            host.stoppen()
+            host.warten(90)
+
+
+def join_teile(raw: str) -> tuple[str, str]:
+    """Liest SSID und Passwort aus dem Beitritts-Text. Die Werte bleiben im Speicher, sie werden nie ausgegeben."""
+    q = parse_qs(urlsplit(raw.strip()).query)
+    return q["ssid"][0], q["pass"][0]
+
+
+def netz_zeilen(g: Geraet, ssid: str | None) -> tuple[int, str | None, str | None]:
+    """Zählt die gespeicherten Netze. Liefert die Netz-ID des Test-Hotspots und die ID des aktuellen Netzes.
+    Die Zeilen selbst bleiben intern, nur Zahlen und IDs werden weitergegeben."""
+    zeilen = []
+    test_id = None
+    aktuell = None
+    for z in g.shell("cmd wifi list-networks", timeout=60).splitlines():
+        teile = z.split()
+        if not teile or not teile[0].isdigit():
+            continue
+        zeilen.append(teile[0])
+        if ssid and ssid in z:
+            test_id = teile[0]
+        if "CURRENT" in z:
+            aktuell = teile[0]
+    return len(zeilen), test_id, aktuell
+
+
+def wlan_eintrag(g: Geraet, raw: str, ssid: str, pw: str, prot: Protokoll, lauf_id: str, modus: str,
+                 host: Gastgeber | None = None) -> dict:
+    """Ein Beitritt über cmd wifi (normales WLAN). Modus `verfuegbar` misst den Verbindungsaufbau,
+    Modus `verlust` misst die Zeit vom Hotspot-Stopp bis zur Verlustmeldung."""
+    watch: dict[str, str] = {}
+    bereit = threading.Event()
+
+    def on_status(schluessel: str, wert: str) -> None:
+        if schluessel == "wlan.bereit":
+            bereit.set()
+
+    def beobachten() -> None:
+        args = {"joinText": raw, "mode": modus, "holdSec": "120" if modus == "verfuegbar" else "300"}
+        watch.update(instrument(g, "MatchProbeTest#wlanWatch", args, prot, lauf_id + "-watch", on_status).status)
+
+    t = threading.Thread(target=beobachten, daemon=True)
+    t.start()
+    ergebnis: dict = {"modus": modus}
+    if not bereit.wait(60):
+        ergebnis["ende"] = "beobachtung-nicht-bereit"
+        t.join(10)
+        return ergebnis
+    if modus == "verfuegbar":
+        t_start = time.time() * 1000
+        ergebnis["befehl"] = "ja" if wlan_verbinden(g, ssid, pw) else "nein"
+        t.join(150)
+        ver = _ms(watch.get("wlan.verfuegbarEpoch"))
+        ergebnis["verfuegbar"] = ver is not None
+        ergebnis["verbindenMs"] = round(ver - t_start) if ver is not None else None
+    else:
+        # Der Gast ist bereits verbunden. Der Gastgeber stoppt, danach misst der Verlust.
+        stopp_epoch = None
+        if host is not None:
+            host.stoppen()
+            host.warten(60)
+            stopp_epoch = _ms(host.status.get("stopEpochMs"))
+        t.join(330)
+        verlust = _ms(watch.get("wlan.verlorenEpoch"))
+        ergebnis["verlust"] = verlust is not None
+        ergebnis["verlustMs"] = round(verlust - stopp_epoch) if verlust and stopp_epoch else None
+    return ergebnis
+
+
+def wlan_verbinden(g: Geraet, ssid: str, pw: str) -> bool:
+    """Speichert und verbindet über cmd wifi. Der Befehl enthält das Passwort, er wird nie angezeigt oder gespeichert."""
+    befehl = "cmd wifi connect-network " + " ".join(shlex.quote(t) for t in [ssid, "wpa2", pw])
+    out = g.shell(befehl, timeout=90).lower()
+    return not any(w in out for w in ("fail", "error", "exception", "unknown"))
+
+
+def wlan_paar(host_label: str, gast_label: str, geraete: dict[str, Geraet], prot: Protokoll, wdh: int) -> None:
+    """WLAN-Beitritt: ein Gastgeber, ein Gast. Vorher und nachher wird die Zahl gespeicherter Netze verglichen."""
+    gast = geraete[gast_label]
+    lauf = f"w-{host_label}-{gast_label}"
+    vorher_anzahl, _, vorher_aktuell = netz_zeilen(gast, None)
+    print(f"WLAN {host_label} zu {gast_label}: gespeicherte Netze vorher {vorher_anzahl}")
+    host = Gastgeber(geraete[host_label], prot, lauf + "-host", "HostAutomationTest#hostRun", {"holdSec": "3600"})
+    ssid = pw = ""
+    try:
+        if not host.warte_auf_join():
+            print(f"WLAN {host_label} zu {gast_label}: Hotspot nicht bereit")
+            return
+        raw = host.join
+        assert raw is not None
+        ssid, pw = join_teile(raw)
+        _, bereits, _ = netz_zeilen(gast, ssid)
+        if bereits is not None:
+            print(f"WLAN {host_label} zu {gast_label}: Netz schon gespeichert, Abbruch ohne Änderung")
+            return
+        for n in range(1, wdh + 1):
+            e = wlan_eintrag(gast, raw, ssid, pw, prot, f"{lauf}-{n}", "verfuegbar")
+            _, eigene, _ = netz_zeilen(gast, ssid)
+            if eigene is not None:
+                # Nur der eigene Eintrag, über seine ID, und erst nach dem Treffer auf den Test-Hotspot.
+                g_aktiv = instrument(gast, "GuestAutomationTest#networkState",
+                                     {"label": f"{lauf}-{n}-nachVerbindung"}, prot, f"{lauf}-{n}-netz")
+                print(f"WLAN {host_label} zu {gast_label} Wdh {n}: Befehl {e.get('befehl', '-')}, "
+                      f"verfuegbar {'ja' if e.get('verfuegbar') else 'nein'}, Ms {e.get('verbindenMs', '-')}, "
+                      f"Netz {g_aktiv.status.get(f'netz.{lauf}-{n}-nachVerbindung', '-')}")
+                wlan_vergessen(gast, eigene)
+            else:
+                print(f"WLAN {host_label} zu {gast_label} Wdh {n}: kein eigener Eintrag gefunden")
+        # Verlust: Gast verbindet, Hotspot stoppt, Zeit bis zur Verlustmeldung.
+        e = wlan_eintrag(gast, raw, ssid, pw, prot, f"{lauf}-verlust", "verfuegbar")
+        if e.get("verfuegbar"):
+            _, eigene, _ = netz_zeilen(gast, ssid)
+            e = {**e, **wlan_eintrag(gast, raw, ssid, pw, prot, f"{lauf}-verlust", "verlust", host=host)}
+            print(f"WLAN {host_label} zu {gast_label} Verlust: gesehen {'ja' if e.get('verlust') else 'nein'}, "
+                  f"Ms {e.get('verlustMs', '-')}")
+            if eigene is not None:
+                wlan_vergessen(gast, eigene)
+    finally:
+        if not host.beendet():
+            host.stoppen()
+            host.warten(60)
+        if ssid:
+            nachher_anzahl, rest, aktuell = netz_zeilen(gast, ssid)
+            if rest is not None:
+                print(f"WLAN {host_label} zu {gast_label}: eigener Eintrag noch vorhanden, nicht entfernt")
+            print(f"WLAN {host_label} zu {gast_label}: gespeicherte Netze nachher {nachher_anzahl}, "
+                  f"vorher {vorher_anzahl}, altes Netz wieder aktiv {'ja' if aktuell == vorher_aktuell else 'nein'}")
+
+
+def wlan_vergessen(g: Geraet, netz_id: str) -> None:
+    g.shell(f"cmd wifi forget-network {netz_id}", timeout=60)
+
+
 def funktionstest(geraete: dict[str, Geraet], prot: Protokoll) -> None:
     for label, g in geraete.items():
         lauf_id = f"funk-{label}"
@@ -363,6 +609,20 @@ def main() -> int:
     d = sub.add_parser("dfall")
     d.add_argument("--host", required=True)
     d.add_argument("--gast", required=True)
+    z = sub.add_parser("zuordnung")
+    z.add_argument("--paar", action="append", required=True, help="Name:Gastgeber:Gast")
+    z.add_argument("--wlan-aus", action="store_true", help="Gast-WLAN für die Messung aus (Diagnose)")
+    rr = sub.add_parser("reihe")
+    rr.add_argument("--paar", action="append", required=True, help="Name:Gastgeber:Gast:Variante")
+    rr.add_argument("--wdh", type=int, default=5)
+    b = sub.add_parser("beitritt")
+    b.add_argument("--host", required=True)
+    b.add_argument("--gast", required=True)
+    b.add_argument("--wdh", type=int, default=5)
+    w = sub.add_parser("wlan")
+    w.add_argument("--host", required=True)
+    w.add_argument("--gast", required=True)
+    w.add_argument("--wdh", type=int, default=5)
     args = parser.parse_args()
 
     geraete = geraete_finden()
@@ -376,6 +636,18 @@ def main() -> int:
         elif args.befehl == "paar":
             e = paar(args.name, args.host, args.gaeste, geraete, prot)
             zusammenfassung(e)
+        elif args.befehl == "zuordnung":
+            for eintrag in args.paar:
+                name, host_label, gast_label = eintrag.split(":")
+                zuordnung_paar(name, host_label, gast_label, geraete, prot, wlan_aus=args.wlan_aus)
+        elif args.befehl == "reihe":
+            for eintrag in args.paar:
+                name, host_label, gast_label, variante = eintrag.split(":")
+                reihe_paar(name, host_label, gast_label, variante, args.wdh, geraete, prot)
+        elif args.befehl == "beitritt":
+            beitritt_serie(args.host, args.gast, geraete, prot, args.wdh)
+        elif args.befehl == "wlan":
+            wlan_paar(args.host, args.gast, geraete, prot, args.wdh)
         elif args.befehl == "dfall":
             e = dfall(args.host, args.gast, geraete, prot)
             print(f"D {args.host}: Gast verbunden {'ja' if e.get('gast_verbunden') else 'nein'}, Ende {e.get('ende')}")
