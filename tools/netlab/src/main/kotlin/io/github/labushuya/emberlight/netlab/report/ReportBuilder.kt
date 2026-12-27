@@ -5,6 +5,7 @@ import io.github.labushuya.emberlight.netlab.capability.CapabilitySummary
 import io.github.labushuya.emberlight.netlab.capability.Flag
 import io.github.labushuya.emberlight.netlab.capability.NetworkFact
 import io.github.labushuya.emberlight.netlab.capability.Transport
+import io.github.labushuya.emberlight.netlab.guest.WifiScanRules
 
 /** Metadaten des Berichts. Der Zeitpunkt kommt von außen, damit der Aufbau deterministisch bleibt. */
 data class ReportMeta(
@@ -19,6 +20,9 @@ data class ReportMeta(
  * nie im Klartext im Bericht. Der Token steht nie im Bericht, weil er nicht Teil der Daten ist.
  */
 object ReportBuilder {
+    /** Erste Android-Version mit der automatischen Verbindung über `WifiNetworkSpecifier` (Stufe 1). */
+    private const val API_AUTO_CONNECT = 29
+
     fun build(
         meta: ReportMeta,
         caps: CapabilitySummary,
@@ -35,7 +39,7 @@ object ReportBuilder {
             appendLine()
             appendSection("Fähigkeiten", capabilityLines(caps))
             appendSection("M1 Gastgeber: Hotspot, mobile Daten und WLAN gleichzeitig", m1(caps, run))
-            appendSection("M2 Gast: WifiNetworkSpecifier, Netz-Bindung, mobile Daten parallel", m2(run))
+            appendSection("M2 Gast: WifiNetworkSpecifier, Netz-Bindung, mobile Daten parallel", m2(caps, run))
             appendSection(
                 "M3 Browser-Gast im Hotspot",
                 listOf("Manuell. Anleitung in tools/netlab/README.md, Abschnitt M3."),
@@ -96,24 +100,42 @@ object ReportBuilder {
         val lines = mutableListOf<String>()
         lines += "STA+AP-Betrieb laut Gerät: ${flagText(caps.staAp)}"
         lines += hotspotLines(host.hotspot)
-        lines += "Laufzeit: ${formatDuration(host.runMs)}"
+        lines += "Hotspot-Dauer: ${host.hotspotMs?.let { formatDuration(it) } ?: "nicht gestartet"} " +
+            "(vom Start bis zum Ende des Hotspots, bei laufendem Hotspot bis zum Bericht)"
+        lines += "Messlauf: ${formatDuration(host.runMs)} (vom Start der Sitzung bis zum Bericht)"
+        lines += cellularLines(host.cellular)
         lines += "Verlauf:"
         host.timeline.forEach { lines += "  ${formatTime(it.atMs)} ${it.text}" }
-        lines += "Ergebnis: ${wifiVerdict(host.timeline)}"
+        lines += "Ergebnis: ${wifiVerdict(host.timeline, host.wifiAtStart)}"
         return lines
     }
 
-    private fun m2(run: RunSummary): List<String> {
+    private fun m2(
+        caps: CapabilitySummary,
+        run: RunSummary,
+    ): List<String> {
         val guest = run.guest ?: return listOf("Keine Gast-Messung in diesem Lauf.")
         val lines = mutableListOf<String>()
+        guest.plan?.let { plan ->
+            lines += "Auswahl: ${plan.describe()}"
+            // Ab API 29 verbindet Netlab selbst. Darunter verbindet der Nutzer von Hand, die Wahl wirkt dann nicht.
+            if (caps.sdkInt < API_AUTO_CONNECT) {
+                lines +=
+                    "Hinweis: Verbindung von Hand. Die Verschlüsselungswahl wirkt hier nicht, das Zeitlimit prüft Netlab."
+            }
+        }
         val connect = guest.connect
         if (connect == null) {
             lines += "Verbindungsaufbau: nicht ausgeführt"
         } else {
             lines += "Verbindungsaufbau: ${if (connect.ok) "ok" else "fehlgeschlagen (${errorText(connect.error)})"}" +
                 (connect.millis?.let { ", $it ms" } ?: "")
+            connect.abort?.let { lines += "Abbruch: ${abortText(it)}" }
             connect.reason?.let { lines += "Hinweis Android: $it" }
         }
+        lines += guest.visibility?.let { "Zielnetz sichtbar: ${WifiScanRules.summary(it)}" }
+            ?: "Zielnetz sichtbar: nicht ausgewertet"
+        lines += cellularLines(guest.cellular)
         guest.bound.forEach { lines += probeText(it) }
         guest.upload?.let { lines += transferText(it) }
         guest.unbound?.let { lines += "Ungebunden (Standardnetz): ${probeText(it)}" }
@@ -124,6 +146,48 @@ object ReportBuilder {
         }
         return lines
     }
+
+    /** Die drei Mobilfunk-Zustände je Messzeitpunkt. Fehlt eine Messung, steht das ausdrücklich da. */
+    private fun cellularLines(report: CellularReport?): List<String> {
+        if (report == null) return listOf("Mobilfunk: nicht gemessen")
+        val sim =
+            when (report.simPresent) {
+                true -> "ja"
+                false -> "nein"
+                null -> "unbekannt"
+            }
+        return buildList {
+            add("SIM vorhanden: $sim")
+            CellularPhase.entries.forEach { phase ->
+                val sample = report.samples.lastOrNull { it.phase == phase }
+                add("Mobilfunk ${phaseLabel(phase)}: ${sample?.let { CellularRules.summary(it) } ?: "nicht gemessen"}")
+            }
+        }
+    }
+
+    private fun phaseLabel(phase: CellularPhase): String =
+        when (phase) {
+            CellularPhase.BEFORE -> "vor dem Start"
+            CellularPhase.DURING -> "während des Betriebs"
+            CellularPhase.AFTER -> "nach dem Ende"
+        }
+
+    /** Abbruchgrund in Klartext. Eine frühe Absage wird nicht als Ablehnung ausgegeben, weil sie nicht belegbar ist. */
+    private fun abortText(abort: AbortReason): String =
+        when (abort) {
+            AbortReason.TIMEOUT -> {
+                "Zeitlimit abgelaufen"
+            }
+
+            AbortReason.EARLY_UNAVAILABLE -> {
+                "vor Ablauf des Zeitlimits von Android abgebrochen, Grund nicht angegeben " +
+                    "(eine Ablehnung ist möglich, aber nicht belegbar)"
+            }
+
+            AbortReason.UNKNOWN -> {
+                "Grund unbekannt"
+            }
+        }
 
     private fun m4(run: RunSummary): List<String> {
         val guests = run.guests ?: return listOf("Keine Gästezählung in diesem Lauf.")
@@ -168,7 +232,8 @@ object ReportBuilder {
         val beats = host.heartbeatsMs
         val longestGapMs = beats.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0L
         return listOf(
-            "Laufzeit: ${formatDuration(host.runMs)}",
+            "Hotspot-Dauer: ${host.hotspotMs?.let { formatDuration(it) } ?: "nicht gestartet"}",
+            "Messlauf: ${formatDuration(host.runMs)}",
             "Lebenszeichen: ${beats.size}",
             "Längste Pause zwischen zwei Lebenszeichen: ${formatDuration(longestGapMs)}",
             "Grenze laut Konzept: 2 Minuten (Schwelle aus PLAN-M3).",
@@ -199,10 +264,31 @@ object ReportBuilder {
         }
     }
 
-    private fun wifiVerdict(timeline: List<TimelineEvent>): String {
-        val wifiLost = timeline.any { it.text.contains("WLAN getrennt") }
-        return if (wifiLost) "WLAN wurde durch den Hotspot getrennt (kein paralleles WLAN)" else "WLAN blieb verbunden"
-    }
+    /**
+     * Ergebnis zum WLAN. „Blieb verbunden“ gilt nur, wenn das WLAN vor dem Hotspot aktiv war. War es schon inaktiv oder
+     * ist der Ausgangszustand unbekannt, ist das Ergebnis nicht auswertbar.
+     */
+    private fun wifiVerdict(
+        timeline: List<TimelineEvent>,
+        wifiAtStart: Boolean?,
+    ): String =
+        when (wifiAtStart) {
+            false -> {
+                "nicht auswertbar, WLAN war schon beim Start inaktiv"
+            }
+
+            null -> {
+                "nicht auswertbar, WLAN-Zustand beim Start unbekannt"
+            }
+
+            true -> {
+                if (timeline.any { it.text.contains("WLAN getrennt") }) {
+                    "WLAN wurde durch den Hotspot getrennt (kein paralleles WLAN)"
+                } else {
+                    "WLAN blieb verbunden"
+                }
+            }
+        }
 
     private fun probeText(result: ProbeResult): String {
         val status =

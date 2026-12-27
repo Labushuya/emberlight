@@ -8,8 +8,11 @@ import java.util.Base64
 /**
  * Daten, die der Gastgeber per QR-Code an die Netlab-App des Gasts übergibt (Paket 4.0, Stufe 1).
  *
- * Format: `emberlight-netlab://join?v=1&ssid=…&pass=…&host=…&port=…&token=…`. Die Werte sind URL-kodiert. Die Daten
- * verlassen das Gerät nicht, der QR-Code wird lokal angezeigt und gescannt.
+ * Format: `emberlight-netlab://join?v=1&ssid=…&pass=…&host=…&port=…&token=…[&sec=…]`. Die Werte sind URL-kodiert. Die
+ * Daten verlassen das Gerät nicht, der QR-Code wird lokal angezeigt und gescannt.
+ *
+ * [security] ist optional. Codes ohne `sec` (ältere Gastgeber) bleiben lesbar und ergeben `null`. Das Schema-Präfix wird
+ * ohne Beachtung der Groß-/Kleinschreibung erkannt, alle übrigen Werte bleiben streng.
  *
  * Reine Funktion ohne Android-Abhängigkeit, damit sie unit-testbar bleibt.
  */
@@ -19,17 +22,19 @@ data class JoinPayload(
     val host: String,
     val port: Int,
     val token: String,
+    val security: PayloadSecurity? = null,
 ) {
     fun encode(): String {
         val query =
-            listOf(
-                "v" to VERSION.toString(),
-                "ssid" to ssid,
-                "pass" to passphrase,
-                "host" to host,
-                "port" to port.toString(),
-                "token" to token,
-            ).joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}" }
+            buildList {
+                add("v" to VERSION.toString())
+                add("ssid" to ssid)
+                add("pass" to passphrase)
+                add("host" to host)
+                add("port" to port.toString())
+                add("token" to token)
+                security?.let { add(SECURITY_KEY to it.code) }
+            }.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}" }
         return "$SCHEME://$AUTHORITY?$query"
     }
 
@@ -37,6 +42,7 @@ data class JoinPayload(
         const val SCHEME = "emberlight-netlab"
         const val AUTHORITY = "join"
         const val VERSION = 1
+        private const val SECURITY_KEY = "sec"
 
         /**
          * WPA2-Passphrase: 8 bis 63 Zeichen (IEEE 802.11i). Hotspot-Passwörter von Android liegen im selben Bereich.
@@ -63,9 +69,11 @@ data class JoinPayload(
         fun decode(raw: String): DecodeResult {
             val trimmed = raw.trim()
             val prefix = "$SCHEME://$AUTHORITY?"
-            if (!trimmed.startsWith(prefix)) return DecodeResult.Failure(PayloadError.WRONG_FORMAT)
+            if (!trimmed.regionMatches(0, prefix, 0, prefix.length, ignoreCase = true)) {
+                return DecodeResult.Failure(PayloadError.WRONG_FORMAT)
+            }
             val params =
-                parseQuery(trimmed.removePrefix(prefix)) ?: return DecodeResult.Failure(PayloadError.WRONG_FORMAT)
+                parseQuery(trimmed.substring(prefix.length)) ?: return DecodeResult.Failure(PayloadError.WRONG_FORMAT)
 
             if (params["v"] != VERSION.toString()) return DecodeResult.Failure(PayloadError.WRONG_VERSION)
             val ssid = params["ssid"]
@@ -86,7 +94,15 @@ data class JoinPayload(
             if (port !in PORT_MIN..PORT_MAX) return DecodeResult.Failure(PayloadError.INVALID_PORT)
             if (!TOKEN_PATTERN.matches(token)) return DecodeResult.Failure(PayloadError.INVALID_TOKEN)
 
-            return DecodeResult.Success(JoinPayload(ssid, pass, host, port, token))
+            val rawSecurity = params[SECURITY_KEY]
+            val security =
+                if (rawSecurity == null) {
+                    null
+                } else {
+                    PayloadSecurity.fromCode(rawSecurity)
+                        ?: return DecodeResult.Failure(PayloadError.INVALID_SECURITY)
+                }
+            return DecodeResult.Success(JoinPayload(ssid, pass, host, port, token, security))
         }
 
         /** Nur Ziffern-Punkt-Form, je Teil 0 bis 255. Keine Namen, keine IPv6-Adressen. */
@@ -130,6 +146,21 @@ data class JoinPayload(
     }
 }
 
+/** Sicherheitsart des Gastgeber-Hotspots, wie sie im Code steht (Feld `sec`). */
+enum class PayloadSecurity(
+    val code: String,
+) {
+    WPA2("wpa2"),
+    TRANSITION("transition"),
+    WPA3("wpa3"),
+    ;
+
+    companion object {
+        /** Exakter Vergleich, wie alle Werte im Code. Unbekannte Werte ergeben `null`. */
+        fun fromCode(code: String): PayloadSecurity? = entries.firstOrNull { it.code == code }
+    }
+}
+
 /** Gründe, warum ein Payload nicht gelesen werden kann. Die Oberfläche übersetzt sie. */
 enum class PayloadError {
     WRONG_FORMAT,
@@ -140,4 +171,5 @@ enum class PayloadError {
     INVALID_HOST,
     INVALID_PORT,
     INVALID_TOKEN,
+    INVALID_SECURITY,
 }

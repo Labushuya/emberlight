@@ -103,6 +103,7 @@
     <string name="payload_error_host">The address in the code is invalid.</string>
     <string name="payload_error_port">The port in the code is invalid.</string>
     <string name="payload_error_token">The key in the code is invalid.</string>
+    <string name="payload_error_security">The encryption setting in the code is invalid.</string>
 
     <string name="err_timeout">timeout</string>
     <string name="err_refused">connection refused</string>
@@ -113,4 +114,30 @@
     <string name="err_io">network error</string>
     <string name="err_other">other error</string>
     <string name="err_none">no error</string>
+
+    <string name="guest_security_title">Encryption</string>
+    <string name="guest_security_auto">Automatic</string>
+    <string name="guest_security_wpa2">WPA2</string>
+    <string name="guest_security_wpa3">WPA3</string>
+    <string name="guest_timeout_title">Time limit for connecting</string>
+    <plurals name="guest_timeout_option">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="guest_visibility_line">Target network in Wi-Fi scan: %1$s</string>
+    <string name="guest_abort_line">Abort: %1$s</string>
+    <string name="guest_abort_timeout">time limit expired</string>
+    <string name="guest_abort_early">Android cancelled before the limit, reason not given</string>
+    <string name="guest_abort_unknown">reason unknown</string>
+
+    <string name="cellular_title">Mobile data</string>
+    <string name="cellular_sim">SIM present: %1$s</string>
+    <string name="cellular_line">%1$s: %2$s</string>
+    <string name="cellular_phase_before">before start</string>
+    <string name="cellular_phase_during">during operation</string>
+    <string name="cellular_phase_after">after end</string>
+    <string name="cellular_state_none">no SIM</string>
+    <string name="cellular_state_available">available</string>
+    <string name="cellular_state_failed">failed (%1$s)</string>
+    <string name="cellular_not_measured">not measured</string>
 </resources>

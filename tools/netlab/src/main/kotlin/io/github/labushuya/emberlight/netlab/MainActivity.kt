@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
                         onDisconnectGuest = viewModel::disconnectGuest,
                         onBuildReport = viewModel::buildReport,
                         onCloseReport = viewModel::closeReport,
+                        onSecurityChoice = viewModel::chooseGuestSecurity,
+                        onTimeoutChoice = viewModel::chooseGuestTimeout,
                     )
                 }
             }
