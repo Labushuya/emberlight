@@ -36,11 +36,16 @@ internal data class HostSession(
 internal class HotspotHost(
     private val context: Context,
     private val onEvent: (String) -> Unit,
+    /** Wird aufgerufen, wenn Android den Hotspot selbst beendet. Ein Stopp durch Netlab löst es nicht aus. */
+    private val onSystemStop: () -> Unit,
 ) {
     private val wifi: WifiManager? = context.getSystemService(WifiManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var server: NetlabServer? = null
+
+    /** Gesetzt, sobald Netlab selbst stoppt. Dann ist ein späteres `onStopped` kein Ende durch das System. */
+    private var stopRequested = false
 
     val guests = GuestTracker()
 
@@ -54,6 +59,7 @@ internal class HotspotHost(
      */
     suspend fun start(token: String): HotspotOutcome {
         stop()
+        stopRequested = false
         guests.reset()
         val manager = wifi ?: return failed(HotspotFailure.GENERIC)
         return suspendCancellableCoroutine { continuation ->
@@ -76,7 +82,10 @@ internal class HotspotHost(
                         server?.stop()
                         server = null
                         session = null
-                        onEvent("Hotspot durch das System beendet")
+                        if (!stopRequested) {
+                            onEvent("Hotspot durch das System beendet")
+                            onSystemStop()
+                        }
                     }
                 }
             try {
@@ -91,6 +100,7 @@ internal class HotspotHost(
 
     /** Beendet Testserver und Hotspot. Ohne laufenden Hotspot ohne Wirkung. */
     fun stop() {
+        stopRequested = true
         server?.stop()
         server = null
         reservation?.close()

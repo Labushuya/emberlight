@@ -221,6 +221,9 @@ private fun HostScreen(
                 Text(stringResource(R.string.host_failed, failureText(outcome.failure)))
             }
         }
+        if (state.hostStoppedBySystem) {
+            Text(stringResource(R.string.host_stopped_by_system), color = MaterialTheme.colorScheme.error)
+        }
         if (state.hostActive) {
             HostDetails(state)
             Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.host_stop)) }

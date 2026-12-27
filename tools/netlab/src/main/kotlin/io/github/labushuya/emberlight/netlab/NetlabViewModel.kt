@@ -65,6 +65,8 @@ data class NetlabUiState(
     val role: Role = Role.NONE,
     val capabilities: CapabilitySummary? = null,
     val hostActive: Boolean = false,
+    /** Android hat den Hotspot beendet. Die Oberfläche zeigt einen Hinweis, bis der Gastgeber neu startet. */
+    val hostStoppedBySystem: Boolean = false,
     val hotspot: HotspotOutcome? = null,
     val hostPayload: JoinPayload? = null,
     val hostWifiQr: String? = null,
@@ -115,7 +117,12 @@ class NetlabViewModel(
     private var connectStartedAt = 0L
     private var guestCellularSamples = CopyOnWriteArrayList<CellularSample>()
 
-    private val host = HotspotHost(application) { text -> hostEvent(text) }
+    private val host =
+        HotspotHost(
+            application,
+            onEvent = { text -> hostEvent(text) },
+            onSystemStop = { onHotspotStoppedBySystem() },
+        )
     private val guest = GuestClient(application)
     private val scanner = TargetScanner(application)
     private val cellular = CellularProbe(application)
@@ -148,7 +155,7 @@ class NetlabViewModel(
     fun startHost() {
         if (_state.value.hostActive || _state.value.busy) return
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, hostCellular = null) }
+            _state.update { it.copy(busy = true, hostCellular = null, hostStoppedBySystem = false) }
             hostStartedAt = SystemClock.elapsedRealtime()
             hostRunStartedAt = hostStartedAt
             hostEvents = CopyOnWriteArrayList()
@@ -184,6 +191,18 @@ class NetlabViewModel(
                 measureCellular(Role.HOST, CellularPhase.DURING)
             }
         }
+    }
+
+    /**
+     * Android hat den Hotspot beendet (z. B. Zeitlimit des Systems). Der Code ist dann ungültig, also wird der
+     * Gastgeber-Zustand zurückgesetzt und der Hinweis gesetzt. Die Zeitlinie bleibt für den Bericht erhalten.
+     */
+    private fun onHotspotStoppedBySystem() {
+        hostJob?.cancel()
+        hostJob = null
+        if (hotspotStartedAt != null && hotspotEndedAt == null) hotspotEndedAt = hostLastAliveAt
+        _state.update { HostStopRules.afterSystemStop(it, hostEvents.toList()) }
+        viewModelScope.launch { measureCellular(Role.HOST, CellularPhase.AFTER) }
     }
 
     fun stopHost() {
@@ -233,7 +252,16 @@ class NetlabViewModel(
     fun connectGuest() {
         val current = _state.value
         val payload = current.guestPayload ?: return
-        val plan = ConnectPlan.of(current.guestSecurityChoice, current.guestTimeoutSeconds, payload.security)
+        // Ein frischer eigener Scan-Treffer hat Vorrang vor der Angabe im Code. Ohne Treffer gilt der Code.
+        val scanSecurity = WifiScanRules.freshPayloadSecurity(scanner.read(payload.ssid))
+        val plan =
+            ConnectPlan.of(
+                current.guestSecurityChoice,
+                current.guestTimeoutSeconds,
+                payload.security,
+                scanSecurity,
+                android.os.Build.VERSION.SDK_INT,
+            )
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -556,4 +584,25 @@ class NetlabViewModel(
         private const val WATCH_INTERVAL_MS = 3_000L
         private const val GUEST_ACTIVE_WINDOW_MS = 120_000L
     }
+}
+
+/** Zustandsübergänge, die ohne Android-Objekte testbar bleiben. */
+internal object HostStopRules {
+    /**
+     * Android hat den Hotspot beendet. Adresse, Code und QR-Codes gelten dann nicht mehr und verschwinden. Die
+     * Zeitlinie bleibt für den Bericht stehen.
+     */
+    fun afterSystemStop(
+        state: NetlabUiState,
+        timeline: List<TimelineEvent>,
+    ): NetlabUiState =
+        state.copy(
+            hostActive = false,
+            hostStoppedBySystem = true,
+            hostPayload = null,
+            hostWifiQr = null,
+            hostBrowserUrl = null,
+            guests = null,
+            hostTimeline = timeline,
+        )
 }

@@ -37,6 +37,7 @@ internal class GuestClient(
     context: Context,
 ) {
     private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
+    private val wifi: android.net.wifi.WifiManager? = context.getSystemService(android.net.wifi.WifiManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     /** Netz des Hotspots, sobald verbunden. Ohne Verbindung `null`. */
@@ -57,6 +58,8 @@ internal class GuestClient(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return failedConnect(ErrorKind.OTHER, "Automatische Verbindung ab Android 10")
         }
+        // WPA3-SAE meldet das Gerät selbst. Fehlt es, scheitert die Anfrage ohne Grund. Das wird vorher gesagt.
+        plan.unsupportedReason(saeSupported())?.let { return failedConnect(ErrorKind.OTHER, it) }
         val limitMs = plan.timeoutSeconds * 1_000L
         val startedAt = SystemClock.elapsedRealtime()
         return suspendCancellableCoroutine { continuation ->
@@ -125,6 +128,10 @@ internal class GuestClient(
             continuation.invokeOnCancellation { runCatching { manager.unregisterNetworkCallback(listener) } }
         }
     }
+
+    /** Unterstützt das Gerät WPA3-Personal (SAE)? Ohne WLAN-Dienst `false`. */
+    private fun saeSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifi?.isWpa3SaeSupported == true
 
     /**
      * Ab API 26 bis 28: wartet auf ein WLAN, dessen Adresse im Subnetz des Hotspots liegt. Der Nutzer verbindet sich

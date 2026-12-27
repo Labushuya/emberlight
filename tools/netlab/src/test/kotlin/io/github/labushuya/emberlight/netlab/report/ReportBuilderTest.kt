@@ -173,7 +173,7 @@ class ReportBuilderTest {
                         reason = null,
                         abort = AbortReason.TIMEOUT,
                     ),
-                plan = ConnectPlan.of(SecurityChoice.AUTO, 30, PayloadSecurity.TRANSITION),
+                plan = ConnectPlan.of(SecurityChoice.AUTO, 30, PayloadSecurity.TRANSITION, null, 34),
                 visibility = TargetVisibility(VisibilityState.NOT_VISIBLE, null, 30_000, null, null, null),
             )
         val report = reportOf(guest = failed)
