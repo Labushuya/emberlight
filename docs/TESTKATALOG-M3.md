@@ -1,30 +1,34 @@
 # Testkatalog Meilenstein 3 (kumulativ)
 
-Stand: 25.10.2026 (Vorab-Release `v0.3.0-rc.1`, Vorgänger `v0.3.0-alpha.2`). Dieser Katalog gehört zum Endtest der Nutzerin bzw. des Nutzers beim Vorab-Release `v0.3.0-rc.1` (siehe [PLAN-M3.md](PLAN-M3.md)). Er wird von jedem Paket fortgeschrieben und ist nach Funktionen gegliedert, nicht nach Paketen.
+Stand: 27.12.2026 (Vorab-Release `v0.3.0-rc.2`, Vorgänger `v0.3.0-rc.1`). Dieser Katalog gehört zum Endtest der Nutzerin bzw. des Nutzers beim Vorab-Release `v0.3.0-rc.2` (siehe [PLAN-M3.md](PLAN-M3.md)). Er wird von jedem Paket fortgeschrieben und ist nach Funktionen gegliedert, nicht nach Paketen.
 
 ## Endtest in Kürze
 
-Vorab-Version `v0.3.0-rc.1`, Testversion für die Gastgeber-Seite. **`v0.3.0-alpha.1` nicht mehr verwenden**: Dort blieb bei manchen Kamera-Fotos (z. B. Honor, zweiter Exif-Block APP10) der Standort erhalten. Die Reihenfolge ist nach Priorität geordnet. „**neu seit alpha.2**“ kennzeichnet, was in `v0.3.0-rc.1` gegenüber `v0.3.0-alpha.2` neu oder geändert ist. Ohne Kennzeichen: unverändert gegenüber alpha.2.
+Vorab-Version `v0.3.0-rc.2`, Testversion für die Gastgeber-Seite. **`v0.3.0-rc.1` nicht mehr verwenden**, ein Update auf rc.2 wird empfohlen. **`v0.3.0-alpha.1` nicht mehr verwenden**: Dort blieb bei manchen Kamera-Fotos (z. B. Honor, zweiter Exif-Block APP10) der Standort erhalten. Die Reihenfolge ist nach Priorität geordnet. „**neu seit rc.1**“ kennzeichnet, was in `v0.3.0-rc.2` gegenüber `v0.3.0-rc.1` neu oder geändert ist. „**neu seit alpha.2**“ bezieht sich auf den Stand vor rc.1. Ohne Kennzeichen: unverändert gegenüber rc.1.
 
 1. **Standort, zuerst** (unverändert): Ein eigenes Foto der Honor-Kamera mit Standort über den Browser hochladen (9.7). Die Kopie in einer Foto-App auf Standort prüfen: kein Standort.
-2. **Standort in MP4, HEIC und PNG** (neu seit alpha.2): Eigene Dateien über den Browser hochladen: Video mit GoPro-Spur (9.9), Video mit DJI- oder camm-Spur (9.10), HEIC mit Zusatzbild (9.11), PNG mit komprimiertem Textfeld (9.12). Erwartet: Die Dateien öffnen sich, der Standort ist entfernt.
-3. **Standort in der Gastgeber-App** (unverändert): Die Kopie im Detail ansehen, ohne Markierung „Standort enthalten“ (8.12, 9.6).
-4. **Faltdisplay: „Space starten“** (neu seit alpha.2): Aufgeklapptes Gerät, Detail eines Entwurfs, „Space starten“ reagiert sofort (4.28).
-5. **Start innerhalb des Nachlaufs und Abbrechen** (neu seit alpha.2): Neuer Start innerhalb von 60 Sekunden zeigt „Start abbrechen“ statt „Space beenden“ (4.27). Wartenden Start abbrechen, auf dem Telefon und auf dem Faltdisplay: „Start abgebrochen.“, der Space ist wieder Entwurf (4.29).
-6. **Übernahme in die Galerie** (neu seit alpha.2): Zwei Fotos und ein Video auswählen, übernehmen. Der Ordner `Pictures/Emberlight/<Space>` ist in der Galerie sichtbar (11.1, 11.2).
-7. **Vorschauen und Standort-Kennzeichen in der Übernahme** (neu seit alpha.2): Jede Kachel zeigt eine Vorschau, das Video trägt „Video“. Ein Foto mit „Standort enthalten“ ist deutlich markiert (11.14, 11.9).
-8. **Übernahme auf dem Faltdisplay** (neu seit alpha.2): Aufgeklappt, alle Knöpfe reagieren, „Alle“, „Nichts“, „Übernehmen“, „Abbrechen“ (11.11).
-9. **Übernahme nach Absturz** (neu seit alpha.2): Übernahme während des Kopierens beenden, danach neu starten. Keine halben Dateien in der Galerie, die neue Übernahme läuft durch (11.16).
-10. **Kacheln eines beendeten Space** (neu seit alpha.2): Fotos und Video antippen, das Video spielt ab. Eine Kachel ohne lokale Datei ist nicht antippbar (10.41).
-11. **„Jetzt löschen“ auf breitem Display** (neu seit alpha.2): Erinnerung antippen, Liste bleibt sichtbar, Bestätigung öffnet sich, „Zurück“ führt zur Galerie (10.46).
-12. **Meldungen statt stiller Fehler** (neu seit alpha.2): „Die Frist wurde nicht geändert.“ bei abgelehnter Frist. „Aus der Liste entfernen geht nur bei einem gelöschten Space.“ bei einem Umweg dorthin (10.43, 10.44).
-13. **Teildatei nach Absturz beim Löschen** (neu seit alpha.2, [Entwickler], Ausnahme zur Regel unten): Eine Datei `tmp-test.part` im Ordner eines gelöschten Space anlegen, App neu starten. Die Datei ist weg, Titelbild und Eintrag bleiben (10.40).
-14. **Teilnehmerzahl** (unverändert): Ein Gast erscheint live in der Teilnehmerliste und in der Zahl (5.16).
-15. **Gäste-Seite mit vielen Fotos** (unverändert): Scrollen, während Uploads laufen: flüssig, kein Neuladen (6.22).
+2. **Fortsetzen mit neuer Adresse** (neu seit rc.1, Ausnahme zur Entwicklerregel wie 10.40): Den festen Port während einer Pause durch einen anderen Prozess belegen lassen (Entwicklerweg), dann WLAN wieder an. Erwartet: Der Space läuft weiter, der Hinweis „Neue Adresse. Gäste brauchen den neuen QR-Code.“ steht im Space, der QR-Code zeigt die neue Adresse (4.13a).
+3. **Gäste im Browser nach dem Ktor-Update** (neu seit rc.1): Ein Gast öffnet den Link, gibt einen gültigen Namen ein, lädt ein Foto hoch und sieht die Medienliste (5.16, 7.1, 6.1).
+4. **Standort in MP4, HEIC und PNG** (neu seit alpha.2): Eigene Dateien über den Browser hochladen: Video mit GoPro-Spur (9.9), Video mit DJI- oder camm-Spur (9.10), HEIC mit Zusatzbild (9.11), PNG mit komprimiertem Textfeld (9.12). Erwartet: Die Dateien öffnen sich, der Standort ist entfernt.
+5. **Standort in der Gastgeber-App** (unverändert): Die Kopie im Detail ansehen, ohne Markierung „Standort enthalten“ (8.12, 9.6).
+6. **Faltdisplay: „Space starten“** (neu seit alpha.2): Aufgeklapptes Gerät, Detail eines Entwurfs, „Space starten“ reagiert sofort (4.28).
+7. **Start innerhalb des Nachlaufs und Abbrechen** (neu seit alpha.2): Neuer Start innerhalb von 60 Sekunden zeigt „Start abbrechen“ statt „Space beenden“ (4.27). Wartenden Start abbrechen, auf dem Telefon und auf dem Faltdisplay: „Start abgebrochen.“, der Space ist wieder Entwurf (4.29).
+8. **Übernahme in die Galerie** (neu seit alpha.2): Zwei Fotos und ein Video auswählen, übernehmen. Der Ordner `Pictures/Emberlight/<Space>` ist in der Galerie sichtbar (11.1, 11.2).
+9. **Vorschauen und Standort-Kennzeichen in der Übernahme** (neu seit alpha.2): Jede Kachel zeigt eine Vorschau, das Video trägt „Video“. Ein Foto mit „Standort enthalten“ ist deutlich markiert (11.14, 11.9).
+10. **Übernahme auf dem Faltdisplay** (neu seit alpha.2): Aufgeklappt, alle Knöpfe reagieren, „Alle“, „Nichts“, „Übernehmen“, „Abbrechen“ (11.11).
+11. **Übernahme nach Absturz** (neu seit alpha.2): Übernahme während des Kopierens beenden, danach neu starten. Keine halben Dateien in der Galerie, die neue Übernahme läuft durch (11.16).
+12. **Kacheln eines beendeten Space** (neu seit alpha.2): Fotos und Video antippen, das Video spielt ab. Eine Kachel ohne lokale Datei ist nicht antippbar (10.41).
+13. **„Jetzt löschen“ auf breitem Display** (neu seit alpha.2): Erinnerung antippen, Liste bleibt sichtbar, Bestätigung öffnet sich, „Zurück“ führt zur Galerie (10.46).
+14. **Meldungen statt stiller Fehler** (neu seit alpha.2): „Die Frist wurde nicht geändert.“ bei abgelehnter Frist. „Aus der Liste entfernen geht nur bei einem gelöschten Space.“ bei einem Umweg dorthin (10.43, 10.44).
+15. **Teildatei nach Absturz beim Löschen** (neu seit alpha.2, [Entwickler], Ausnahme zur Regel unten): Eine Datei `tmp-test.part` im Ordner eines gelöschten Space anlegen, App neu starten. Die Datei ist weg, Titelbild und Eintrag bleiben (10.40).
+
+Aus dem rc.1-Kopf entfallen die Punkte Teilnehmerzahl (5.16, jetzt in Punkt 3) und Gäste-Seite mit vielen Fotos (6.22). Beide bleiben in den Abschnitten 5 und 6 gültig.
+
+**Neu seit `v0.3.0-rc.1`:** Bibliotheks-Updates (u. a. Ktor 3.6.3 für Server und Gäste-Browser), Fortsetzen mit geänderter Adresse (4.13a).
 
 **Neu seit `v0.3.0-alpha.2`:** Standort-Bereinigung für MP4, HEIC und PNG (9.8 bis 9.12, 9.8 nur als Entwicklerlauf), Start abbrechen (4.27, 4.29, 4.30), Faltdisplay (4.28, 11.11), Übernahme in die Galerie (Abschnitt 11, Paket 3.7), Härtung (10.40 bis 10.47, 11.14 bis 11.18), schnellere CI (nicht nutzerrelevant).
 
-**Überspringen:** Punkte mit „[Entwickler]“, außer 10.40 aus der Liste oben, und Punkte mit „folgt“. Umgesetzte Punkte in denselben Abschnitten gelten dagegen.
+**Überspringen:** Punkte mit „[Entwickler]“, außer 10.40 und 4.13a aus der Liste oben, und Punkte mit „folgt“. Umgesetzte Punkte in denselben Abschnitten gelten dagegen.
 
 **Rückmeldung:** per Punktnummer, etwa „4.28 ok“ oder „9.9 Fehler: …“.
 
