@@ -130,7 +130,8 @@ internal class GuestClient(
     }
 
     /** Unterstützt das Gerät WPA3-Personal (SAE)? Ohne WLAN-Dienst `false`. */
-    private fun saeSupported(): Boolean = wifi?.isWpa3SaeSupported == true
+    private fun saeSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifi?.isWpa3SaeSupported == true
 
     /**
      * Ab API 26 bis 28: wartet auf ein WLAN, dessen Adresse im Subnetz des Hotspots liegt. Der Nutzer verbindet sich
