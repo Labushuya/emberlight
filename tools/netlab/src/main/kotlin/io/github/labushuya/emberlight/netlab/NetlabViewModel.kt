@@ -562,6 +562,8 @@ class NetlabViewModel(
 
     private fun guestEvent(text: String) {
         guestEvents += TimelineEvent(SystemClock.elapsedRealtime() - guestStartedAt, text)
+        // Live-Zeitlinie: der Automat liest den Stand während des Verbindungsaufbaus, nicht erst am Ende.
+        _state.update { it.copy(guestTimeline = guestEvents.toList()) }
         Log.i(LOG_TAG, "Gast: $text")
     }
 
