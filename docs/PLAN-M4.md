@@ -2,7 +2,7 @@
 
 **Vorläufig. Wird nach dem Prototyp 4.0 angepasst.** Die Pakete 4.1 bis 4.10 sind Vorschläge. Sie werden mit dem Messbericht aus Paket 4.0 überarbeitet. Bis dahin gilt im Konzept nichts als „unterstützt“ (KONZEPT-M4.md, Abschnitt 13).
 
-Stand: 25.10.2026.
+Stand: 25.10.2026. Ergänzt am 27.12.2026 um die Folgen aus der Messung (Abschnitt „Folgen aus der Messung 4.0“, Entscheidung offen).
 
 Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom 25.10.2026 und die Messkriterien (Abschnitt 13). Für den Stand von Meilenstein 3 gilt [PLAN-M3.md](PLAN-M3.md), Abschnitt „Abschluss Meilenstein 3“. Die Grundlage im Projekt ist [CLAUDE.md](../CLAUDE.md), Meilenstein 4.
 
@@ -22,6 +22,23 @@ Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom
 | 4.9 Profilumzug per Transfer-Space | Nachfolge-Erklärung, Sperre des alten Profils, Notfall-Widerruf | 4.3, 4.8 |
 | 4.10 Releases `v0.4.0` | alpha, rc, final, Endtest durch den Nutzer | 4.0 bis 4.9 |
 
+## Folgen aus der Messung 4.0 (Vorschlag, Entscheidung offen)
+
+Stand 27.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und Umfang der Pakete bleiben unverändert. Alle Punkte unten sind Vorschläge. Jeder braucht eine Entscheidung des Nutzers.
+
+- **4.0 Netlab-Prototyp:** Messung teilweise. Nicht gemessen sind M3, M4, M5, M7 und M8. M1 fehlt die Dauer von 30 Minuten, M9 die Korrektur des Uhrversatzes. *Entscheidung offen:* Messung vor 4.1 abschließen oder die offenen Punkte in 4.2 und 4.7 mitführen.
+- **4.1 QR-Format v2:** Vorschlag, ein Feld für das Verschlüsselungsverfahren aufzunehmen (WPA2-PSK oder WPA2/WPA3-Übergang). Die Gastgeber verschlüsseln unterschiedlich, und Android-10-Gäste brauchen die WPA3-Variante. *Entscheidung offen.*
+- **4.2 Hotspot-Modus:** Vorschlag, das Ende des Hotspots zuverlässiger zu erfassen (14 von 92 Sitzungen ohne eindeutige Bestätigung). Vorschlag, den Gastgeber zu warnen, wenn das Gerät sein WLAN während des Hotspots verliert (gemessen beim Xperia). Die Laufzeit erst festlegen, wenn M1 mit 30 Minuten gemessen ist. *Entscheidung offen.*
+- **4.3 Verschlüsselung:** Keine Änderung aus der Messung. Bestätigt ist, dass das Passwort allen Gästen bekannt ist. Das Verfahren zwischen den Apps bleibt offen (nicht gemessen).
+- **4.4 Gast-Modus, Beitritt:**
+  - Vorschlag, das Zeitlimit von 30 auf 60 Sekunden zu setzen. Gemessen: Verbindungsaufbau ab Start 6,4 bis 32,5 s, zwei von 33 Erfolgen über 30 s. Die Fehlschläge des Gast-Wegs der App erklärt die Zeit allein nicht. *Entscheidung offen.*
+  - Vorschlag, für Android-10-Gäste auf Übergangsnetzen einen WPA3-Weg vorzusehen. Gemessen nur über versteckte Systemschnittstellen. Der öffentliche Weg ist zu prüfen. *Entscheidung offen.*
+  - Vorschlag, den Gast-Weg über den Systemdialog zu überdenken (3 von 25). *Entscheidung offen.*
+  - Rückfallweg „normales WLAN“: gemessen nur programmatisch (5 von 5 verfügbar, Note 20 als Gastgeber, Xperia als Gast). Der Weg über das Systemmenü ist nicht gemessen. *Entscheidung offen.*
+- **4.5 Gast-Modus, Space und 4.8 bis 4.10:** keine Folgen aus der Messung.
+- **4.6 Geräte-Check, Auswege, Diagnose:** Der Verlust des Hotspots beim Gast ist in 2 von 2 Fällen erkannt, die Erklärung für den Gast ist nicht gemessen. Die Kategorien des Verbindungstests bleiben unverändert. VPN (M5) bleibt offen.
+- **4.7 Browser-Fallback:** M3 und M7 sind offen. Ohne Messung keine Festlegung zur Grenze.
+
 ## Pakete im Einzelnen
 
 ### 4.0 Netlab-Prototyp und Messung
@@ -40,6 +57,7 @@ Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom
   - Messbericht `docs/MESSUNG-M4.md` mit je Gerät: Modell, Android-Version, Ergebnis je Messpunkt gegen die Kriterien aus Abschnitt 13.
   - Die Schwellen aus Abschnitt 13 sind vom Nutzer bestätigt, bevor sie als Maßstab gelten.
   - Dieser Plan ist nach der Messung angepasst (Gästezahl, Browser-Grenze, Verschlüsselungsverfahren, Stufen).
+  - Messstand 27.12.2026: teilweise, siehe [MESSUNG-M4.md](MESSUNG-M4.md).
 
 ### 4.1 QR-Format v2 und Einladung offline
 
