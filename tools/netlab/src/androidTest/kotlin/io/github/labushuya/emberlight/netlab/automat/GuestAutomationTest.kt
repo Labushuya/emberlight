@@ -78,12 +78,9 @@ class GuestAutomationTest {
                     continue
                 }
 
-                // Altes Fenster der Einstellungen (von einem früheren Versuch offen geblieben) schließen, nur auf Anweisung.
+                // Ein Fenster eines früheren Versuchs verdeckt sonst die neue Anfrage.
                 if (altesFensterSchliessen) {
-                    Automat.report(prefix + "knopfWoerter", ui.dialogWoerter())
-                    val geschlossen = ui.dismissStaleSettingsDialog()
-                    Automat.report(prefix + "altesFensterGeschlossen", Automat.yesNo(geschlossen))
-                    SystemClock.sleep(1_000)
+                    Automat.report(prefix + "keinAltesFenster", Automat.yesNo(Systemfenster.schliessen()))
                 }
                 // Der Tipp zählt erst, wenn die App den Verbindungsablauf startet (busy). Sonst Tastatur schließen, neu tippen.
                 var verbindenVersuche = 0
@@ -201,6 +198,8 @@ class GuestAutomationTest {
                 if (connected) ui.tap(listOf(GUEST_DISCONNECT), timeoutMs = 10_000)
                 Automat.report(prefix + "getrennt", Automat.yesNo(!model.state.value.guestConnected))
             } finally {
+                // Kein Fenster liegen lassen: Beim Ende des Testprozesses bliebe es offen und träfe den nächsten Versuch.
+                Automat.report(prefix + "endeKeinFenster", Automat.yesNo(Systemfenster.schliessen()))
                 scenario.close()
             }
             SystemClock.sleep(3_000)

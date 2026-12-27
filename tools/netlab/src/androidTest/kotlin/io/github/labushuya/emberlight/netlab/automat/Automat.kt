@@ -171,6 +171,9 @@ internal class Ui {
             val target = clickableOf(found) ?: return@waitUntil false
             // Deaktivierter Knopf: Der Tipp hätte keine Wirkung. Warten, bis er aktiv ist.
             if (requireEnabled && !target.isEnabled) return@waitUntil false
+            // Erst die Accessibility-Aktion: sie trifft den Knoten selbst. Eine Bildschirmkoordinate kann unter der
+            // Navigationsleiste liegen, dort wird die Geste "Zurück" ausgelöst statt des Knopfes.
+            if (target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return@waitUntil true
             val bounds = Rect()
             target.getBoundsInScreen(bounds)
             val screenHeight = Automat.device.displayHeight
