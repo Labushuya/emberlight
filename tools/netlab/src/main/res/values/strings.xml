@@ -41,6 +41,7 @@
     <string name="host_starting">Hotspot startet …</string>
     <string name="host_stop">Hotspot beenden</string>
     <string name="host_failed">Hotspot konnte nicht starten: %1$s</string>
+    <string name="host_stopped_by_system">Android hat den Hotspot beendet. Bitte neu starten, der Code ist nicht mehr gültig.</string>
     <string name="host_running">Hotspot läuft</string>
     <string name="host_ssid">Netzname (SSID): %1$s</string>
     <string name="host_password">Passwort: %1$s</string>

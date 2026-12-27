@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.netlab.guest
 
+import io.github.labushuya.emberlight.netlab.payload.PayloadSecurity
 import io.github.labushuya.emberlight.netlab.report.TargetVisibility
 import io.github.labushuya.emberlight.netlab.report.VisibilityState
 
@@ -107,6 +108,28 @@ object WifiScanRules {
             in 5925..7125 -> "6 GHz"
             else -> null
         }
+
+    /**
+     * Verschlüsselung für die Anfrage aus einer frischen Abfrage. `null`, wenn kein aktueller Treffer des Zielnetzes
+     * vorliegt oder der Capability-Text keine passende Art zeigt.
+     */
+    fun freshPayloadSecurity(reading: ScanReading): PayloadSecurity? {
+        val readable = reading as? ScanReading.Readable ?: return null
+        val fresh = readable.targets.firstOrNull { it.ageMs in 0..MAX_SCAN_AGE_MS } ?: return null
+        return payloadSecurityOf(fresh.capabilities)
+    }
+
+    /** Art für den Code und die Anfrage. Enterprise (EAP) und unbekannte Texte ergeben `null`, damit nichts geraten wird. */
+    fun payloadSecurityOf(capabilities: String): PayloadSecurity? {
+        val caps = capabilities.uppercase()
+        return when {
+            "EAP" in caps -> null
+            "SAE" in caps && ("PSK" in caps || "WPA2" in caps) -> PayloadSecurity.TRANSITION
+            "SAE" in caps -> PayloadSecurity.WPA3
+            "PSK" in caps || "WPA2" in caps || "RSN" in caps -> PayloadSecurity.WPA2
+            else -> null
+        }
+    }
 
     /**
      * Verschlüsselungsart aus dem Capability-Text eines Scan-Eintrags. Der Übergang (SAE zusammen mit PSK oder WPA2) wird
