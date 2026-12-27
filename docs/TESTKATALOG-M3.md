@@ -379,6 +379,9 @@ Eigenständiges Messwerkzeug unter `tools/netlab`, getrennt von der Haupt-App. D
 - [x] **13.6 Bericht.** `ReportBuilderTest`: Abschnitte M1–M9, Maskierung von SSID und Passwort, Durchsatz, Gästezählung.
 - [x] **13.7 Bedienung.** `NetlabScreensTest`: Touch-Injection auf Telefon- und Faltdisplay-Größe (`w673dp-h728dp`).
 - [x] **13.8 Isolation.** `checkNetlabIsolation`: Das Modul erreicht keine Module der Haupt-App. `checkNoPlayServices` ist grün.
+- [x] **13.17 Adresse des Hotspots.** `AwaitHotspotAddressTest`, `HotspotHostTest`: Adresse kommt verspätet, nie oder der Start wird abgebrochen, Heim-WLAN wird nie gewählt.
+- [x] **13.18 Zweite Sitzung.** `HotspotHostTest`: neue Zugangsdaten, alte Reservation geschlossen, verspätetes Stopp-Ereignis ohne Wirkung.
+- [x] **13.19 Verlust, WLAN aus, neuer Beitritt.** `GuestRulesTest`, `GuestViewModelTest`, `NetlabScreensTest`: Verlustanzeige, abgebrochene Messung, WLAN-Hinweis, Abbrechen, Rückfrage bei „Zurück“.
 
 ### 13b Gerätetests (Nutzer, mit zwei Geräten)
 
@@ -387,6 +390,10 @@ Eigenständiges Messwerkzeug unter `tools/netlab`, getrennt von der Haupt-App. D
 - [ ] **13.11 Ungebundener Ping (M2, M3).** Handlung: Gast-Lauf bei aktiven mobilen Daten. Erwartet: Befund wird im Bericht ehrlich ausgewiesen (ok oder fehlgeschlagen mit Grund).
 - [ ] **13.12 Browser-Gast (M3, M7).** Handlung: Gerät ohne App scannt WLAN-QR und Browser-QR. Erwartet: Seite zeigt „Verbunden“.
 - [ ] **13.13 Gästezahl (M4).** Handlung: Gäste schrittweise zuschalten. Erwartet: Zähler stimmt mit den Geräten überein.
-- [ ] **13.14 Ende und Verlust (M9).** Handlung: Gastgeber beendet den Hotspot. Erwartet: Gast sieht „Hotspot-Verbindung verloren“, der Bericht erklärt es.
+- [ ] **13.14 Ende und Verlust (M9).** Handlung: Gastgeber beendet den Hotspot. Erwartet: Gast sieht „Verbindung verloren“ und kann neu verbinden, im Verlauf steht „Hotspot-Verbindung verloren“, der Bericht erklärt es.
+- [ ] **13.20 Adresse bei ausgeschaltetem WLAN.** Handlung: Gastgeber mit ausgeschaltetem WLAN startet den Hotspot. Erwartet: höchstens 10 s „Adresse wird ermittelt“, danach QR-Codes, sonst eine klare Fehlermeldung.
+- [ ] **13.21 Gast mit ausgeschaltetem WLAN.** Handlung: „Mit Hotspot verbinden“. Erwartet: „WLAN ist aus“ mit Knopf zu den Einstellungen, kein Hinweis auf ein altes Fenster.
+- [ ] **13.22 Zurück beim Gastgeber.** Handlung: bei laufendem Hotspot „Zurück“. Erwartet: Rückfrage, der Hotspot läuft bis zur Bestätigung weiter.
+- [ ] **13.23 Zweiter Hotspot ohne Neustart der App.** Handlung: Hotspot starten, beenden, erneut starten. Erwartet: Der Verlauf nennt „Netzname geändert“, „Passwort geändert“ und „QR-Text passt zur Reservation“, der Gast findet das Netz.
 - [ ] **13.15 Langlauf (M8).** Handlung: Zwei Stunden mit offener App. Erwartet: Keine Pause über 2 Minuten. Hintergrundbetrieb ist nicht umgesetzt.
 - [ ] **13.16 Berechtigungen.** Handlung: Frische Installation, Gastgeber und Gast. Erwartet: Abfrage für Standort oder „Geräte in der Nähe“ und für „Lokales Netzwerk“ (Android 17). Ablehnung führt zu einer klaren Meldung, kein Absturz.

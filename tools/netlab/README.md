@@ -49,6 +49,13 @@ Verschlüsselungsart.
   ohne zusätzliche Berechtigung. Jede Messung ergibt einen von drei Zuständen: „keine SIM“, „verfügbar“ oder
   „ausgefallen“, mit Grund. Gemessen wird vor dem Start, während des Betriebs und nach dem Ende.
 
+### Gastgeber: Adresse und zweite Sitzung
+
+- Fehlt die Adresse der Hotspot-Schnittstelle beim Start, liest Netlab sie alle 250 ms bis zu 10 s lang erneut. Adressen
+  von Netzen mit Internet (Heim-WLAN, Mobilfunk, VPN) sind ausgeschlossen.
+- Der Verlauf nennt ab der zweiten Sitzung eines App-Prozesses nur ja/nein, ob Netzname und Passwort gegenüber der
+  ersten geändert sind, und je Start, ob der QR-Text zur Reservation passt.
+
 ## Geräte und Rollen
 
 - **Mindestens zwei Android-Geräte mit Android 10 oder neuer** für M1, M2, M4 und M9: eines als Gastgeber, eines
