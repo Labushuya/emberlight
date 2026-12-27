@@ -6,7 +6,9 @@ import io.github.labushuya.emberlight.share.space.run.MemoryRunBeatStore
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -525,6 +527,83 @@ class SpaceRunnerTest {
             assertEquals(FIXED_PORT, running.port)
             assertFalse(running.addressChanged)
             assertTrue(env.host.savedPorts.isEmpty())
+        }
+
+    @Test
+    fun aCancelledSaveOfTheNewPortOnResumeRethrowsAndLeavesNoRunningSpaceAndNoOpenPort() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.wifiNow = null
+            env.wifiFlow.emit(null)
+            runCurrent()
+            env.busyPort = FIXED_PORT
+            env.host.saveFailure = CancellationException("Dienst beendet.")
+
+            env.wifiNow = wifi
+            env.wifiFlow.emit(wifi)
+            runCurrent()
+
+            assertTrue("Der Abbruch muss den Verarbeiter beenden.", checkNotNull(env.runJob).isCancelled)
+            assertTrue(env.state.value is RunState.Paused)
+            assertEquals(
+                ServerState.Stopped,
+                env.servers
+                    .single()
+                    .state.value,
+            )
+        }
+
+    @Test
+    fun aFailedSaveOfTheNewPortOnResumeKeepsTheSpaceRunningAndTheNotice() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.wifiNow = null
+            env.wifiFlow.emit(null)
+            runCurrent()
+            env.busyPort = FIXED_PORT
+            env.host.saveFailure = IllegalStateException("Speicher voll.")
+
+            env.wifiNow = wifi
+            env.wifiFlow.emit(wifi)
+            runCurrent()
+
+            val running = env.state.value as RunState.Running
+            assertEquals(FAKE_PORT, running.port)
+            assertTrue(running.addressChanged)
+            assertTrue(
+                env.servers
+                    .single()
+                    .state.value is ServerState.Running,
+            )
+            assertFalse(checkNotNull(env.runJob).isCancelled)
+        }
+
+    @Test
+    fun aCancelledSaveOfTheNewPortOnStartRethrowsAndStopsTheServer() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.busyPort = FIXED_PORT
+            env.host.saveFailure = CancellationException("Dienst beendet.")
+
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            assertTrue("Der Abbruch muss den Verarbeiter beenden.", checkNotNull(env.runJob).isCancelled)
+            assertFalse(env.state.value is RunState.Running)
+            assertEquals(
+                ServerState.Stopped,
+                env.servers
+                    .single()
+                    .state.value,
+            )
+            assertEquals(listOf(spaceId), env.host.aborted)
         }
 
     @Test
@@ -1233,6 +1312,9 @@ class SpaceRunnerTest {
         val beats = MemoryRunBeatStore()
         var runner: SpaceRunner
 
+        /** Der Verarbeiter-Job. Wird er durch einen Abbruch beendet, ist er `cancelled`. */
+        var runJob: Job? = null
+
         init {
             host.env = this
             runner = newRunner(testScope)
@@ -1253,7 +1335,7 @@ class SpaceRunnerTest {
                 beats = beats,
                 heartbeatMillis = SpaceRunPolicy.HEARTBEAT_INTERVAL_MS,
                 closeGraceMillis = SpaceRunner.CLOSE_GRACE_MILLIS,
-            ).also { it.run() }
+            ).also { runJob = it.run() }
 
         fun submit(command: RunCommand) = runner.submit(command)
 
@@ -1275,10 +1357,14 @@ class SpaceRunnerTest {
         lateinit var env: Env
         val savedPorts = mutableListOf<Int>()
 
+        /** Wird gesetzt, lässt das Speichern des Ports mit dieser Ausnahme scheitern. */
+        var saveFailure: Exception? = null
+
         override suspend fun savePort(
             spaceId: SpaceId,
             port: Int,
         ) {
+            saveFailure?.let { throw it }
             savedPorts += port
         }
 

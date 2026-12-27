@@ -12,13 +12,16 @@ import io.github.labushuya.emberlight.share.space.run.RunBeatStore
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
 import io.github.labushuya.emberlight.share.space.run.interruptionMillis
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Befehle an den Betrieb. Sie laufen über einen Kanal und werden nacheinander verarbeitet (ADR 0017, Ablauf). */
 internal sealed interface RunCommand {
@@ -378,6 +381,13 @@ internal class SpaceRunner(
                 if (setup.persisted && bound != setup.port) host.savePort(setup.spaceId, bound)
                 host.acquireLocks()
                 bound
+            } catch (cancelled: CancellationException) {
+                // Abbruch des Dienstes: Das Aufräumen läuft ohne Abbruch durch, danach wird der Abbruch weitergereicht.
+                withContext(NonCancellable) {
+                    closeQuietly(opened)
+                    fail(setup, RunEvent.StartFailed, revert = revert)
+                }
+                throw cancelled
             } catch (failure: Exception) {
                 closeQuietly(opened)
                 fail(setup, RunEvent.StartFailed, revert = revert)
@@ -802,6 +812,11 @@ internal class SpaceRunner(
             if (setup.persisted) {
                 try {
                     host.savePort(setup.spaceId, bound)
+                } catch (cancelled: CancellationException) {
+                    // Abbruch des Dienstes: Der Server ist schon auf dem neuen Port gebunden. Er wird gestoppt, damit kein Port offen
+                    // bleibt. Der Lauf wird nicht Running. Danach wird der Abbruch weitergereicht.
+                    withContext(NonCancellable) { closeQuietly(paused.opened) }
+                    throw cancelled
                 } catch (failure: Exception) {
                     // Das Speichern scheitert: Der Server läuft trotzdem auf dem neuen Port, und der Hinweis bleibt. Beim nächsten
                     // Start versucht der Server den alten Port erneut und weicht sonst wieder aus.
