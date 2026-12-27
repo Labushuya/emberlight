@@ -11,6 +11,8 @@ android {
     namespace = "io.github.labushuya.emberlight.netlab"
     defaultConfig {
         applicationId = "io.github.labushuya.emberlight.netlab"
+        // Gerätetests (Netlab-Automat, Paket 4.0): laufen in der Netlab-Debug-App über UiAutomator.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
         getByName("debug") {
@@ -47,4 +49,10 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext.junit)
+
+    // Netlab-Automat (androidTest): Instrumentation-Runner, UiAutomator, JUnit für die Gerätetests.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
 }
