@@ -19,6 +19,7 @@ import io.github.labushuya.emberlight.netlab.NetlabViewModel
 import io.github.labushuya.emberlight.netlab.R
 import io.github.labushuya.emberlight.netlab.android.DeviceProbe
 import io.github.labushuya.emberlight.netlab.payload.JoinPayload
+import io.github.labushuya.emberlight.netlab.report.GuestRun
 import io.github.labushuya.emberlight.netlab.server.NetlabServer
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +43,7 @@ class SzenarioTest {
     private lateinit var model: NetlabViewModel
     private var netzId = -1
     private var netzeVorher = -1
+    private lateinit var zusatz: Zusatz
 
     @Test
     fun sitzung() {
@@ -63,6 +65,7 @@ class SzenarioTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             model = Automat.viewModelOf(scenario)
+            zusatz = Zusatz(model, ui)
             Automat.report("fertig", "bereit")
             while (true) {
                 val intent = befehle.poll(LEERLAUF_MIN, TimeUnit.MINUTES) ?: break
@@ -78,6 +81,7 @@ class SzenarioTest {
     }
 
     private fun aufraeumen() {
+        if (::zusatz.isInitialized) zusatz.probenStopp()
         netzEntfernen()
         Automat.instrumentation.runOnMainSync {
             if (model.state.value.guestConnected) model.disconnectGuest()
@@ -112,6 +116,15 @@ class SzenarioTest {
             "wlanVergessen" -> wlanVergessen(join(intent))
             "kandidaten" -> kandidaten()
             "netzeZaehlen" -> netzeZaehlen(join(intent))
+            "sicht" -> VergleichTest().sichtbarkeit(join(intent), 20)
+            "vorbereiten" -> VergleichTest().uebergeben(scenario, model, join(intent))
+            "wifiAus" -> zusatz.wifiAus()
+            "wlanHinweis" -> zusatz.wlanHinweis()
+            "abbrechen" -> zusatz.abbrechen(marke == "sofort")
+            "zurueck" -> zusatz.zurueck(marke)
+            "antwort" -> zusatz.antwort(marke == "verlassen")
+            "probenStart" -> zusatz.probenStart(intent.getStringExtra("sekunden")?.toLongOrNull() ?: 10)
+            "probenStopp" -> zusatz.probenStopp()
         }
     }
 
@@ -126,8 +139,10 @@ class SzenarioTest {
         ui.tap(listOf(HostAutomationTest.HOST_START), timeoutMs = 15_000)
         val beginn = SystemClock.elapsedRealtime()
         // Berechtigungen sind nach den früheren Läufen erteilt; Dialoge nur, solange der Hotspot noch nicht steht.
-        Automat.waitUntil(60_000) {
+        var adressSuche = false
+        Automat.waitUntil(60_000, stepMs = 100) {
             ui.tap(Ui.PERMISSION_TEXTS, timeoutMs = 0)
+            adressSuche = adressSuche || model.state.value.hostResolvingAddress
             model.state.value.hostActive || model.state.value.hotspot
                 ?.started == false
         }
@@ -135,6 +150,11 @@ class SzenarioTest {
         Automat.report("hotspot.gestartet", Automat.yesNo(state.hostActive))
         Automat.report("hotspot.fehler", state.hotspot?.failure?.name ?: "keiner")
         Automat.report("hotspot.startMs", (SystemClock.elapsedRealtime() - beginn).toString())
+        Automat.report("hotspot.adressSuche", Automat.yesNo(adressSuche))
+        Automat.report("hotspot.adresse", Automat.yesNo(state.hotspot?.hostAddress != null))
+        Automat.report("hotspot.verschluesselung", state.hotspot?.securityType ?: "unbekannt")
+        Automat.report("hotspot.band", state.hotspot?.bands?.joinToString(",") ?: "unbekannt")
+        zusatz.diagnose()
         state.hostPayload?.let { Automat.report("joinText", it.encode()) }
         SystemClock.sleep(1_500)
         Systemfenster.bild("hostLaeuft")
@@ -179,16 +199,21 @@ class SzenarioTest {
             return false
         }
         val beginn = SystemClock.elapsedRealtime()
+        val vorher = model.state.value.guestRun
         Automat.instrumentation.runOnMainSync { model.runGuestTests() }
         Automat.waitUntil(90_000, stepMs = 100) { !model.state.value.busy }
-        return melde(prefix, SystemClock.elapsedRealtime() - beginn)
+        // Ohne neues Ergebnis zählt das alte nicht.
+        return melde(prefix, SystemClock.elapsedRealtime() - beginn, vorher)
     }
 
     private fun melde(
         prefix: String,
         ms: Long,
+        vorher: GuestRun?,
     ): Boolean {
-        val run = model.state.value.guestRun
+        val run =
+            model.state.value.guestRun
+                ?.takeIf { it !== vorher }
         val ping =
             run
                 ?.bound
@@ -293,6 +318,9 @@ class SzenarioTest {
         val state = model.state.value
         Automat.report("z.gastVerbunden", Automat.yesNo(state.guestConnected))
         Automat.report("z.hostAktiv", Automat.yesNo(state.hostActive))
+        Automat.report("z.gastVerloren", Automat.yesNo(state.guestLost))
+        Automat.report("z.busy", Automat.yesNo(state.busy))
+        Automat.report("z.gesperrt", Automat.yesNo(Automat.isLocked()))
         Automat.report("z.verlustImVerlauf", Automat.yesNo(verluste() > 0))
         Automat.report("z.fenster", Systemfenster.zustand(null).name)
         Automat.report("z.netlabVorn", Automat.yesNo(Systemfenster.vordergrund() == Automat.context.packageName))
@@ -316,6 +344,13 @@ class SzenarioTest {
     }
 
     private fun trennen() {
+        // Nach einem Verlust gibt es den Knopf nicht mehr.
+        if (!model.state.value.guestConnected) {
+            Automat.report("trennen.knopf", "entfaellt")
+            Automat.instrumentation.runOnMainSync { model.disconnectGuest() }
+            Automat.report("getrennt", "ja")
+            return
+        }
         val getippt = ui.tap(listOf(GuestAutomationTest.GUEST_DISCONNECT), timeoutMs = 8_000)
         Automat.report("trennen.knopf", Automat.yesNo(getippt))
         if (!getippt) Automat.instrumentation.runOnMainSync { model.disconnectGuest() }

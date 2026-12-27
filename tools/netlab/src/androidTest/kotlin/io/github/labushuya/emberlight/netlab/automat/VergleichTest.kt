@@ -29,37 +29,45 @@ class VergleichTest {
     fun sicht() {
         val join = requireJoin()
         ActivityScenario.launch(MainActivity::class.java).use {
-            val wifi = checkNotNull(Automat.context.getSystemService(WifiManager::class.java))
-            val automation = Automat.instrumentation.uiAutomation
-            automation.adoptShellPermissionIdentity()
-            try {
-                val beginn = SystemClock.elapsedRealtime()
-                var gefunden = false
-                while (!gefunden && SystemClock.elapsedRealtime() - beginn < Automat.argLong("timeoutSec", 10) * 1000) {
-                    wifi.startScan()
-                    SystemClock.sleep(1_000)
-                    val jetzt = SystemClock.elapsedRealtimeNanos() / 1000
-                    val treffer =
-                        wifi.scanResults.firstOrNull { it.SSID == join.ssid && jetzt - it.timestamp <= 20_000_000 }
-                    if (treffer != null) {
-                        gefunden = true
-                        Automat.report("sicht.sek", ((SystemClock.elapsedRealtime() - beginn) / 1000).toString())
-                        Automat.report("sicht.mhz", treffer.frequency.toString())
-                        Automat.report(
-                            "sicht.signal",
-                            when {
-                                treffer.level >= -55 -> "stark"
-                                treffer.level >= -70 -> "mittel"
-                                else -> "schwach"
-                            },
-                        )
-                        Automat.report("sicht.art", ScanProbe.encryptionOf(treffer.capabilities))
-                    }
+            sichtbarkeit(join, Automat.argLong("timeoutSec", 10))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun sichtbarkeit(
+        join: JoinPayload,
+        timeoutSec: Long,
+    ) {
+        val wifi = checkNotNull(Automat.context.getSystemService(WifiManager::class.java))
+        val automation = Automat.instrumentation.uiAutomation
+        automation.adoptShellPermissionIdentity()
+        try {
+            val beginn = SystemClock.elapsedRealtime()
+            var gefunden = false
+            while (!gefunden && SystemClock.elapsedRealtime() - beginn < timeoutSec * 1000) {
+                wifi.startScan()
+                SystemClock.sleep(1_000)
+                val jetzt = SystemClock.elapsedRealtimeNanos() / 1000
+                val treffer =
+                    wifi.scanResults.firstOrNull { it.SSID == join.ssid && jetzt - it.timestamp <= 20_000_000 }
+                if (treffer != null) {
+                    gefunden = true
+                    Automat.report("sicht.sek", ((SystemClock.elapsedRealtime() - beginn) / 1000).toString())
+                    Automat.report("sicht.mhz", treffer.frequency.toString())
+                    Automat.report(
+                        "sicht.signal",
+                        when {
+                            treffer.level >= -55 -> "stark"
+                            treffer.level >= -70 -> "mittel"
+                            else -> "schwach"
+                        },
+                    )
+                    Automat.report("sicht.art", ScanProbe.encryptionOf(treffer.capabilities))
                 }
-                Automat.report("sicht.ja", Automat.yesNo(gefunden))
-            } finally {
-                automation.dropShellPermissionIdentity()
             }
+            Automat.report("sicht.ja", Automat.yesNo(gefunden))
+        } finally {
+            automation.dropShellPermissionIdentity()
         }
     }
 
