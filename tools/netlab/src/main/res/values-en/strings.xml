@@ -130,6 +130,7 @@
     <string name="guest_abort_timeout">time limit expired</string>
     <string name="guest_abort_early">Android cancelled before the limit, reason not given</string>
     <string name="guest_abort_unknown">reason unknown</string>
+    <string name="guest_stale_window_hint">If Android immediately shows “No devices found” or an error, it is an old window from an earlier attempt. Tap “Cancel” or “OK” there and connect again.</string>
 
     <string name="cellular_title">Mobile data</string>
     <string name="cellular_sim">SIM present: %1$s</string>

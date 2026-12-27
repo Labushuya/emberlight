@@ -130,6 +130,7 @@
     <string name="guest_abort_timeout">Zeitlimit abgelaufen</string>
     <string name="guest_abort_early">vor Ablauf von Android abgebrochen, Grund nicht angegeben</string>
     <string name="guest_abort_unknown">Grund unbekannt</string>
+    <string name="guest_stale_window_hint">Zeigt Android sofort „Keine Geräte gefunden“ oder einen Fehler, ist es ein altes Fenster von einem früheren Versuch. Dort auf „Abbrechen“ oder „OK“ tippen und neu verbinden.</string>
 
     <string name="cellular_title">Mobilfunk</string>
     <string name="cellular_sim">SIM vorhanden: %1$s</string>

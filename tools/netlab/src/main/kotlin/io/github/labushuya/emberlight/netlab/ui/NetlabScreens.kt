@@ -378,6 +378,10 @@ private fun GuestPayloadBlock(
                     ),
                 )
             }
+            // Ein liegen gebliebenes Systemfenster kann die App nicht schließen, deshalb der Hinweis für den Nutzer.
+            if (!manual && (state.busy || state.guestConnect?.ok == false)) {
+                Text(stringResource(R.string.guest_stale_window_hint))
+            }
             state.guestConnect?.takeIf { !it.ok }?.let {
                 Text(stringResource(R.string.guest_connect_failed, errorText(it.error)))
                 it.abort?.let { abort -> Text(stringResource(R.string.guest_abort_line, abortText(abort))) }
