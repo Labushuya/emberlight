@@ -30,7 +30,18 @@ data class TimelineEvent(
 )
 
 /** Fehlerart bei einem Verbindungsversuch. Die Ursache steht im Bericht, nie der Rohtext einer Exception. */
-enum class ErrorKind { TIMEOUT, REFUSED, UNKNOWN_HOST, NO_ROUTE, UNAVAILABLE_NETWORK, HTTP_STATUS, IO, OTHER, NONE }
+enum class ErrorKind {
+    TIMEOUT,
+    REFUSED,
+    UNKNOWN_HOST,
+    NO_ROUTE,
+    UNAVAILABLE_NETWORK,
+    HTTP_STATUS,
+    IO,
+    OTHER,
+    WIFI_OFF,
+    NONE,
+}
 
 /** Ergebnis eines einzelnen Abrufs (Ping oder Upload). */
 data class ProbeResult(
@@ -127,6 +138,8 @@ data class GuestRun(
     val plan: io.github.labushuya.emberlight.netlab.guest.ConnectPlan? = null,
     val visibility: TargetVisibility? = null,
     val cellular: CellularReport? = null,
+    /** Die Messung lief, als die Verbindung verloren ging. */
+    val aborted: Boolean = false,
 )
 
 /** Eine Zeile der Gästeliste (M4). */

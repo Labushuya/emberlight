@@ -44,13 +44,17 @@ internal class GuestClient(
     var network: Network? = null
         private set
 
+    /** WLAN eingeschaltet? Ohne WLAN-Dienst `true`, dann entscheidet die Anfrage selbst. */
+    fun wifiEnabled(): Boolean = wifi?.isWifiEnabled != false
+
     /**
      * Verbindung über `WifiNetworkSpecifier` (API 29 und neuer). Die Verschlüsselung und das Zeitlimit kommen aus [plan].
-     * Liefert den Ausgang, keine Ausnahme.
+     * Liefert den Ausgang, keine Ausnahme. [onLost] meldet den späteren Verlust des verbundenen Netzes.
      */
     suspend fun connect(
         payload: JoinPayload,
         plan: ConnectPlan,
+        onLost: () -> Unit = {},
         onEvent: (String) -> Unit,
     ): ConnectOutcome {
         disconnect()
@@ -108,8 +112,10 @@ internal class GuestClient(
                     }
 
                     override fun onLost(lost: Network) {
-                        if (network == lost) network = null
+                        if (network != lost) return
+                        network = null
                         onEvent("Hotspot-Verbindung verloren")
+                        onLost()
                     }
                 }
             callback = listener
@@ -140,6 +146,7 @@ internal class GuestClient(
      */
     suspend fun awaitManualNetwork(
         hostAddress: String,
+        onLost: () -> Unit = {},
         onEvent: (String) -> Unit,
     ): ConnectOutcome {
         disconnect()
@@ -171,8 +178,10 @@ internal class GuestClient(
                     }
 
                     override fun onLost(lost: Network) {
-                        if (network == lost) network = null
+                        if (network != lost) return
+                        network = null
                         onEvent("Hotspot-Verbindung verloren")
+                        onLost()
                     }
                 }
             callback = listener

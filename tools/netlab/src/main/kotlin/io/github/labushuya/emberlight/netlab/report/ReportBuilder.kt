@@ -136,6 +136,7 @@ object ReportBuilder {
         lines += guest.visibility?.let { "Zielnetz sichtbar: ${WifiScanRules.summary(it)}" }
             ?: "Zielnetz sichtbar: nicht ausgewertet"
         lines += cellularLines(guest.cellular)
+        if (guest.aborted) lines += "Messung abgebrochen: Verbindung verloren"
         guest.bound.forEach { lines += probeText(it) }
         guest.upload?.let { lines += transferText(it) }
         guest.unbound?.let { lines += "Ungebunden (Standardnetz): ${probeText(it)}" }
@@ -353,6 +354,7 @@ object ReportBuilder {
             ErrorKind.HTTP_STATUS -> "HTTP-Fehler"
             ErrorKind.IO -> "Netzfehler"
             ErrorKind.OTHER -> "anderer Fehler"
+            ErrorKind.WIFI_OFF -> "WLAN ist aus"
             ErrorKind.NONE -> "kein Fehler"
         }
 

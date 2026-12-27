@@ -130,7 +130,7 @@
     <string name="guest_abort_timeout">Zeitlimit abgelaufen</string>
     <string name="guest_abort_early">vor Ablauf von Android abgebrochen, Grund nicht angegeben</string>
     <string name="guest_abort_unknown">Grund unbekannt</string>
-    <string name="guest_stale_window_hint">Zeigt Android sofort „Keine Geräte gefunden“ oder einen Fehler, ist es ein altes Fenster von einem früheren Versuch. Dort auf „Abbrechen“ oder „OK“ tippen und neu verbinden.</string>
+    <string name="guest_stale_window_hint">Zeigt Android sofort „Keine Geräte gefunden“ oder einen Fehler, ist es ein altes Fenster von einem früheren Versuch. Dort auf „Abbrechen“ oder „OK“ tippen. Läuft hier noch der Verbindungsaufbau, unten auf „Abbrechen“ tippen. Danach neu verbinden.</string>
 
     <string name="cellular_title">Mobilfunk</string>
     <string name="cellular_sim">SIM vorhanden: %1$s</string>
@@ -142,4 +142,16 @@
     <string name="cellular_state_available">verfügbar</string>
     <string name="cellular_state_failed">ausgefallen (%1$s)</string>
     <string name="cellular_not_measured">nicht gemessen</string>
+    <string name="host_address_resolving">Adresse wird ermittelt …</string>
+    <string name="host_address_missing">Keine Adresse des Hotspots gefunden, es gibt keinen QR-Code. Bitte den Hotspot beenden und neu starten.</string>
+    <string name="host_leave_title">Hotspot läuft noch</string>
+    <string name="host_leave_text">Beim Verlassen wird der Hotspot beendet. Verbundene Gäste verlieren die Verbindung.</string>
+    <string name="host_leave_confirm">Beenden und verlassen</string>
+    <string name="host_leave_stay">Hier bleiben</string>
+    <string name="guest_connect_cancel">Abbrechen</string>
+    <string name="guest_lost">Verbindung verloren. Du kannst neu verbinden.</string>
+    <string name="guest_run_aborted">Die laufende Messung wurde abgebrochen.</string>
+    <string name="guest_wifi_off">WLAN ist aus. Bitte WLAN einschalten und dann neu verbinden.</string>
+    <string name="guest_wifi_settings">WLAN-Einstellungen öffnen</string>
+    <string name="err_wifi_off">WLAN ist aus</string>
 </resources>
