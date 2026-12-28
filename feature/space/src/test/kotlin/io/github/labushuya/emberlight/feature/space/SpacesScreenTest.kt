@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.feature.space
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +42,19 @@ class SpacesScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.space_empty_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.space_empty_text)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.space_create)).performClick()
+        assertEquals(1, created)
+    }
+
+    @Test
+    fun theCreateButtonOfAFilledListHasASpokenName() {
+        var created = 0
+        composeRule.setContent {
+            EmberlightTheme {
+                SpacesListContent(SpaceFixtures.sampleSpaces(), null, { null }, {}, { created++ })
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.space_create)).performClick()
         assertEquals(1, created)
     }
 
