@@ -1371,9 +1371,11 @@ class SpaceRunnerTest {
             assertEquals(PauseCause.HOTSPOT_LOST, paused.cause)
             assertTrue(RunEvent.HotspotLost in env.host.events)
 
+            val dismissedBefore = env.host.hotspotAlertDismissals
             env.host.hotspotResult = hotspotRunning("anders456")
             env.submit(RunCommand.RestartHotspot)
             runCurrent()
+            assertEquals(dismissedBefore + 1, env.host.hotspotAlertDismissals)
 
             val running = env.state.value as RunState.Running
             assertEquals("anders456", running.hotspot?.passphrase)
@@ -1387,9 +1389,12 @@ class SpaceRunnerTest {
             env.host.hotspot.value = HotspotState.Lost
             runCurrent()
 
+            val dismissedBefore = env.host.hotspotAlertDismissals
             env.host.hotspotResult = HotspotState.Failed(HotspotFailure.INCOMPATIBLE_MODE)
             env.submit(RunCommand.RestartHotspot)
             runCurrent()
+            // Der Ausfall gilt weiter, der Hinweis bleibt stehen.
+            assertEquals(dismissedBefore, env.host.hotspotAlertDismissals)
 
             val paused = env.state.value as RunState.Paused
             assertEquals(HotspotFailure.INCOMPATIBLE_MODE, paused.hotspotFailure)
@@ -1603,6 +1608,12 @@ class SpaceRunnerTest {
         var hotspotResult: HotspotState = hotspotRunning()
         var hotspotStarts = 0
         var hotspotStops = 0
+        var hotspotAlertDismissals = 0
+
+        override fun dismissHotspotAlert() {
+            hotspotAlertDismissals++
+        }
+
         val modes = mutableMapOf<SpaceId, HostMode>()
 
         override suspend fun startHotspot(): HotspotState {

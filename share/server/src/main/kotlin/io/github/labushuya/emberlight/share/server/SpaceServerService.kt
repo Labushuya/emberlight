@@ -248,6 +248,10 @@ class SpaceServerService : Service() {
 
         override fun stopHotspot() = hotspot.stop()
 
+        override fun dismissHotspotAlert() {
+            NotificationManagerCompat.from(this@SpaceServerService).cancel(HOTSPOT_NOTIFICATION_ID)
+        }
+
         override fun hotspotState(): StateFlow<HotspotState> = hotspot.state
 
         override fun rememberMode(
@@ -281,6 +285,7 @@ class SpaceServerService : Service() {
             // Name und Aufbewahrung stehen noch in der Tabelle, bevor das Ende sie abschließt.
             val info = runs.endingInfoOf(spaceId)
             runs.end(spaceId, endedAtMillis)
+            dismissHotspotAlert()
             if (info != null && !endNotices.ended(spaceId.value)) {
                 endNotices.markEnded(spaceId.value)
                 val date =
@@ -348,11 +353,14 @@ class SpaceServerService : Service() {
 
                 is RunEvent.HotspotFailed -> {
                     hotspotFailureFlow.value = HotspotStartFailure(event.spaceId, event.failure)
-                    postAlert(getString(R.string.space_server_hotspot_failed))
+                    postAlert(
+                        getString(R.string.space_server_hotspot_failed),
+                        notificationId = HOTSPOT_NOTIFICATION_ID,
+                    )
                 }
 
                 RunEvent.HotspotLost -> {
-                    postAlert(getString(R.string.space_server_hotspot_lost))
+                    postAlert(getString(R.string.space_server_hotspot_lost), notificationId = HOTSPOT_NOTIFICATION_ID)
                 }
 
                 RunEvent.StartQueued -> {
@@ -680,6 +688,7 @@ class SpaceServerService : Service() {
         private const val END_NOTICE_PREFS = "emberlight.end-notices"
         private const val QUEUED_START_PREFS = "emberlight.queued-start"
         private const val QUEUED_NOTIFICATION_ID = 4715
+        private const val HOTSPOT_NOTIFICATION_ID = 4716
         private const val REQUEST_OPEN_SPACE = 1
         private const val REQUEST_CONFIRM_END = 2
         private const val REQUEST_EXPIRY = 3

@@ -188,6 +188,9 @@ internal interface RunHost {
 
     fun stopHotspot() {}
 
+    /** Entfernt den Hinweis zum Hotspot-Fehler oder -Ausfall, sobald er nicht mehr stimmt. */
+    fun dismissHotspotAlert() {}
+
     fun hotspotState(): StateFlow<HotspotState> = MutableStateFlow(HotspotState.Off)
 
     /** Merkt die Netzwahl eines Space, ohne Zugangsdaten. Ein Neustart wechselt damit nie still das Netz. */
@@ -414,6 +417,8 @@ internal class SpaceRunner(
         hotspotRestarted = false
         hotspotFailure = null
         ownWifiLost = false
+        // Ein Hinweis aus einem früheren Versuch gilt für diesen Start nicht mehr.
+        host.dismissHotspotAlert()
         if (setup.persisted) host.rememberMode(setup.spaceId, mode)
         val wifi =
             if (mode == HostMode.HOTSPOT) {
@@ -552,7 +557,9 @@ internal class SpaceRunner(
             host.stopHotspot()
             hotspot = null
             publish(pausedState(paused.setup, paused.cause, null))
+            return
         }
+        host.dismissHotspotAlert()
     }
 
     private fun ownWifi(available: Boolean) {
