@@ -390,3 +390,10 @@ Eigenständiges Messwerkzeug unter `tools/netlab`, getrennt von der Haupt-App. D
 - [ ] **13.14 Ende und Verlust (M9).** Handlung: Gastgeber beendet den Hotspot. Erwartet: Gast sieht „Hotspot-Verbindung verloren“, der Bericht erklärt es.
 - [ ] **13.15 Langlauf (M8).** Handlung: Zwei Stunden mit offener App. Erwartet: Keine Pause über 2 Minuten. Hintergrundbetrieb ist nicht umgesetzt.
 - [ ] **13.16 Berechtigungen.** Handlung: Frische Installation, Gastgeber und Gast. Erwartet: Abfrage für Standort oder „Geräte in der Nähe“ und für „Lokales Netzwerk“ (Android 17). Ablehnung führt zu einer klaren Meldung, kein Absturz.
+
+## 14 QR-Format 2 der Einladung (Paket 4.1, Meilenstein 4)
+
+Noch ohne Funktion in der App, deshalb keine Gerätetests für Nutzer. Format: [ADR 0023](adr/0023-qr-format-v2.md).
+
+- **Automatisch:** `InviteCodecTest` (`share:space`) und `InviteQrFormatTwoTest` (`feature:space`): Rundlauf, veränderte und abgeschnittene Eingaben, Ablauf, neuere Version, `#i=` unverändert, QR-Größe.
+- **Offen, am Gerät (mit Paket 4.2):** Der Schlüssel entsteht im AndroidKeyStore und signiert. Der QR-Code mit Version 19 lässt sich von Display zu Kamera scannen.

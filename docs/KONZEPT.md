@@ -27,6 +27,7 @@ Eine Android-App aus zwei Teilen:
 2. **Eigenes WLAN der App**: Gibt es kein gemeinsames WLAN, spannt die App per `WifiManager.startLocalOnlyHotspot()` ein eigenes auf.
    - Hat nichts mit dem Tethering-Hotspot aus den Einstellungen zu tun, mobile Daten werden nicht geteilt.
    - SSID und Passwort vergibt Android zufällig, sie sind nicht anpassbar. Der QR-Code enthält sie im Format `WIFI:T:WPA;S:…;P:…;;`.
+   > **Ergänzt (Paket 4.1):** Gäste mit App bekommen einen einzigen QR-Code im Format 2 mit WLAN-Zugang und signierter Vorschau ([ADR 0023](adr/0023-qr-format-v2.md)). Das `WIFI:`-Format bleibt für Browser-Gäste vorgesehen (Paket 4.7).
    - Gäste haben, solange sie verbunden sind, kein Internet. Manche Geräte melden „Kein Internet“ und wechseln zurück. Die Gäste-Seite muss erklären, dass man verbunden bleiben soll.
    - Viele Host-Geräte verlieren währenddessen ihr eigenes WLAN. Abhängig vom Chip.
    - Berechtigung `NEARBY_WIFI_DEVICES` ab Android 13, darunter Standort.
