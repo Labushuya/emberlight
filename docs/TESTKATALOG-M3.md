@@ -395,5 +395,5 @@ Eigenständiges Messwerkzeug unter `tools/netlab`, getrennt von der Haupt-App. D
 
 Noch ohne Funktion in der App, deshalb keine Gerätetests für Nutzer. Format: [ADR 0023](adr/0023-qr-format-v2.md).
 
-- **Automatisch:** `InviteCodecTest` (`share:space`) und `InviteQrFormatTwoTest` (`feature:space`): Rundlauf, veränderte und abgeschnittene Eingaben, Ablauf, neuere Version, `#i=` unverändert, QR-Größe.
+- **Automatisch:** `InviteCodecTest` (`share:space`) und `InviteQrFormatTwoTest` (`feature:space`): Rundlauf mit und ohne WLAN-Zugang, veränderte und abgeschnittene Eingaben, Ablauf, neuere Version, `#i=` unverändert, QR-Größe.
 - **Offen, am Gerät (mit Paket 4.2):** Der Schlüssel entsteht im AndroidKeyStore und signiert. Der QR-Code mit Version 19 lässt sich von Display zu Kamera scannen.
