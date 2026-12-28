@@ -1,189 +1,146 @@
 # Messbericht Meilenstein 4: Hotspot, mobile Daten und Gast-Beitritt
 
-Paket 4.0 (Netlab-Prototyp und Messung). Messung am 26. und 27.12.2026. Auswertung per Skript aus den Messprotokollen, Stand 27.12.2026. Maßstab sind die Messpunkte M1 bis M9 aus [KONZEPT-M4.md](KONZEPT-M4.md), Abschnitt 13. Die Schwellen sind noch nicht vom Nutzer bestätigt.
+Paket 4.0 (Netlab-Prototyp und Messung), Messung am 26. und 27.12.2026 bis in die Nacht zum 28.12.2026. Maßstab sind die Messpunkte M1 bis M9 aus [KONZEPT-M4.md](KONZEPT-M4.md), Abschnitt 13. Die Schwellen sind noch nicht vom Nutzer bestätigt.
 
-Kennzeichnung: **gemessen** (aus Protokollen), **im Quelltext gelesen** (Netlab- und Automatcode, Android-Referenz), **vermutet** (nicht belegt). Jede Zahl nennt die Zahl der Versuche (n bzw. „von“).
+Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermutet** (nicht belegt). Jede Zahl nennt die Zahl der Versuche.
 
 ## tl;dr
 
-- **Kernfall gemessen:** Honor Magic V2, WLAN aus, mobile Daten an, Hotspot 5 Minuten: Internet über das Standardnetz in 30 von 30 Proben (n=1 Lauf). Geprüft wird der Netzstatus von Android (Validierung), kein eigener Abruf und keine zweite App.
-- **Hotspot startet zuverlässig:** Start in 92 von 92 Sitzungen auf allen drei Geräten. Die längste Sitzung dauerte rund 6,5 Minuten. 30 Minuten (M1) und 2 Stunden (M8) sind nicht gemessen.
-- **WLAN bleibt parallel verbunden, beim Xperia nicht:** Honor 18 von 19 Sitzungen, Note 20 46 von 47, Xperia 0 von 26. Die Ausnahmen sind die Kontrollläufe mit abgeschaltetem WLAN.
-- **Beitritt über den Gast-Weg der App (Systemdialog) scheitert meist:** 3 von 25 Versuchen verbunden. In 18 der 22 Fehlschläge erschien kein Systemdialog. Ursache offen.
-- **Beitritt über den Treffer-Rückruf gelingt häufiger:** 33 von 52 vollständigen Zuordnungsläufen. Der Weg nutzt aber versteckte Systemschnittstellen (Abschnitt 5). Er belegt, dass die Netze erreichbar sind, nicht dass der öffentliche Weg der App funktioniert.
-- **Android 10 als Gast** verbindet sich über WPA2/WPA3-Übergangsnetze nur mit der WPA3-Variante (SAE): 7 von 7 vollständige Versuche. Mit WPA2 gelang es 0 von 6 Mal.
-- **Nicht gemessen oder nicht prüfbar:** Browser-Gast (M3, M7), Gästezahl (M4), VPN (M5), Dauerbetrieb (M8). Mobile Daten am Gast sind mit diesen Geräten nicht prüfbar (Note 20 ohne SIM, Xperia mit deaktivierter SIM).
-- **Vorberichte:** Der Kernfall bestätigt sich. Mehrere Aussagen sind zu korrigieren, siehe Abschnitt 7.
+- **Host und Gast über den Hotspot funktioniert (gemessen, Note 20 und Xperia, beide Richtungen):** Beitritt über den normalen Android-Dialog je 10 von 10 neu und 10 von 10 erneut, Median rund 4,5 s. Das gilt für den ersten Hotspot nach App-Start.
+- **Dauerbetrieb (gemessen):** Xperia als Gastgeber 90 Minuten mit 180 von 180 Uploads, Note 20 als Gastgeber 30 Minuten mit 60 von 60. Die Testinstrumentierung hielt den Prozess am Leben (Abschnitt 6).
+- **Mobile Daten beim Gastgeber (gemessen, nur Honor):** WLAN aus, Daten an, 5 von 5 Läufen zu je 5 Minuten ohne Unterbrechung.
+- **Zweiter Hotspot unsichtbar:** Ursache ist ein Fehler in Android bis einschließlich Version 10 (gelesen und gemessen, Abschnitt 4). Die Korrektur in Netlab: **Nachweis läuft**.
+- **Alte Beitrittsquoten sind ungültig** (Abschnitt 7).
+- **Offen:** alles mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner.
 
-## 1. Geräte
+## 1. Geräte und Methode
 
-| Gerät | Android (Angabe des Nutzers) | Mobilfunk | Rolle |
+| Gerät | Android (Angabe des Nutzers) | Mobilfunk | Gemessene Rollen |
 |---|---|---|---|
-| Honor Magic V2 | 16 | SIM mit mobilen Daten | Gastgeber und Gast |
+| Honor Magic V2 | 16 | SIM mit mobilen Daten | Gastgeber allein, frühe Beitrittsläufe |
 | Sony Xperia 1 IV | 14 | SIM deaktiviert | Gastgeber und Gast |
 | Samsung Galaxy Note 20 Ultra | 10 | keine SIM | Gastgeber und Gast |
 
-- Die Android-Versionen stehen nicht in den Protokollen. Sie sind die Angabe des Nutzers.
-- Mobilfunk: Die passive Aufzeichnung zeigt beim Honor validierten Mobilfunk, beim Xperia und Note 20 keinen.
-- M6 deckt Android 10, 14 und 16 sowie drei Hersteller ab. Android 8/9, 11, 12/13 und 17 fehlen.
+- Netlab (`tools/netlab`), gesteuert von einem Testautomaten (UiAutomator, adb). Er liegt im Pull Request #79 und ist nicht gemerged.
+- Beitritt: die Netlab-Oberfläche mit `WifiNetworkSpecifier` und dem normalen Android-Dialog. Auf Android 10 wählt Netlab bei WPA2/WPA3-Übergangsnetzen selbst WPA3 (gelesen).
+- Keine Netznamen, Passwörter, Adressen, Kennungen oder Pfade im Bericht. Messdaten liegen nicht im Repo.
 
-## 2. Methode
-
-- **Netlab** (`tools/netlab`). Ein Testautomat (UiAutomator, gesteuert per adb) führte die Läufe. Er liegt im Pull Request #79 und ist noch nicht gemerged. Der Automat-Stand enthält den Stand von PR #76.
-- **Gast-Weg der App („Oberfläche“):** Die Netlab-Oberfläche verbindet über den Systemdialog. 25 Versuche.
-- **Treffer-Rückruf („Zuordnung“):** Der Gast meldet sich mit `WifiNetworkSpecifier` an. Vier Varianten:
-  - a: exakter Netzname, WPA2-Passphrase
-  - b: exakter Netzname und BSSID aus dem Scan, WPA2
-  - c: exakter Netzname, WPA3-SAE
-  - d: Namensmuster (Präfix), WPA2
-
-  Ein Treffer gilt, wenn der Rückruf zur Anfrage kam und die Verbindung danach stand.
-- Jede Variante lief in einer eigenen Hotspot-Sitzung mit neuem Namen. Sonst verbindet Android nach einer früheren Freigabe ohne Zuordnung.
-- **Zeiten** messen ab Start der Anfrage. Die Verlustzeit vergleicht die Uhren zweier Geräte und ist nicht korrigiert (Abschnitt 5).
-- **Auswertung:** zwei Messreihen (Automat 613 Einträge, Beitritts-Reihe 2 160 Einträge), eine passive Aufzeichnung (432 Proben, drei Geräte) und Konsolenausgaben. Keine Rohzeilen im Bericht.
-- **Datenschutz:** Netznamen, Passwörter, Kennungen und lokale Pfade stehen nicht im Bericht.
-
-## 3. Ergebnisse je Messpunkt
+## 2. Ergebnisse je Messpunkt
 
 | Punkt | Status | Befund |
 |---|---|---|
-| M1 Hotspot, mobile Daten, WLAN gleichzeitig | teilweise | Start 92 von 92. Kernfall 30 von 30 Proben. WLAN parallel bei Honor und Note 20. 30 Minuten nicht gemessen. |
-| M2 Gast-App, Netz-Bindung, mobile Daten | nicht erfüllt (Gast-Weg der App) | Oberfläche 3 von 25 verbunden. Mobile Daten am Gast nicht prüfbar. |
-| M3 Browser-Gast | offen | nicht gemessen |
-| M4 Gästezahl | offen | nicht gemessen, je Lauf ein Gast |
+| M1 Hotspot, mobile Daten, WLAN gleichzeitig | teilweise | Honor 5 Minuten je Lauf. 30 und 90 Minuten Hotspot nur mit Note 20 und Xperia, die keine mobilen Daten haben. |
+| M2 Gast-App, mobile Daten parallel | teilweise | Verbindungsaufbau erfüllt (Note 20 und Xperia). Mobile Daten am Gast nicht gemessen. |
+| M3 Browser-Gast | teilweise | Testseite lädt (Xperia 3 von 3, Note 20 1 von 1). Kein Upload, kein iPhone, keine mobilen Daten. |
+| M4 Gästezahl | offen | je Lauf ein Gast |
 | M5 VPN-Apps | offen | nicht gemessen |
-| M6 Gerätematrix | teilweise | 3 Geräte, 3 Hersteller, Android 10, 14, 16. Hotspot startet auf allen drei. |
+| M6 Gerätematrix | teilweise | Android 10, 14, 16. Es fehlen 8/9, 11, 12/13, 17. |
 | M7 Browser-Grenze | offen | nicht gemessen |
-| M8 Lange Laufzeit | offen | nicht gemessen. Längste Sitzung rund 6,5 Minuten. |
-| M9 Ende und Netzwechsel | teilweise | Verlust in 2 von 2 Fällen mit bestehender Verbindung gesehen. Zeit nicht belastbar. Gast-Erklärung nicht gemessen. |
+| M8 Lange Laufzeit | teilweise | 90 Minuten (Xperia). 2 Stunden mit Akku-Ausnahme fehlen. |
+| M9 Ende und Netzwechsel | teilweise | Verlustanzeige nach 1 bis 9 s |
 
-### M1: Gastgeber mit Hotspot, mobilen Daten und WLAN
+## 3. Gemessen
 
-- **Start:** Hotspot in 92 von 92 Sitzungen gestartet (Honor 19, Note 20 47, Xperia 26). Fehler: keine.
-- **Ende:** In 78 Sitzungen bestätigt, 11 mit „nein“, 3 ohne Eintrag. Ursache offen.
-- **WLAN während des Hotspots:** Honor 18 von 19 Sitzungen mit WLAN (eine Sitzung mit WLAN aus, Kernfall). Note 20 46 von 47 (eine Kontrollsitzung mit WLAN aus). Xperia 0 von 26.
-- **Passive Aufzeichnung (Xperia):** 7 Proben ohne WLAN, danach 65 von 65 Proben mit WLAN. Das Hotspot-Ende ist in dieser Aufzeichnung nicht protokolliert. Das ist ein Hinweis, kein Beleg.
-- **Mobilfunk während des Hotspots:** Honor 19 von 19 Sitzungen mit validiertem Mobilfunk, davon 18 mit WLAN.
-- **Kernfall (Honor, WLAN aus, 5 Minuten):** Internet über das Standardnetz in 30 von 30 Proben, Mobilfunk validiert in 30 von 30.
-- **Kontrolle Note 20 ohne SIM (WLAN aus, 5 Minuten):** 0 von 30 Proben mit Internet über das Standardnetz. Erwartet, da keine SIM. Für M1 nicht aussagekräftig.
-- **Dauer:** Längste Sitzung rund 6,5 Minuten. 30 Minuten nicht erreicht.
-- **Methode:** „Internet“ ist die Validierung des Standardnetzes über `NetworkCapabilities`. Die zweite App aus dem Messplan fehlt.
+### 3.1 Beitritt über den Android-Dialog
 
-### M2: Gast-Weg der App
+Jeweils erster Hotspot nach App-Start.
 
-- **Gast-Weg mit Systemdialog:** 3 von 25 Versuche verbunden. Gast Xperia 3 von 17, Honor 0 von 5, Note 20 0 von 3.
-- **Erfolge:** 4,2 s (Honor als Gastgeber, Xperia als Gast), 5,8 s (dieselbe Richtung, zweite Sitzung), 8,0 s (Note 20 als Gastgeber, Xperia als Gast). In allen drei Fällen gebundener Ping und Upload ok, Upload 100 bis 135 Mbit/s. Der ungebundene Ping war in zwei Fällen ok, im dritten (Note 20 → Xperia, erster Erfolg) nicht.
-- **Fehlschläge:** 22 mit `UNAVAILABLE_NETWORK`. In 20 Fällen lief die Wartezeit bis zum 30-s-Limit. Der Systemdialog erschien in 7 Versuchen (3 Erfolge, 4 Fehlschläge), in 18 Fehlschlägen nicht.
-- **Wiederholungen nach dem ersten Erfolg (Note 20 → Xperia):** 0 von 5. Jede Wiederholung lief mit neuer Hotspot-Sitzung. In einer zweiten Serie 0 von 3 (ein weiterer Lauf unvollständig).
-- **Mobile Daten am Gast:** nicht prüfbar. Das Xperia hat keinen aktiven Mobilfunk, das Note 20 keine SIM.
-- **Kriterium (9 von 10 in höchstens 30 s):** im Gast-Weg der App nicht erfüllt.
+| Gastgeber → Gast | Neu | Erneut (gleicher Hotspot) | Median Verbindungszeit |
+|---|---|---|---|
+| Note 20 → Xperia | 10 von 10 | 10 von 10 | 4,5 s / 4,8 s |
+| Xperia → Note 20 | 10 von 10 | 10 von 10 | 4,5 s / 4,5 s |
 
-### M2 (Treffer-Rückruf): Zuordnungsmatrix
+- **Android 10 als Gast mit WPA3** auf Übergangsnetzen: über den öffentlichen Weg `setWpa3Passphrase` belegt. Dass WPA2 dort nicht geht, stammt nur aus Testwegen mit versteckten Schnittstellen.
+- **Liegengebliebenes Netzwahlfenster:** Ein offenes Fenster aus einem früheren Versuch blockierte spätere Anfragen am Note 20 (Zeitlimit, „keine Geräte“). Erneutes Suchen im Fenster half in 3 von 3 Versuchen.
+- **Einzelne Ablehnung:** Ein Beitritt scheiterte während des Verbindens, die direkt folgende Wiederholung klappte. In einem weiteren Versuch steht `ASSOC-REJECT status_code=1` im Protokoll, dort verband Android innerhalb derselben Anfrage doch noch. Ursache offen.
 
-Vollständige Läufe je Richtung und Variante, Erfolge als „Erfolge von vollständigen Versuchen“. UI-Fehler (Bedienung der Netlab-Oberfläche) und unvollständige Läufe sind getrennt ausgewiesen und nicht gewertet.
+### 3.2 Gastgeber Honor ohne Gäste (HTTPS-Probe alle 10 s)
 
-| Gastgeber → Gast | a (WPA2, Name) | b (WPA2, BSSID) | c (WPA3-SAE) | d (WPA2, Muster) |
-|---|---|---|---|---|
-| Note 20 → Xperia | 8 von 10 | 1 von 5 (2 Folgeverbindungen ohne Treffer) | 0 von 3 (2 unvollständig) | 1 von 3 |
-| Note 20 → Honor | 6 von 7 | 1 von 1 (1 unvollständig) | 0 von 1 | 1 von 1 |
-| Xperia → Note 20 | 0 von 1 (1 UI-Fehler) | 0 von 1 (1 UI-Fehler) | 6 von 6 (1 UI-Fehler) | 0 von 1 (1 UI-Fehler) |
-| Xperia → Honor | 1 von 1 (1 unvollständig) | 1 von 1 | 1 von 1 | 1 von 1 |
-| Honor → Note 20 | 0 von 1 | 0 von 1 | 1 von 1 | 0 von 1 |
-| Honor → Xperia | 1 von 1 | 1 von 1 | 1 von 1 | 1 von 1 |
+| WLAN | Mobile Daten | Läufe | Befund |
+|---|---|---|---|
+| aus | an | 5 × 5 min | ohne Unterbrechung |
+| an | an | 3 × 5 min | ohne Unterbrechung |
+| an | aus | 3 × 2 min | ohne Unterbrechung |
+| aus | aus | 2 × 1 min | Hotspot startet und endet (2 von 2) |
 
-- Insgesamt 33 Erfolge aus 52 vollständigen Läufen.
-- **Wiederholungsreihen** (je Variante eigene Sitzung): Note 20 → Xperia (a) 5 von 5, Note 20 → Honor (a) 5 von 5, Xperia → Note 20 (c) 5 von 5. Xperia → Honor (a) fünf Sitzungen ohne Gastdaten, nicht gewertet. Zwei weitere Reihen (je fünf Sitzungen) sind nur im Konsolenlog mit „Hotspot nicht bereit“ vermerkt und haben keine Protokollzeilen.
-- **Android 10 als Gast:** WPA3 (c) auf Übergangsnetzen 7 von 7, WPA2 (a, b, d) 0 von 6. Die WPA3-Variante gegen den WPA2-PSK-Hotspot des Note 20 gelang 0 von 4 (Gegenprobe).
-- **Android 14 und 16 als Gast:** WPA2 (a, b, d) und WPA3 (c) gelangen je für Xperia und Honor.
-- **Zeiten** (n=33 Erfolge): Verbindung ab Start 6,4 bis 32,5 s, Median 9,8 s. Zwei Erfolge über 30 s (31,1 s und 32,5 s). Treffer-Rückruf 0,03 bis 26,4 s, Median 3,7 s.
-- **Sichtbarkeit im WLAN-Scan des Gasts:** Hotspot in 11 von 16 Scans sichtbar. Dauer bis zur Sichtbarkeit 3 bis 5 s in 10 Fällen, ein Ausreißer mit 75 s.
+Der dritte Lauf ohne WLAN und Daten fehlt, weil sich das Gerät sperrte. **Vermutet:** Offline-Gerätesperre der Google Play-Dienste.
 
-### M3, M7: Browser
+### 3.3 Messmatrix Note 20 und Xperia
 
-Nicht gemessen. Die Netlab-Messungen enthalten keinen Browser-Gast. Im Beleg gibt es keinen Browser-Lauf.
-
-### M4: Gästezahl
-
-Nicht gemessen. Alle Läufe hatten genau einen Gast.
-
-### M5: VPN
-
-Nicht gemessen. Die VPN-Erkennung meldete in allen Beitritten „nein“, es lief aber keine VPN-App.
-
-### M6: Gerätematrix
-
-- Hotspot startet auf allen drei Geräten (92 von 92 Sitzungen).
-- Abgedeckt: Android 10 (Note 20), 14 (Xperia), 16 (Honor). Fehlend: 8/9, 11, 12/13, 17.
-- Die Stufe (1 oder 2) ist im Protokoll nicht erfasst.
-
-### M8: Lange Laufzeit
-
-Nicht gemessen. Die längste Sitzung dauerte rund 6,5 Minuten.
-
-### M9: Ende und Netzwechsel
-
-- Verlust des Hotspots beim Gast gesehen in 2 von 2 Fällen mit bestehender Verbindung: Honor → Xperia über die Oberfläche (Xperia als Gast) und Note 20 → Xperia über normales WLAN (Xperia als Gast).
-- Die Zeit bis zum Verlust ist nicht belastbar (Abschnitt 5). Die Erklärung für den Gast (Text der App) ist nicht erfasst.
-
-## 4. Konsolidierte Befunde je Gerät
-
-- **Honor Magic V2 (Android 16):** Hotspot startet; WLAN bleibt parallel verbunden (18 von 19); validierter Mobilfunk parallel in 19 von 19 Sitzungen. Als Gast über die Oberfläche 0 von 5. Über den Treffer-Rückruf mit Xperia als Gastgeber in allen vier Varianten, mit Note 20 als Gastgeber in den WPA2-Varianten a, b und d (WPA3 nicht).
-- **Sony Xperia 1 IV (Android 14):** Hotspot startet mit WPA2/WPA3-Übergang; WLAN geht während des Hotspots aus (26 von 26). Als Gast über die Oberfläche 3 von 17.
-- **Samsung Galaxy Note 20 Ultra (Android 10):** Hotspot ist WPA2-PSK (Gast-Sicht, 18 Erfolge); WLAN bleibt parallel verbunden (46 von 47). Als Gast nur mit WPA3 auf Übergangsnetzen (7 von 7), über die Oberfläche 0 von 3.
-
-## 5. Grenzen der Aussagekraft
-
-- **Versteckte Systemschnittstellen:** Der Treffer-Rückruf spricht die Schnittstellen `NetworkRequestMatchCallback` und `NetworkRequestUserSelectionCallback` an. Sie sind versteckt und werden per Reflexion und `java.lang.reflect.Proxy` genutzt (Quelltext des Automaten, gelesen). Die 33 Erfolge gelten für diesen Weg. Ob der Schalter für versteckte API-Prüfungen (`--no-hidden-api-checks`) in den einzelnen Läufen gesetzt war, geht aus den Protokollen nicht hervor. Die WPA3-Ergebnisse für Android 10 stammen aus diesem Weg. Der öffentliche WPA3-Weg auf Android 10 ist nicht gemessen.
-- **Gast-Weg der App:** Maßgeblich für die Entscheidung ist die Quote von 3 von 25. Die Gründe für den Ausfall sind nicht geklärt.
-- **Testcode-Stand:** Der Testcode änderte sich während der Messung (z. B. Wiederholung der Registrierung, Varianten). Frühe Läufe (Z1, Z2) laufen ohne Registrierungswiederholung. Läufe sind nur eingeschränkt vergleichbar.
-- **Uhrzeit:** Verlustzeiten vergleichen Uhren zweier Geräte. Die Uhrversätze wurden nicht in den Protokollen erfasst. Die einzige Verlustbeobachtung im Oberflächenweg ergibt eine negative Differenz von 1,02 s. Sie kann nur stimmen, wenn der Gast-Uhr mindestens rund 1 s nachgeht. Der Wert 0,43 s aus dem normalen WLAN ist unkorrigiert und deshalb nicht belastbar.
-- **Internet-Prüfung:** Validierung des Standardnetzes, kein Abruf.
-- **Stichprobe:** ein Kernfall-Lauf, 1 bis 10 Versuche je Richtung und Variante.
-- **Android-Versionen:** Angabe des Nutzers, nicht protokolliert.
-- **Keine Browser-, VPN- und Dauermessungen.**
-
-## 6. Fehlversuche und Irrwege
-
-- **Frühe Zuordnungsläufe (Z1, Z2):** 8 von 8 Versuche ohne Netz („nicht verfügbar“). Vermutlich Testcode-Stand, nicht geprüft.
-- **Bedienfehler im Gast-Lauf (Note 20 als Gast, Z4):** 4 Läufe brachen bei der Bedienung ab (Oberflächenelement nicht gefunden). Kein Netzbefund. Nicht gewertet.
-- **Diagnose WPA2 und WPA3 (Zeitlimit 90 s, Gast überwiegend Xperia):** WPA2 8 von 8 ohne Verbindung, WPA3 7 von 7 ohne Verbindung. Ein WPA3-Lauf war auf dem Note 20 nicht möglich (API unter 31). Ursache offen. Der Diagnosepfad ist ein anderer als der Zuordnungspfad.
-- **Folgeverbindungen ohne Treffer:** 2 Fälle (Note 20 → Xperia, Variante b). Verbindung ohne Treffer-Rückruf. Nicht gewertet.
-- **Unvollständige Läufe:** 6 Gastläufe ohne Ergebnis oder abgebrochen nach der Registrierung. Nicht gewertet.
-- **Wiederholungsreihe R4 (Xperia → Honor):** 5 Gastsitzungen ohne Gastdaten. R5 und R6 nur als Konsolenmeldung „Hotspot nicht bereit“ (10 Meldungen), ohne Protokollzeilen.
-- **Hotspot-Ende nicht bestätigt:** 11 Sitzungen mit „nein“, 3 ohne Eintrag.
-- **Zuordnungsweg Note 20 als Gast über Oberfläche:** 0 von 3 (Fehlversuche).
-
-## 7. Korrekturen gegenüber den Vorberichten
-
-| Vorbericht | Befund aus den Protokollen |
+| Fall | Ergebnis |
 |---|---|
-| Kernfall Honor: Internet in 30 von 30 Proben | bestätigt (n=1 Lauf) |
-| WLAN neben dem Hotspot: Honor ja, Note 20 ja, Xperia nein | bestätigt (18 von 19, 46 von 47, 0 von 26) |
-| Hotspot-Sicherheit: Note 20 WPA2-PSK, Xperia und Honor WPA2/WPA3-Übergang | bestätigt. Note-20-Angabe stammt aus der Gast-Sicht (18 Erfolge), der Gastgeber meldete „unbekannt“. |
-| „alle auf 2,4 GHz“ | Gast-Sicht in allen 33 Erfolgen. Gastgeber-Status nur für Honor (19 von 19). Xperia und Note 20 als Gastgeber: „unbekannt“. |
-| Beitritt über programmatische Auswahl: alle 6 Paare erfolgreich | bestätigt, aber über den Treffer-Rückruf (versteckte Schnittstellen). Gast-Weg der App: 3 von 25. |
-| Gast Android 10 nur mit WPA3 auf Übergangsnetzen | bestätigt (WPA3 7 von 7, WPA2 0 von 6). Gilt für den versteckten Weg. |
-| Gäste mit Android 14 und 16 mit WPA2 | WPA2 und WPA3 gelangen beide. Korrektur: nicht nur WPA2. |
-| Je 5 Wiederholungen für Note 20 → Xperia, Note 20 → Honor, Xperia → Note 20 | bestätigt (je 5 von 5). Xperia → Honor (5 Sitzungen) hat keine Gastdaten und fehlt im Vorbericht. |
-| Oberfläche: erster Beitritt Honor → Xperia 4,2 s und Note 20 → Xperia 8,0 s | bestätigt. Ergänzt: 3 von 25 insgesamt, 22 Fehlschläge, Beitritt zweite Sitzung Honor → Xperia 5,8 s. |
-| Erneute Beitritte „in derselben Sitzung“, 0 von 4 | Nach dem Skript je Beitritt neue Hotspot-Sitzung. Korrekt: 0 von 5 nach dem ersten Erfolg, 0 von 3 in einer zweiten Serie. |
-| Zeit bis zum ersten Treffer 2 bis 33 s, 30 s Zeitlimit zu knapp | Nicht reproduziert. Treffer-Rückruf 0,03 bis 26,4 s (Median 3,7 s). Verbindung ab Start 6,4 bis 32,5 s (Median 9,8 s). Zwei Erfolge über 30 s. Das 30-s-Limit ist knapp, erklärt aber nicht alle Fehlschläge. |
-| Normales WLAN Note 20 → Xperia 5 von 5 | bestätigt (wlan.verfuegbar 5 von 5). Der Gast meldete „verfügbar“, nicht „Internet“. |
-| Verlustmeldung 0,43 s nach dem Hotspot-Ende | nicht belastbar, unkorrigiert (Abschnitt 5). |
-| Xperia „kommt von selbst zurück“ | Hinweis aus der passiven Aufzeichnung (65 von 65 Proben), Hotspot-Ende dort nicht protokolliert. |
-| Frühere Handversuche scheiterten durchgehend | nicht überprüfbar. Im Belegordner liegt nur die passive Aufzeichnung. |
-| nicht im Vorbericht | Kontrolllauf Note 20 ohne SIM: 0 von 30. Diagnose WPA2 8 von 8, WPA3 7 von 7 ohne Verbindung. Gast-Weg der App mit Note 20 als Gast 0 von 3. |
+| Gastgeber-WLAN an | 7 von 7 |
+| Gastgeber-WLAN aus, Note 20 | 3 von 3 |
+| Gastgeber-WLAN nach dem Ende | Xperia kommt zurück (4 von 4, rund 2 s), Note 20 bleibt verbunden (3 von 3) |
+| Gastgeber 5 Minuten im Hintergrund | 20 von 20 Uploads |
+| Gast im Hintergrund | 2 von 2 |
+| „Zurück“ beim Gastgeber | schließt den Gastgeber und beendet den Hotspot (beide Richtungen) |
+| Browser-Gast (Testseite) | Xperia 3 von 3, Note 20 1 von 1 nach der Warnung „kein HTTPS“ |
 
-## 8. Offene Punkte
+Die Browser-Ergebnisse des Xperia sind an Bildschirmfotos abgelesen: Die Seite war geladen, ein Chrome-Hinweisfenster lag darüber. Frühere Browser-Läufe blieben ohne geladene Seite (vermutet: Bedienung durch den Automaten).
 
-- **Gast-Weg der App:** Ursache für 22 Fehlschläge (`UNAVAILABLE_NETWORK`), in 18 davon ohne Systemdialog.
-- **Öffentlicher WPA3-Weg auf Android 10:** nicht gemessen. Die Ergebnisse stammen aus versteckten Schnittstellen.
-- **Nicht gemessen:** M1 (30 Minuten), M8 (2 Stunden), M3, M4, M5, M7.
-- **Verlustzeit (M9):** Uhrversatz erfassen, bevor Zeiten verglichen werden.
-- **Hotspot-Ende:** 14 Sitzungen ohne eindeutige Bestätigung.
-- **Android-Version:** in den Protokollen erfassen.
-- **Schwellen M1 bis M9:** vom Nutzer bestätigen (KONZEPT-M4, Abschnitt 13).
+### 3.4 Korrekturen in Netlab, am Gerät belegt
 
-## Belege
+| Befund | Nach der Korrektur |
+|---|---|
+| Xperia als Gastgeber bei WLAN aus: 0 von 6 | 5 von 5 |
+| Verbindungsverlust nicht sichtbar | Anzeige nach 1 bis 9 s |
+| Gast mit WLAN aus | Hinweis 2 von 2 |
+| „Zurück“ beendet ohne Nachfrage | Rückfrage 4 von 4 |
+| Abbrechen während der Anfrage | funktioniert mit Einschränkung: Der Knopf liegt hinter dem Systemfenster |
 
-Zwei Messreihen (Automat 613 Einträge, Beitritts-Reihe 2 160 Einträge), eine passive Aufzeichnung (432 Proben, drei Geräte) und Konsolenausgaben beider Reihen. Testcode: Pull Request #79 (Automat, mit Stand von PR #76). Die Auswertung erfolgte per Skript, nur Zahlen und feste Wörter. Die Quelltext-Auszüge zu den Android-Versionen 10, 14 und 16 wurden in dieser Auswertung nicht geprüft.
+### 3.5 Dauertests (alle 30 s ein Upload von 10 MB)
+
+| Gastgeber → Gast | Dauer | Uploads | Median, Spanne | Weiteres |
+|---|---|---|---|---|
+| Xperia → Note 20 | 90 min | 180 von 180 | 795 ms, maximal 1924 ms | 2,4 GHz Kanal 6, maximal 29 °C (Gastgeber) und 36,1 °C (Gast) |
+| Note 20 → Xperia | 30 min | 60 von 60 | 913 ms, 765 bis 1643 ms | Hotspot in 123 von 123 Proben aktiv, maximal 31,5 °C |
+
+- Beim Note-20-Lauf war Netlab die ersten 20 Minuten im Vordergrund (40 von 40 Uploads), die letzten 10 Minuten nicht (20 von 20).
+- Ein früherer Lauf mit dem Note 20 brach ab, weil der Gast nicht mehr per adb erreichbar war. 15 Uploads gelangen lückenlos, danach folgten Fehlschläge, weil der Abbruch den Gastgeber beendet hatte.
+- Die von Android gemeldete Linkrate beim Note-20-Lauf passt nicht zum Durchsatz und wird nicht verwendet.
+
+### 3.6 Frühere Messungen, weiter gültig
+
+- **Kernfall (Honor, WLAN aus, mobile Daten an, 5 Minuten):** Netzstatus „Internet“ in 30 von 30 Proben.
+- **WLAN neben dem Hotspot:** Honor 18 von 19 Sitzungen, Note 20 46 von 47, Xperia 0 von 26. Die Ausnahmen bei Honor und Note 20 hatten WLAN bewusst aus.
+- **Verschlüsselung des Hotspots:** Note 20 WPA2-PSK, Honor und Xperia WPA2/WPA3-Übergang.
+
+## 4. Zweiter Hotspot unsichtbar (Android bis 10)
+
+**Gemessen:** Am Note 20 war nach dem ersten Hotspot eines Prozesses der nächste nicht sichtbar (0 von 8 in der Matrix), obwohl die App ihn für aktiv hielt. Mit reinem Android-Aufruf ohne Netlab ließ sich der Fehler an- und abschalten: Mit erzwungener Speicherbereinigung waren Start 2 und 3 unsichtbar, mit gehaltenen alten Referenzen waren in 2 Folgen zu je 3 Starts alle sichtbar.
+
+**Gelesen** (AOSP, `frameworks/base`, `wifi/java/android/net/wifi/WifiManager.java`, Klasse `LocalOnlyHotspotReservation`):
+
+| Version | Tag | `close()` / `finalize()` | Schutz vor zweitem `close()` |
+|---|---|---|---|
+| 8.0 | `android-8.0.0_r1` | Zeile 2350 / 2360 | fehlt |
+| 8.1 | `android-8.1.0_r1` | Zeile 2413 / 2423 | fehlt |
+| 9 | `android-9.0.0_r1` | Zeile 2551 / 2561 | fehlt |
+| 10 | `android-10.0.0_r1` | Zeile 3222 / 3232 | fehlt |
+| 11 | `android-11.0.0_r1` | Zeile 3859 / 3876 | vorhanden (`mClosed`, Zeile 3826) |
+
+`finalize()` ruft immer `close()`, und `close()` ruft `stopLocalOnlyHotspot()`. Bis Android 10 beendet deshalb eine alte, schon geschlossene Reservierung den neuen Hotspot desselben Prozesses, sobald die Speicherbereinigung sie erfasst. Ab Android 11 wirkt `close()` je Reservierung nur einmal. Eine nie geschlossene Reservierung beendet den Hotspot auch dort beim Bereinigen.
+
+**Gegenmaßnahme:** jede Reservierung prozessweit halten und die Schnittstelle selbst überwachen, statt sich auf `onStopped` zu verlassen. Die Korrektur in Netlab wird gerade gemessen: **Nachweis läuft**.
+
+## 5. Offene Messungen
+
+- alles mit Honor als Partner
+- zwei Gäste gleichzeitig (M4)
+- Honor als Gast mit parallelem Mobilfunk (M2)
+- Bildschirm aus
+- ganz offline mit Partner
+- Upload und Download im Browser, iPhone (M3, M7), VPN (M5), 2 Stunden (M8)
+
+## 6. Grenzen der Aussagekraft
+
+- **Dauertests:** Die Testinstrumentierung hält den Prozess bevorzugt am Leben. Dass ein Foreground-Service unnötig wäre, ist damit **nicht** belegt. Gemessen wurde nur der erste Hotspot eines Prozesses.
+- **Handeingriff:** Der Nutzer bediente das Note 20 in der Nacht kurz von Hand. Der Zeitpunkt ist nicht aufgezeichnet. Im 30-Minuten-Lauf war Netlab in allen Proben (Abstand rund 15 s) bis zum geplanten Wechsel in den Hintergrund vorn. Welche App danach vorn war, ist nicht aufgezeichnet. Die Uploads liefen lückenlos.
+- **Stichprobe:** drei Geräte, je Fall wenige Versuche, ein Gast.
+- **Testcode-Stand:** Netlab und Automat änderten sich während der Messung.
+- **Android-Versionen:** Angabe des Nutzers, nicht protokolliert.
+
+## 7. Ungültige und ersetzte Ergebnisse
+
+Die früheren Quoten zum Beitritt über den Systemdialog (3 von 25, 0 von 25) sind **ungültig**: Fehler des Testautomaten und ein hängengebliebenes Netzwahlfenster aus einem früheren Versuch. Es gilt Abschnitt 3.1. Die frühere Zuordnungsmatrix über versteckte Systemschnittstellen ist damit ebenfalls ersetzt.

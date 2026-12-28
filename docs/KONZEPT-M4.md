@@ -1,6 +1,6 @@
 # emberlight: Konzept Meilenstein 4 (Netz, Hotspot, Gast-Modus)
 
-Stand: 25.10.2026, mit den Entscheidungen zu Profilumzug (Abschnitt 11) und Stufe 4 (Abschnitt 4), Messstand 27.12.2026 ([MESSUNG-M4.md](MESSUNG-M4.md)). Dieses Dokument ist ein Konzept, kein Code. Grundlage sind die Nutzervorgaben und Entscheidungen vom 25.10.2026. Sie gelten als verbindlich und sind im Text mit **Vorgabe** gekennzeichnet.
+Stand: 25.10.2026, mit den Entscheidungen zu Profilumzug (Abschnitt 11) und Stufe 4 (Abschnitt 4), Messstand 28.12.2026 ([MESSUNG-M4.md](MESSUNG-M4.md)). Dieses Dokument ist ein Konzept, kein Code. Grundlage sind die Nutzervorgaben und Entscheidungen vom 25.10.2026. Sie gelten als verbindlich und sind im Text mit **Vorgabe** gekennzeichnet.
 
 Code-Stand für alle **belegt**-Angaben: `origin/main` @ `72fa9be`.
 
@@ -12,7 +12,7 @@ Verhältnis zu den anderen Dokumenten: [KONZEPT.md](KONZEPT.md) bleibt die Entsc
 - **erwartet**, mit Quelle: Android-, iOS- oder Browser-Dokumentation bzw. Erfahrungswert. Nicht gemessen.
 - **zu prüfen**: offen. Muss am Gerät, in einem Test oder über eine Quelle geklärt werden.
 - **Vorgabe**: Nutzerentscheidung vom 25.10.2026.
-- **gemessen** (26./27.12.2026): Messung mit Netlab, Auswertung in [MESSUNG-M4.md](MESSUNG-M4.md). Gilt nur für die dort genannten Geräte, Versuche und Lauf-Bedingungen.
+- **gemessen** (26. bis 28.12.2026): Messung mit Netlab, Auswertung in [MESSUNG-M4.md](MESSUNG-M4.md). Gilt nur für die dort genannten Geräte, Versuche und Lauf-Bedingungen.
 - Ein Punkt gilt erst dann als „unterstützt“, wenn die Messkriterien in Abschnitt 13 erfüllt sind. Bis dahin steht im Konzept „vorgesehen“ oder „erwartet“.
 
 Die Pfade sind relativ zum Repo-Wurzelverzeichnis.
@@ -36,10 +36,10 @@ Markierungen: **überholt** (die Aussage gilt nicht mehr), **präzisieren** (die
 | 11 | PLAN-M3.md, Zeile 3.7 | „… danach Release `v0.3.0`“ | Vorgabe: `v0.3.0-rc.1` dient dem Test der Gastgeber-Seite. Kein finales `v0.3.0`. Das nächste reguläre Release kommt nach M4. | überholt (in PLAN-M3 korrigiert, 25.10.2026) |
 | 12 | KONZEPT.md Z. 116 | Der Host-Dienst soll nicht `dataSync` nutzen (6-Stunden-Limit ab Android 15) | Der Server nutzt `connectedDevice` (`share/server/src/main/AndroidManifest.xml:23`). Der Export-Worker nutzt aber `dataSync` (`feature/space/src/main/AndroidManifest.xml:37`, `SpaceExportWorker.kt:174`). Der Worker läuft nur kurz. Ob das relevant ist, ist zu prüfen. | Hinweis |
 | 13 | KONZEPT.md Z. 36 | Im „eigenen bzw. vertrauten WLAN“ ist HTTP möglich | Vertraut ist kein Kriterium, das die App prüfen kann. Gast-Zugänge, öffentliche, Hotel- und Firmen-WLANs isolieren Geräte meist (Vorgabe). Der Hotspot ist der Standard. | präzisieren |
-| 14 | Abschnitt 3.1, Abschnitt 4 | Mobile Daten des Gastgebers laufen parallel (erwartet, M1) | **Gemessen (26./27.12.2026):** Honor 30 von 30 Proben mit Internet über das Standardnetz (5 Minuten, WLAN aus). 30 Minuten (M1) nicht gemessen. Das Note 20 hat keine SIM und ist für diesen Punkt nicht aussagekräftig. | bestätigt, teilweise |
+| 14 | Abschnitt 3.1, Abschnitt 4 | Mobile Daten des Gastgebers laufen parallel (erwartet, M1) | **Gemessen:** Honor, WLAN aus, mobile Daten an, 5 von 5 Läufen zu je 5 Minuten ohne Unterbrechung. 30 Minuten (M1) mit mobilen Daten nicht gemessen. Note 20 und Xperia haben keine mobilen Daten. | bestätigt, teilweise |
 | 15 | Abschnitt 3.1, Abschnitt 4 (Stufe 1) | Ab Android 12 (API 31) bleibt das bisherige WLAN verbunden | **Gemessen:** Note 20 (Android 10) hielt das WLAN während des Hotspots (46 von 47 Sitzungen), Honor (Android 16) 18 von 19, Xperia (Android 14) 0 von 26. Eine Grenze bei API 31 ist nicht belegt. Das Verhalten ist gerätespezifisch. | überholt (gemessen) |
-| 16 | Abschnitt 4 (Stufe 1) | Stufe 1 ab Android 10 mit `WifiNetworkSpecifier` | **Gemessen:** Gast-Weg der App mit Systemdialog 3 von 25 verbunden, mit Note 20 als Gast 0 von 3. Programmatischer Weg mit WPA3-Variante auf Übergangsnetzen: Note 20 als Gast 7 von 7, mit WPA2 0 von 6. Der programmatische Weg nutzt versteckte Systemschnittstellen (MESSUNG-M4, Abschnitt 5). | überholt (gemessen, teilweise) |
-| 17 | Abschnitt 9, Schritt 3 | Verbindung zum Hotspot per Android-Bestätigung | **Gemessen:** Gast-Weg der App 3 von 25 verbunden. In 18 der 22 Fehlschläge erschien kein Systemdialog. Ursache offen. | überholt (gemessen) |
+| 16 | Abschnitt 4 (Stufe 1) | Stufe 1 ab Android 10 mit `WifiNetworkSpecifier` | **Gemessen:** über den Android-Dialog Note 20 → Xperia und Xperia → Note 20 je 10 von 10 neu und 10 von 10 erneut, Median rund 4,5 s (erster Hotspot nach App-Start). Android-10-Gäste nutzen auf Übergangsnetzen `setWpa3Passphrase`. Die frühere Quote 3 von 25 ist ungültig. | bestätigt (zwei Geräte) |
+| 17 | Abschnitt 9, Schritt 3 | Verbindung zum Hotspot per Android-Bestätigung | **Gemessen:** funktioniert (Nr. 16). Ein liegengebliebenes Netzwahlfenster eines früheren Versuchs blockiert spätere Anfragen. | präzisieren |
 | 18 | Abschnitt 3.1, Abschnitt 10 | SSID und Passwort vergibt Android zufällig, nicht anpassbar | **Gemessen:** Bei allen drei Gastgebern vergab Android Name und Passwort. Eine frei wählbare Konfiguration (`startLocalOnlyHotspotWithConfiguration`) ist laut Android-Referenz ab API 36 vorgesehen (Suchauszug, nicht am Gerät geprüft). Sie wurde nicht genutzt. | präzisieren |
 
 ## 2. Kernidee
@@ -58,12 +58,14 @@ Markierungen: **überholt** (die Aussage gilt nicht mehr), **präzisieren** (die
 
 - Android `WifiManager.startLocalOnlyHotspot()`. SSID und Passwort vergibt Android zufällig. Beide sind nicht anpassbar (KONZEPT.md Z. 25; die Vorgabe bestätigt das). Der Hotspot hat nichts mit dem Tethering aus den Einstellungen zu tun (KONZEPT.md Z. 24).
 - Die App startet den Hotspot nicht im Code. Im Repo gibt es dafür keine Umsetzung (belegt: keine Treffer für `startLocalOnlyHotspot`, `WifiNetworkSpecifier`, `NsdManager`, `TRANSPORT_VPN`; `share/network` ist leer). Der Start ist Paket M4.
-- **Gastgeber, mobile Daten parallel:** erwartet, weil der LocalOnlyHotspot nur das eigene Funknetz betrifft. **Gemessen** für Honor (Kernfall, 30 von 30 Proben, 5 Minuten, Abschnitt 1, Nr. 14). Die 30 Minuten (M1) sind offen.
+- **Gastgeber, mobile Daten parallel:** erwartet, weil der LocalOnlyHotspot nur das eigene Funknetz betrifft. **Gemessen** für Honor (5 Läufe zu je 5 Minuten, Abschnitt 1, Nr. 14). Die 30 Minuten (M1) sind offen.
 - **Bisheriges WLAN parallel:** nur bei STA+AP-Concurrency. `WifiManager.isStaApConcurrencySupported()` (erwartet API 30, zu prüfen) zeigt die Fähigkeit des Geräts. Der Test ist M1. **Gemessen:** Note 20 und Honor hielten das WLAN während des Hotspots, das Xperia nicht (Abschnitt 1, Nr. 15).
 - **Berechtigungen (erwartet, zu prüfen):** `CHANGE_WIFI_STATE`. Standort (`ACCESS_FINE_LOCATION`) bis API 32, `NEARBY_WIFI_DEVICES` ab API 33. Zusätzlich `ACCESS_LOCAL_NETWORK` ab API 37 mit targetSdk 37 (belegt, ADR 0012, Z. 37). Das Manifest enthält derzeit nur `ACCESS_NETWORK_STATE` und `CHANGE_NETWORK_STATE` aus dem Netzbereich (belegt, `share/server/src/main/AndroidManifest.xml:9, 13`).
 - **Grenzen:**
   - Gästezahl oft um 10 (zu prüfen). Android verrät normalen Apps die Grenze nicht (erwartet, siehe Abschnitt 13, M4).
   - Reichweite und Akku (erwartet).
+  - **Android bis 10** (gelesen und gemessen, MESSUNG-M4, Abschnitt 4): Eine alte Reservierung beendet beim Bereinigen den neuen Hotspot desselben Prozesses. Die App hält jede Reservierung prozessweit und prüft die Schnittstelle selbst.
+  - „Zurück“ beendet im Prototyp den Gastgeber samt Hotspot (gemessen).
   - Der Hotspot endet mit dem Prozess (erwartet, zu prüfen). Der Server hat schon einen Pfad für den Prozess-Tod (ADR 0017, Nachbesserung 3.3b).
 - **Adresse:** Der Server bindet an die IPv4-Adresse der aktiven Netzschnittstelle, nicht an `0.0.0.0` (belegt, ADR 0013, Abschnitt „Bindung und Subnetz“, und ADR 0012, Nachtrag 22.10.2026). Im Hotspot muss die Schnittstelle des Hotspots gefunden werden (zu prüfen).
 
@@ -193,7 +195,7 @@ Vorgabe, Schritte in dieser Reihenfolge:
 4. **Name eingeben.** Aus dem Profil vorbefüllt. Bei Kollision „Anna 2“ (Vorgabe). Die Kollisionsregel ist belegt: `name_taken` mit Vorschlag (ADR 0018, Punkt 7).
 5. **Im Space.** Bei Fehlern mit Diagnose-Hinweis (Abschnitt 8).
 
-**Gemessen (26./27.12.2026):** Der Gast-Weg der App mit Systemdialog gelang in 3 von 25 Versuchen (Schritt 3). In 18 der 22 Fehlschläge erschien kein Systemdialog. Ursache offen. Der programmatische Weg mit Treffer-Rückruf gelang in 33 von 52 vollständigen Läufen (Abschnitt 1, Nr. 16 und 17; MESSUNG-M4, Abschnitt 5).
+**Gemessen (26. bis 28.12.2026):** Schritt 3 gelang zwischen Note 20 und Xperia je 10 von 10 Mal (Abschnitt 1, Nr. 16). Ein offenes Netzwahlfenster eines früheren Versuchs blockiert spätere Anfragen (Nr. 17). Die App braucht dafür einen Hinweis.
 
 **Option für den Gastgeber: „Neue Gäste bestätigen“.** Entscheidung: ja, standardmäßig aus (Vorgabe). Ein Gast in der Warteschlange braucht einen eigenen Zustand. Ob das den Ablauf in ADR 0018 ändert, ist zu prüfen.
 
@@ -206,7 +208,7 @@ Vorgabe, Schritte in dieser Reihenfolge:
   - Belegt: R8 bricht ohne Regeln ab, weil optionale TLS-Provider fehlen (tcnative, Conscrypt, BouncyCastle). Das ist beim Bau aufgetreten (ADR 0013, Z. 352). Für ein TLS-Setup mit Ktor CIO ist das relevant.
   - Zu prüfen: Ktor CIO mit selbstsigniertem Zertifikat auf Android 8 bis 17.
   - Vorgabe: Das Pinning-Verfahren wird im Prototyp verglichen.
-- **Hotspot-Passwort:** Das Passwort geht über den QR-Code an alle Gäste. **Gemessen (26./27.12.2026):** Das Note 20 meldet WPA2-PSK (über die Gast-Sicht in 18 Erfolgen), Honor und Xperia als Gastgeber WPA2/WPA3-Übergang (45 Hotspot-Sitzungen). Bei Übergang gelangen Gäste mit WPA2 und mit WPA3. Android-10-Gäste brauchen dort die WPA3-Variante. In einem WPA2-PSK-Netz kann jeder Teilnehmer mit dem Passwort den Verkehr anderer Teilnehmer mitlesen, wenn er den Verbindungsaufbau der anderen mitschneidet (erwartet, WPA2-Eigenschaft; zu prüfen). Die App-Verschlüsselung ist deshalb auch im Hotspot nötig, nicht nur im fremden WLAN.
+- **Hotspot-Passwort:** Das Passwort geht über den QR-Code an alle Gäste. **Gemessen (26./27.12.2026):** Das Note 20 meldet WPA2-PSK (über die Gast-Sicht in 18 Erfolgen), Honor und Xperia als Gastgeber WPA2/WPA3-Übergang (45 Hotspot-Sitzungen). Bei Übergang gelangen Gäste mit WPA2 und mit WPA3. Android-10-Gäste nutzen dort die WPA3-Variante (öffentlicher Weg `setWpa3Passphrase` gemessen, WPA2 nur über versteckte Schnittstellen als erfolglos beobachtet). In einem WPA2-PSK-Netz kann jeder Teilnehmer mit dem Passwort den Verkehr anderer Teilnehmer mitlesen, wenn er den Verbindungsaufbau der anderen mitschneidet (erwartet, WPA2-Eigenschaft; zu prüfen). Die App-Verschlüsselung ist deshalb auch im Hotspot nötig, nicht nur im fremden WLAN.
 - **Browser-Gäste:** unverschlüsselt (HTTP), mit Hinweis (Vorgabe). Belegt: Hinweistext unter dem Schlüssel `note` in `share/server/src/main/assets/guest/i18n/de.json`, Designentscheidung (d) in PLAN-M3.md.
 - Browser können ohne fremden Server kein vertrauenswürdiges HTTPS anbieten (belegt, README.de.md:113, KONZEPT.md Z. 36).
 
@@ -255,7 +257,7 @@ Vorgabe: Der erste Schritt von M4 ist ein Prototyp mit Messplan. Die Kriterien u
 | M8 | Lange Laufzeit | Zwei Stunden Hotspot mit Akku-Ausnahme. | Keine Pause länger als 2 Minuten (Schwelle aus PLAN-M3, „Offene Punkte nach 3.3“). |
 | M9 | Ende und Netzwechsel | Gastgeber beendet den Hotspot. Gast verliert die Verbindung. | Gast sieht den Verbindungsverlust mit Erklärung (ADR 0014, Nachtrag endedAt). |
 
-**Messstand (26./27.12.2026, Details in [MESSUNG-M4.md](MESSUNG-M4.md)):** M1 teilweise, M2 nicht erfüllt (Gast-Weg der App), M3 offen, M4 offen, M5 offen, M6 teilweise, M7 offen, M8 offen, M9 teilweise. Die Kriterien oben sind unverändert und noch nicht vom Nutzer bestätigt.
+**Messstand (28.12.2026, Details in [MESSUNG-M4.md](MESSUNG-M4.md)):** M1 teilweise, M2 teilweise (Verbindungsaufbau erfüllt, mobile Daten am Gast offen), M3 teilweise, M4 offen, M5 offen, M6 teilweise, M7 offen, M8 teilweise, M9 teilweise. Die Kriterien oben sind unverändert und noch nicht vom Nutzer bestätigt.
 
 Gerätetests laufen durch Agenten, wenn das Gerät angeschlossen ist (CLAUDE.md). Der Testkatalog wird fortgeschrieben (TESTKATALOG-M3.md).
 
@@ -270,8 +272,8 @@ Entschieden am 25.10.2026, damit nicht mehr offen:
 Offen:
 
 - Ausgestaltung der Nachfolge-Erklärung bei Kontakten (Abschnitt 11)
-- Ursache für den Ausfall des Gast-Wegs der App (Abschnitt 9, gemessen: 3 von 25)
-- Öffentlicher WPA3-Weg für Android-10-Gäste (Abschnitt 10, gemessen nur über versteckte Systemschnittstellen)
+- Ursache für einzelne abgelehnte Beitritte (MESSUNG-M4, Abschnitt 3.1)
+- Messungen mit Honor als Partner, zwei Gästen, ausgeschaltetem Bildschirm und ganz offline (MESSUNG-M4, Abschnitt 5)
 - Gästezahl-Grenze je Netzweg (M4)
 - Browser-Grenze final, nach Messung M7 (Abschnitt 5)
 - Verschlüsselungsverfahren (Abschnitt 10)
