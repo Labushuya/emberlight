@@ -13,18 +13,28 @@ enum class HotspotSecurity(
     WPA2_WPA3(3),
 }
 
+/** WLAN-Zugang zum Hotspot des Gastgebers. Die Angaben gibt es nur gemeinsam. [ssid] und [passphrase] sind geheim. */
+class WifiAccess(
+    val ssid: String,
+    val passphrase: String,
+    val security: HotspotSecurity,
+) {
+    override fun toString(): String = "WifiAccess(***)"
+}
+
 /**
- * Inhalt einer Einladung (ADR 0023). [ssid], [passphrase] und [inviteSecret] sind geheim: nie loggen, nie in
- * Fehlermeldungen. [toString] nennt deshalb keine Werte.
+ * Inhalt einer Einladung (ADR 0023). [wifi] und [inviteSecret] sind geheim: nie loggen, nie in Fehlermeldungen.
+ * [toString] nennt deshalb keine Werte.
  *
- * [hostIpv4] und [port] sind die Adresse des Servers im Hotspot, [inviteSecret] hat die Form aus ADR 0018.
+ * [hostIpv4] ist die Adresse des Gastgebers, [port] der HTTP-Port des Links (Browser), [tlsPort] der Port für die
+ * Verbindung von App zu App (TLS, Paket 4.3). Beide Ports dürfen gleich sein. [wifi] ist `null`, wenn Gastgeber und
+ * Gast schon im selben WLAN sind. [inviteSecret] hat die Form aus ADR 0018.
  */
 class InviteContent(
     val hostIpv4: String,
     val port: Int,
-    val ssid: String,
-    val passphrase: String,
-    val security: HotspotSecurity,
+    val tlsPort: Int,
+    val wifi: WifiAccess?,
     val inviteSecret: String,
     val spaceName: String,
     val hostName: String,

@@ -16,11 +16,11 @@ import java.util.Base64
 /*
  * QR-Format 2 der Einladung (ADR 0023): `http://<ipv4>:<port>/#e2=<base64url ohne Padding>`.
  *
- * Nutzlast, in fester Reihenfolge (L = 1 Byte Länge): L Netzname, L Passwort, 1 Byte Verschlüsselung,
- * 32 Byte Einladungsgeheimnis, 65 Byte öffentlicher Schlüssel (P-256, unkomprimiert), 4 Byte Ende (Unix-Sekunden),
+ * Nutzlast, in fester Reihenfolge (L = 1 Byte Länge): 1 Byte WLAN-Kennzeichen (0 oder 1), nur bei 1: L Netzname,
+ * L Passwort, 1 Byte Verschlüsselung. Danach 2 Byte TLS-Port, 32 Byte Einladungsgeheimnis, 65 Byte öffentlicher Schlüssel (P-256, unkomprimiert), 4 Byte Ende (Unix-Sekunden),
  * L Space-Name, L Gastgeber, danach bis zum Ende die Signatur (ECDSA mit SHA-256, DER).
  *
- * Signiert sind Kennung mit Version, IPv4, Port und alle Felder. Die Signatur prüft gegen den mitgelieferten Schlüssel:
+ * Signiert sind Kennung mit Version, IPv4, Port des Links und alle Felder. Die Signatur prüft gegen den mitgelieferten Schlüssel:
  * Sie erkennt veränderte Felder, aber keinen vollständig neu erzeugten fremden QR-Code. Echtheit entsteht erst, wenn
  * der Fingerprint anders bekannt ist (bekannter Gastgeber, Paket 4.8).
  */
@@ -65,10 +65,14 @@ object InviteWriter {
         content: InviteContent,
         hostKey: KeyPair,
     ): String {
-        val ipv4 = requireNotNull(privateIpv4(content.hostIpv4)) { "hostIpv4" }
+        val wifi = content.wifi
+        val ipv4 = requireNotNull(hostAddress(content.hostIpv4, hasWifi = wifi != null)) { "hostIpv4" }
         require(content.port in 1..MAX_PORT) { "port" }
-        require(isSsid(content.ssid)) { "ssid" }
-        require(isPassphrase(content.passphrase)) { "passphrase" }
+        require(content.tlsPort in 1..MAX_PORT) { "tlsPort" }
+        if (wifi != null) {
+            require(isSsid(wifi.ssid)) { "ssid" }
+            require(isPassphrase(wifi.passphrase)) { "passphrase" }
+        }
         require(Secrets.isWellFormed(content.inviteSecret)) { "inviteSecret" }
         require(content.endsAtEpochSeconds in 1..MAX_END) { "endsAtEpochSeconds" }
         val spaceName = fitName(content.spaceName, SPACE_NAME_MAX_CODEPOINTS, SPACE_NAME_MAX_BYTES)
@@ -79,9 +83,16 @@ object InviteWriter {
         require(isP256(spki)) { "hostKey" }
 
         val body = ByteArrayOutputStream()
-        body.writeText(content.ssid)
-        body.writeText(content.passphrase)
-        body.write(content.security.code)
+        if (wifi == null) {
+            body.write(0)
+        } else {
+            body.write(1)
+            body.writeText(wifi.ssid)
+            body.writeText(wifi.passphrase)
+            body.write(wifi.security.code)
+        }
+        body.write(content.tlsPort shr Byte.SIZE_BITS)
+        body.write(content.tlsPort)
         body.write(Base64.getUrlDecoder().decode(content.inviteSecret))
         body.write(spki, SPKI_PREFIX.size, POINT_BYTES)
         body.write(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(content.endsAtEpochSeconds.toInt()).array())
@@ -133,10 +144,10 @@ class InviteReader(
 
     private fun readCurrent(text: String): InviteResult {
         val (host, portText, payload) = CURRENT_LINK.matchEntire(text)?.destructured ?: return InviteResult.Malformed
-        val ipv4 = privateIpv4(host) ?: return InviteResult.Malformed
         val port = portText.toInt().takeIf { it <= MAX_PORT } ?: return InviteResult.Malformed
         val bytes = decodeCanonical(payload) ?: return InviteResult.Malformed
         val fields = parse(ByteBuffer.wrap(bytes)) ?: return InviteResult.Malformed
+        val ipv4 = hostAddress(host, hasWifi = fields.wifi != null) ?: return InviteResult.Malformed
 
         val body = bytes.copyOfRange(0, fields.bodyLength)
         val signature = bytes.copyOfRange(fields.bodyLength, bytes.size)
@@ -166,10 +177,22 @@ private fun fingerprint(spki: ByteArray): String =
         .digest(spki)
         .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
-private class Fields(
+private class WifiFields(
     val ssid: ByteArray,
     val passphrase: ByteArray,
     val security: Int,
+) {
+    fun toAccess(): WifiAccess? {
+        val ssidText = utf8(ssid)?.takeIf(::isSsid) ?: return null
+        val passphraseText = utf8(passphrase)?.takeIf(::isPassphrase) ?: return null
+        val securityValue = HotspotSecurity.entries.firstOrNull { it.code == security } ?: return null
+        return WifiAccess(ssidText, passphraseText, securityValue)
+    }
+}
+
+private class Fields(
+    val wifi: WifiFields?,
+    val tlsPort: Int,
     val secret: ByteArray,
     val point: ByteArray,
     val end: Long,
@@ -182,17 +205,15 @@ private class Fields(
         host: String,
         port: Int,
     ): InviteContent? {
-        val ssidText = utf8(ssid)?.takeIf(::isSsid) ?: return null
-        val passphraseText = utf8(passphrase)?.takeIf(::isPassphrase) ?: return null
-        val securityValue = HotspotSecurity.entries.firstOrNull { it.code == security } ?: return null
+        val access = if (wifi == null) null else wifi.toAccess() ?: return null
+        if (tlsPort == 0) return null
         val space = readName(spaceName, SPACE_NAME_MAX_CODEPOINTS, SPACE_NAME_MAX_BYTES) ?: return null
         val gastgeber = readName(hostName, HOST_NAME_MAX_CODEPOINTS, HOST_NAME_MAX_BYTES) ?: return null
         return InviteContent(
             hostIpv4 = host,
             port = port,
-            ssid = ssidText,
-            passphrase = passphraseText,
-            security = securityValue,
+            tlsPort = tlsPort,
+            wifi = access,
             inviteSecret = Base64.getUrlEncoder().withoutPadding().encodeToString(secret),
             spaceName = space,
             hostName = gastgeber,
@@ -216,16 +237,27 @@ private fun parse(buffer: ByteBuffer): Fields? {
 
     fun block(): ByteArray? = unsigned()?.let(::take)
 
-    val ssid = block() ?: return null
-    val passphrase = block() ?: return null
-    val security = unsigned() ?: return null
+    fun wifiFields(): WifiFields? {
+        val ssid = block() ?: return null
+        val passphrase = block() ?: return null
+        val security = unsigned() ?: return null
+        return WifiFields(ssid, passphrase, security)
+    }
+
+    val wifi =
+        when (unsigned()) {
+            0 -> null
+            1 -> wifiFields() ?: return null
+            else -> return null
+        }
+    val tlsPort = take(Short.SIZE_BYTES)?.let { ByteBuffer.wrap(it).short.toInt() and MAX_PORT } ?: return null
     val secret = take(SECRET_BYTES) ?: return null
     val point = take(POINT_BYTES) ?: return null
     val end = take(Int.SIZE_BYTES)?.let { ByteBuffer.wrap(it).int.toLong() and MAX_END } ?: return null
     val spaceName = block() ?: return null
     val hostName = block() ?: return null
     if (!buffer.hasRemaining()) return null
-    return Fields(ssid, passphrase, security, secret, point, end, spaceName, hostName, buffer.position())
+    return Fields(wifi, tlsPort, secret, point, end, spaceName, hostName, buffer.position())
 }
 
 private fun signedBytes(
@@ -269,15 +301,23 @@ private fun decodeCanonical(payload: String): ByteArray? {
     return bytes.takeIf { Base64.getUrlEncoder().withoutPadding().encodeToString(it) == payload }
 }
 
-/** Die vier Bytes einer privaten IPv4-Adresse, sonst `null`. Eine Einladung führt nie ins Internet. */
-private fun privateIpv4(text: String): ByteArray? {
+/**
+ * Die vier Bytes der Gastgeber-Adresse, sonst `null`. Eine Einladung führt nie ins Internet. Zulässig sind die privaten
+ * Netze 10/8, 172.16/12 und 192.168/16. Ohne WLAN-Zugang (vorhandenes WLAN) zusätzlich 100.64/10, das manche Netze
+ * intern vergeben. Ein LocalOnlyHotspot nutzt dieses Netz nicht.
+ */
+private fun hostAddress(
+    text: String,
+    hasWifi: Boolean,
+): ByteArray? {
     val parts = text.split('.')
     if (parts.size != 4 || !parts.all(OCTET::matches)) return null
     val numbers = parts.map { it.toInt() }
     if (numbers.any { it > 0xFF }) return null
     val (first, second) = numbers
     val private = first == 10 || (first == 172 && second in 16..31) || (first == 192 && second == 168)
-    return if (private) ByteArray(4) { numbers[it].toByte() } else null
+    val shared = !hasWifi && first == 100 && second in 64..127
+    return if (private || shared) ByteArray(4) { numbers[it].toByte() } else null
 }
 
 private fun isSsid(value: String): Boolean =

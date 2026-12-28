@@ -11,6 +11,7 @@ import io.github.labushuya.emberlight.share.space.invite.InviteContent
 import io.github.labushuya.emberlight.share.space.invite.InviteReader
 import io.github.labushuya.emberlight.share.space.invite.InviteResult
 import io.github.labushuya.emberlight.share.space.invite.InviteWriter
+import io.github.labushuya.emberlight.share.space.invite.WifiAccess
 import io.github.labushuya.emberlight.share.space.participants.Secrets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +32,7 @@ class InviteQrFormatTwoTest {
 
     @Test
     fun aTypicalInviteStaysSmallAndReadable() {
-        val link = link("AndroidShare_0000", "testpass-123456", "Grillabend Sommer", "Testhandy")
+        val link = link(wifi("AndroidShare_0000", "testpass-123456"), "Grillabend Sommer", "Testhandy")
 
         println("QR typisch: ${describe(link)}")
         assertRoundTrip(link, "Grillabend Sommer")
@@ -40,11 +41,20 @@ class InviteQrFormatTwoTest {
 
     @Test
     fun theLongestInviteStillFits() {
-        val link = link("s".repeat(32), "p".repeat(63), "ä".repeat(40), "ö".repeat(24))
+        val link = link(wifi("s".repeat(32), "p".repeat(63)), "ä".repeat(40), "ö".repeat(24))
 
         println("QR längster Fall: ${describe(link)}")
         assertRoundTrip(link, "ä".repeat(40))
         assertTrue("längster: ${describe(link)}", version(link) <= 19)
+    }
+
+    @Test
+    fun anInviteWithoutWifiIsSmaller() {
+        val link = link(null, "Grillabend Sommer", "Testhandy")
+
+        println("QR ohne WLAN: ${describe(link)}")
+        assertRoundTrip(link, "Grillabend Sommer")
+        assertTrue("ohne WLAN: ${describe(link)}", version(link) <= 13)
     }
 
     @Test
@@ -56,9 +66,13 @@ class InviteQrFormatTwoTest {
         assertEquals(InviteResult.LegacyLink, InviteReader().read(old))
     }
 
-    private fun link(
+    private fun wifi(
         ssid: String,
         passphrase: String,
+    ) = WifiAccess(ssid, passphrase, HotspotSecurity.WPA2_WPA3)
+
+    private fun link(
+        wifi: WifiAccess?,
         spaceName: String,
         hostName: String,
     ): String {
@@ -67,9 +81,8 @@ class InviteQrFormatTwoTest {
             InviteContent(
                 "192.168.255.254",
                 65535,
-                ssid,
-                passphrase,
-                HotspotSecurity.WPA2_WPA3,
+                65535,
+                wifi,
                 Secrets.generate(),
                 spaceName,
                 hostName,
