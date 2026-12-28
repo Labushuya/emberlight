@@ -397,3 +397,19 @@ Noch ohne Funktion in der App, deshalb keine Gerätetests für Nutzer. Format: [
 
 - **Automatisch:** `InviteCodecTest` (`share:space`) und `InviteQrFormatTwoTest` (`feature:space`): Rundlauf mit und ohne WLAN-Zugang, veränderte und abgeschnittene Eingaben, Ablauf, neuere Version, `#i=` unverändert, QR-Größe.
 - **Offen, am Gerät (mit Paket 4.2):** Der Schlüssel entsteht im AndroidKeyStore und signiert. Der QR-Code mit Version 19 lässt sich von Display zu Kamera scannen.
+
+## 15 Hotspot beim Gastgeber (Paket 4.2, Meilenstein 4, umgesetzt, Gerätetests offen)
+
+Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControllerTest`, `HotspotAddressPickerTest`, `WifiQrCodeTest`, `AndroidHotspotPlatformTest` (`share:network`), `SpaceRunnerTest` (`share:server`), `HotspotSetupChecksTest`, `SpaceSetupViewModelTest`, `HotspotSectionsTest` (`feature:space`).
+
+- [ ] **15.1 Start.** Handlung: Entwurf, „Space starten“, Netzwerk „Eigener Hotspot“, Berechtigung erlauben. Erwartet: WLAN-QR mit Netzname und Passwort, danach „2. Einladung“.
+- [ ] **15.2 Gast.** Handlung: Zweites Handy scannt den WLAN-QR mit der Kamera, dann die Einladung. Erwartet: Beitritt im Browser, Upload und Download gehen.
+- [ ] **15.3 Mobile Daten.** Handlung: Beim Hosten beim Gastgeber eine Internetseite öffnen. Erwartet: lädt über Mobilfunk.
+- [ ] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
+- [ ] **15.5 Standort aus (bis Android 12).** Erwartet: Pflicht-Punkt „Standort eingeschaltet“ ist offen.
+- [ ] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
+- [ ] **15.7 Verlust.** Handlung: WLAN am Gastgeber aus. Erwartet: „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen.
+- [ ] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
+- [ ] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
+- [ ] **15.10 Ende.** Handlung: „Beenden“. Erwartet: Gast sieht die Ende-Ansicht, nach rund 60 s verschwindet das WLAN.
+- [ ] **15.11 Ohne Passwortspuren.** Erwartet: Benachrichtigungen nennen weder Netzname noch Passwort.
