@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.feature.space.run
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
 import javax.inject.Inject
@@ -26,6 +27,14 @@ class SpaceRunController
          */
         fun cancelQueuedStart() {
             context.startService(SpaceServerService.stopIntent(context))
+        }
+
+        /** Die beim letzten Start gewählte Netzart. */
+        fun savedMode(spaceId: SpaceId): HostMode = SpaceServerService.savedMode(context, spaceId)
+
+        /** Startet den verlorenen Hotspot neu. */
+        fun restartHotspot() {
+            context.startService(SpaceServerService.restartHotspotIntent(context))
         }
 
         /** Bestätigt den Wechsel in ein neues WLAN. Der Server bindet dann an die neue Adresse. */

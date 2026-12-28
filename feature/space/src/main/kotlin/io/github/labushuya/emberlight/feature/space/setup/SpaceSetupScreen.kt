@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.space.run.StartProblem
 
 /**
@@ -97,6 +98,10 @@ internal fun SpaceSetupScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh(env) }
     val localNetworkLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh(env) }
+    val hotspotLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { viewModel.refresh(env) }
     val batteryLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { viewModel.refresh(env) }
 
@@ -126,6 +131,21 @@ internal fun SpaceSetupScreen(
                     CheckStatus.DENIED -> rationaleFor = SetupPermissions.LOCAL_NETWORK
                     else -> rationaleFor = SetupPermissions.LOCAL_NETWORK
                 }
+            }
+
+            CheckKind.HOTSPOT_PERMISSION -> {
+                val item = state.items.firstOrNull { it.kind == kind }
+                if (item?.status == CheckStatus.PERMANENTLY_DENIED) {
+                    openAppSettings(context)
+                } else {
+                    val permissions = SetupPermissions.hotspot(Build.VERSION.SDK_INT)
+                    viewModel.markAsked(permissions.first())
+                    hotspotLauncher.launch(permissions.toTypedArray())
+                }
+            }
+
+            CheckKind.LOCATION_SERVICE -> {
+                launchOrIgnore(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
 
             CheckKind.BATTERY -> {
@@ -181,6 +201,9 @@ internal fun SpaceSetupScreen(
                 }
             },
             modifier = Modifier.padding(padding),
+            mode = state.mode.takeIf { viewModel.startMode },
+            hotspotSupported = state.hotspotSupported,
+            onMode = viewModel::selectMode,
         )
     }
 
@@ -308,6 +331,9 @@ internal fun SpaceSetupContent(
     onOemConfirm: (Boolean) -> Unit,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    mode: HostMode? = null,
+    hotspotSupported: Boolean = true,
+    onMode: (HostMode) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -326,6 +352,10 @@ internal fun SpaceSetupContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
+            if (mode != null) {
+                HostModeChoice(mode = mode, hotspotSupported = hotspotSupported, onMode = onMode)
+                Spacer(Modifier.height(16.dp))
+            }
             items.forEachIndexed { index, item ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SetupRow(
@@ -440,6 +470,8 @@ private fun titleRes(kind: CheckKind): Int =
     when (kind) {
         CheckKind.NOTIFICATIONS -> R.string.space_setup_notifications_title
         CheckKind.LOCAL_NETWORK -> R.string.space_setup_local_network_title
+        CheckKind.HOTSPOT_PERMISSION -> R.string.space_setup_hotspot_permission_title
+        CheckKind.LOCATION_SERVICE -> R.string.space_setup_location_title
         CheckKind.BATTERY -> R.string.space_setup_battery_title
         CheckKind.OEM_BACKGROUND -> R.string.space_setup_oem_title
         CheckKind.BACKGROUND_RESTRICTED -> R.string.space_setup_background_title
@@ -454,12 +486,41 @@ private fun bodyText(
 ): String =
     stringResource(
         when (kind) {
-            CheckKind.NOTIFICATIONS -> R.string.space_setup_notifications_text
-            CheckKind.LOCAL_NETWORK -> R.string.space_setup_local_network_text
-            CheckKind.BATTERY -> R.string.space_setup_battery_text
-            CheckKind.OEM_BACKGROUND -> oemTextRes(family)
-            CheckKind.BACKGROUND_RESTRICTED -> R.string.space_setup_background_text
-            CheckKind.CHARGER -> R.string.space_setup_charger_text
+            CheckKind.NOTIFICATIONS -> {
+                R.string.space_setup_notifications_text
+            }
+
+            CheckKind.LOCAL_NETWORK -> {
+                R.string.space_setup_local_network_text
+            }
+
+            CheckKind.HOTSPOT_PERMISSION -> {
+                if (Build.VERSION.SDK_INT >= SetupPermissions.NEARBY_WIFI_SDK) {
+                    R.string.space_setup_hotspot_permission_nearby_text
+                } else {
+                    R.string.space_setup_hotspot_permission_location_text
+                }
+            }
+
+            CheckKind.LOCATION_SERVICE -> {
+                R.string.space_setup_location_text
+            }
+
+            CheckKind.BATTERY -> {
+                R.string.space_setup_battery_text
+            }
+
+            CheckKind.OEM_BACKGROUND -> {
+                oemTextRes(family)
+            }
+
+            CheckKind.BACKGROUND_RESTRICTED -> {
+                R.string.space_setup_background_text
+            }
+
+            CheckKind.CHARGER -> {
+                R.string.space_setup_charger_text
+            }
         },
     )
 
@@ -505,7 +566,11 @@ private fun actionLabel(
     status: CheckStatus,
 ): Int? =
     when (kind) {
-        CheckKind.NOTIFICATIONS, CheckKind.LOCAL_NETWORK -> {
+        CheckKind.LOCATION_SERVICE -> {
+            if (status == CheckStatus.OPEN) R.string.space_setup_action_location else null
+        }
+
+        CheckKind.NOTIFICATIONS, CheckKind.LOCAL_NETWORK, CheckKind.HOTSPOT_PERMISSION -> {
             when (status) {
                 CheckStatus.OPEN, CheckStatus.DENIED -> R.string.space_setup_action_allow
                 CheckStatus.PERMANENTLY_DENIED -> R.string.space_setup_action_app_settings

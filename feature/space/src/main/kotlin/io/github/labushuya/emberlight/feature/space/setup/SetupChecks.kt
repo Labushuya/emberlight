@@ -1,9 +1,13 @@
 package io.github.labushuya.emberlight.feature.space.setup
 
+import io.github.labushuya.emberlight.share.server.HostMode
+
 /** Die Punkte der Einrichtung (Mockup Abschnitt 3, ADR 0012, ADR 0017). Die Reihenfolge ist die der Anzeige. */
 enum class CheckKind {
     NOTIFICATIONS,
     LOCAL_NETWORK,
+    HOTSPOT_PERMISSION,
+    LOCATION_SERVICE,
     BATTERY,
     OEM_BACKGROUND,
     BACKGROUND_RESTRICTED,
@@ -55,6 +59,15 @@ interface SetupEnvironment {
     /** `true`, wenn die Berechtigung schon einmal angefragt wurde. Ohne diese Angabe ist „nicht gefragt“ und „dauerhaft abgelehnt“ nicht zu unterscheiden. */
     fun wasAsked(permission: String): Boolean
 
+    /** `false`, wenn das Gerät keinen eigenen Hotspot öffnen kann. */
+    val hotspotSupported: Boolean get() = true
+
+    /** Alle Berechtigungen aus [SetupPermissions.hotspot] sind erteilt. */
+    val hotspotPermissionGranted: Boolean get() = true
+
+    /** Der Standort ist im System eingeschaltet. Bis API 32 öffnet Android sonst keinen Hotspot. */
+    val locationEnabled: Boolean get() = true
+
     /** `true`, wenn Android eine erneute Anfrage zeigt (Begründung nötig). `false` nach „Nicht mehr fragen“. */
     fun canAskAgain(permission: String): Boolean
 }
@@ -69,16 +82,31 @@ object SetupPermissions {
 
     /** Ab dieser API (und mit targetSdk 37) gilt `ACCESS_LOCAL_NETWORK` zur Laufzeit. */
     const val LOCAL_NETWORK_SDK = 37
+
+    const val FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
+    const val COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
+    const val NEARBY_WIFI = "android.permission.NEARBY_WIFI_DEVICES"
+
+    /** Ab dieser API ersetzt `NEARBY_WIFI_DEVICES` den Standort für den Hotspot. */
+    const val NEARBY_WIFI_SDK = 33
+
+    /** Berechtigungen für den Hotspot je API-Stand. Ab API 31 lässt sich der genaue Standort nur mit dem ungefähren anfragen. */
+    fun hotspot(sdkInt: Int): List<String> =
+        if (sdkInt >= NEARBY_WIFI_SDK) listOf(NEARBY_WIFI) else listOf(FINE_LOCATION, COARSE_LOCATION)
 }
 
 /** Auswertung der Einrichtung. Ohne Android, reine Logik. */
 object SetupChecks {
-    fun items(env: SetupEnvironment): List<SetupItem> =
+    fun items(
+        env: SetupEnvironment,
+        mode: HostMode = HostMode.EXISTING_WIFI,
+    ): List<SetupItem> =
         buildList {
             add(SetupItem(CheckKind.NOTIFICATIONS, notifications(env), required = false))
             if (localNetworkApplies(env)) {
                 add(SetupItem(CheckKind.LOCAL_NETWORK, localNetwork(env), required = true))
             }
+            if (mode == HostMode.HOTSPOT) addAll(hotspotItems(env))
             add(
                 SetupItem(
                     CheckKind.BATTERY,
@@ -97,6 +125,22 @@ object SetupChecks {
                 add(SetupItem(CheckKind.BACKGROUND_RESTRICTED, CheckStatus.OPEN, required = false))
             }
             add(SetupItem(CheckKind.CHARGER, CheckStatus.INFO, required = false))
+        }
+
+    private fun hotspotItems(env: SetupEnvironment): List<SetupItem> =
+        buildList {
+            val permission = SetupPermissions.hotspot(env.sdkInt).first()
+            add(
+                SetupItem(
+                    CheckKind.HOTSPOT_PERMISSION,
+                    permission(env.hotspotPermissionGranted, permission, env),
+                    required = true,
+                ),
+            )
+            if (env.sdkInt < SetupPermissions.NEARBY_WIFI_SDK) {
+                val status = if (env.locationEnabled) CheckStatus.MET else CheckStatus.OPEN
+                add(SetupItem(CheckKind.LOCATION_SERVICE, status, required = true))
+            }
         }
 
     /** Ob der Punkt „Lokales Netzwerk“ gilt. Vor API 37 oder mit älterem targetSdk ist er ausgeblendet (ADR 0012). */
