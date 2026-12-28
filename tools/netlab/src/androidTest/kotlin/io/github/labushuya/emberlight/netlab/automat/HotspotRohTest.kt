@@ -26,8 +26,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Eingrenzung "nur der erste Hotspot eines Prozesses ist sichtbar": `hotspot` ruft ohne Aktivität, Server,
  * NetworkCallbacks und Netzbindung nur `startLocalOnlyHotspot` auf (`art=roh`) oder nur `HotspotHost` ohne Server
- * (`art=host`). `sucher` sucht auf dem zweiten Gerät. Netzname und Passwort werden nie ausgegeben, der Netzname geht nur
- * als Ergebnis einer geordneten Broadcast an das PC-Skript.
+ * (`art=host`). `gc=nach` räumt erst nach dem Start auf statt nach dem Schließen: Android ruft beim Aufräumen einer
+ * alten, schon geschlossenen Reservation erneut `close()` und beendet damit den neuen Hotspot. `sucher` sucht auf dem
+ * zweiten Gerät. Netzname und Passwort werden nie ausgegeben, der Netzname geht nur als Ergebnis einer geordneten
+ * Broadcast an das PC-Skript.
  */
 @RunWith(AndroidJUnit4::class)
 class HotspotRohTest {
@@ -47,12 +49,32 @@ class HotspotRohTest {
     fun hotspot() {
         steuern { cmd, intent ->
             val roh = intent.getStringExtra("art") != "host"
+            val gcNach = intent.getStringExtra("gc") == "nach"
             when (cmd) {
-                "start" -> if (roh) startRoh() else startHost()
-                "stop" -> stop(intent.getStringExtra("freigeben") != "0", intent.getStringExtra("warteWeg") == "1")
+                "start" -> {
+                    if (roh) startRoh() else startHost()
+                    if (gcNach) aufraeumen()
+                    SystemClock.sleep(2_000)
+                    Automat.report("schnittstellen", schnittstellen())
+                }
+
+                "stop" -> {
+                    stop(
+                        intent.getStringExtra("freigeben") != "0",
+                        intent.getStringExtra("warteWeg") == "1",
+                        sofortGc = !gcNach,
+                    )
+                }
             }
         }
-        stop(freigeben = true, warteWeg = false)
+        stop(freigeben = true, warteWeg = false, sofortGc = true)
+    }
+
+    /** Erzwingt Speicherbereinigung samt Finalizern, so wie sie in der App jederzeit laufen kann. */
+    private fun aufraeumen() {
+        System.gc()
+        System.runFinalization()
+        System.gc()
     }
 
     private fun startRoh() {
@@ -86,8 +108,6 @@ class HotspotRohTest {
         Automat.report("gestartet", Automat.yesNo(reservation != null))
         Automat.report("fehler", fehler)
         reservation?.let { merkmale(it) }
-        SystemClock.sleep(2_000)
-        Automat.report("schnittstellen", schnittstellen())
     }
 
     private fun startHost() {
@@ -103,8 +123,6 @@ class HotspotRohTest {
         ssid = outcome?.ssid.orEmpty()
         Automat.report("gestartet", Automat.yesNo(outcome?.started == true))
         Automat.report("fehler", outcome?.failure?.name ?: "keiner")
-        SystemClock.sleep(2_000)
-        Automat.report("schnittstellen", schnittstellen())
     }
 
     /** Nur Merkmale der Konfiguration, nie Netzname oder Passwort. */
@@ -136,6 +154,7 @@ class HotspotRohTest {
     private fun stop(
         freigeben: Boolean,
         warteWeg: Boolean,
+        sofortGc: Boolean,
     ) {
         Automat.instrumentation.runOnMainSync {
             reservation?.close()
@@ -148,7 +167,7 @@ class HotspotRohTest {
         ssid = ""
         if (freigeben) {
             gehalten.clear()
-            System.gc()
+            if (sofortGc) System.gc()
         }
         val beginn = SystemClock.elapsedRealtime()
         if (warteWeg) {
