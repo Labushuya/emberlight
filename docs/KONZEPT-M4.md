@@ -30,7 +30,7 @@ Markierungen: **überholt** (die Aussage gilt nicht mehr), **präzisieren** (die
 | 4 | KONZEPT.md Z. 22 | „Auffindbar per mDNS/NSD“ | Im Code gibt es kein NSD. `share/network` enthält nur `build.gradle.kts` (belegt). M3 findet über QR-Code und URL. Die Vorgabe nennt NSD nicht. NSD wäre von `ACCESS_LOCAL_NETWORK` betroffen (ADR 0012, Z. 37). | offen |
 | 5 | KONZEPT.md Z. 62 | Höchstens 50 aktive Teilnehmer | Die Grenze hängt vom Netzweg ab. Im Hotspot ist die Gästezahl vermutlich deutlich niedriger (oft um 10, zu prüfen). Im Code: `share/space/.../participants/ParticipantRoster.kt:232`, `MAX_PARTICIPANTS = 50`. | offen |
 | 6 | Beitrittsablauf (neu), ADR 0018 Nachtrag, Punkt 19 | M3: Die Gäste-Seite holt die Vorschau über den Server (`POST /api/v1/join/preview`, ADR 0018 Nachtrag 3.4b). Der QR-Code trägt nur das Einladungsgeheimnis im Fragment (`guest.js:11`, `#i=` plus 43 Zeichen). | Vorgabe: Die Einladung wird offline aus dem QR-Code angezeigt (Space-Name, Gastgeber, Ende), dann „Annehmen“. Das verlangt ein neues QR-Format. Die Versionierung ist zu klären. | überholt (ab M4) |
-| 7 | KONZEPT.md Z. 25 | Der QR-Code enthält die WLAN-Daten im Format `WIFI:T:WPA;S:…;P:…;;`. | Für Browser-Gäste bleibt das so: zwei QR-Codes, zuerst WLAN, dann Space (Stufe 3). In Stufe 1 gibt es einen QR-Code mit allen Daten (Vorgabe). Das Format entsteht in Paket 4.1. Den WLAN-Code zeigt der Gastgeber nur unter „Gast hat keine App“ (entschieden am 28.12.2026). | präzisieren |
+| 7 | KONZEPT.md Z. 25 | Der QR-Code enthält die WLAN-Daten im Format `WIFI:T:WPA;S:…;P:…;;`. | Für Browser-Gäste bleibt das so: zwei QR-Codes, zuerst WLAN, dann Space (Stufe 3). In Stufe 1 gibt es einen QR-Code mit allen Daten (Vorgabe). Das Format entsteht in Paket 4.1. Den WLAN-Code zeigt der Gastgeber nur unter „Gast hat keine App oder ein altes Handy“ (entschieden am 28.12.2026). | präzisieren |
 | 8 | KONZEPT.md Z. 17, 57; CLAUDE.md „Harte Grenzen“ | „Keine Konten“ | Vorgabe: lokales Profil mit Identitätsschlüssel, kein Online-Konto. Die Regel „keine Konten“ in CLAUDE.md ist damit zu präzisieren. In CLAUDE.md umgesetzt (PR #81). | präzisieren, erledigt |
 | 9 | CLAUDE.md, Einleitung („soll auf jedem Android 8+ laufen“) | Lauffähig auf Android 8 und neuer | Vorgabe: Zielgruppe sind moderne Smartphones, ältere Geräte bekommen einen Fallback. `minSdk` bleibt 26. Der Fallback ist Stufe 2 (Android 8 und 9). In CLAUDE.md umgesetzt (PR #81). | präzisieren, erledigt |
 | 10 | KONZEPT.md Z. 28 | Berechtigung `NEARBY_WIFI_DEVICES` ab Android 13, darunter Standort | Zusätzlich `ACCESS_LOCAL_NETWORK` ab API 37 bei targetSdk 37 (belegt: `share/server/src/main/AndroidManifest.xml:6`, ADR 0017, Abschnitt „Lokales Netzwerk“). Im Manifest fehlen derzeit `ACCESS_FINE_LOCATION`, `NEARBY_WIFI_DEVICES` und `CHANGE_WIFI_STATE` (belegt: nicht vorhanden). | präzisieren |
@@ -210,8 +210,8 @@ Vorgabe, Schritte in dieser Reihenfolge:
 
 ### 9.3 Andere Wege
 
-- **Gast mit App unter Android 8 oder 9:** Die Netzanfrage aus der App (`WifiNetworkSpecifier`, ab API 29) gibt es dort nicht. Die Verbindung erfolgt von Hand (Vorgabe, Stufe 2). *Vorschlag, noch nicht entschieden:* zuerst per WLAN-Code oder Eintippen ins WLAN, danach weiter in der App.
-- **Gast ohne App oder mit iPhone:** zuerst den WLAN-Code, dann den Haupt-QR-Code mit der Kamera. Die Gäste-Seite öffnet im Browser (Stufe 3). Den WLAN-Code (Format `WIFI:`) zeigt der Gastgeber nur unter „Gast hat keine App“ (entschieden am 28.12.2026). Die heutige Gäste-Seite liest nur `#i=`, nicht das neue Format.
+- **Gast mit App unter Android 8 oder 9:** Die Netzanfrage aus der App (`WifiNetworkSpecifier`, ab API 29) gibt es dort nicht. Die Verbindung erfolgt von Hand (Vorgabe, Stufe 2). Entschieden am 28.12.2026: zuerst per WLAN-Code oder Eintippen ins WLAN, danach weiter in emberlight. Den WLAN-Code findet der Gastgeber unter „Gast hat keine App oder ein altes Handy“.
+- **Gast ohne App oder mit iPhone:** zuerst den WLAN-Code, dann den Haupt-QR-Code mit der Kamera. Die Gäste-Seite öffnet im Browser (Stufe 3). Den WLAN-Code (Format `WIFI:`) zeigt der Gastgeber nur unter „Gast hat keine App oder ein altes Handy“ (entschieden am 28.12.2026). Die heutige Gäste-Seite liest nur `#i=`, nicht das neue Format.
 - **Modus „vorhandenes WLAN“:** Gastgeber und Gast sind im selben WLAN. Es gibt keinen Netzbeitritt und keinen WLAN-Code. Gäste ohne App scannen nur den Haupt-QR-Code. Alte `#i=`-Links bleiben für Browser-Gäste gültig (entschieden am 28.12.2026).
 
 **Gemessen (26. bis 28.12.2026):** Abschnitt 9.2, Schritt 3, gelang zwischen Note 20 und Xperia je 10 von 10 Mal (Abschnitt 1, Nr. 16). Ein offenes Netzwahlfenster eines früheren Versuchs blockiert spätere Anfragen (Nr. 17). Die App braucht dafür einen Hinweis.
@@ -285,7 +285,8 @@ Entschieden am 28.12.2026:
 - Alte `#i=`-Links bleiben für Browser-Gäste gültig.
 - Die Link-Adresse im QR-Code zeigt auf den Gastgeber im Hotspot, nicht auf eine öffentliche Seite.
 - App zu App: TLS mit Pinning, Fingerprint aus dem QR-Code.
-- Der zweite QR-Code (WLAN, Format `WIFI:`) erscheint nur unter „Gast hat keine App“ (Paket 4.7).
+- Der zweite QR-Code (WLAN, Format `WIFI:`) erscheint nur unter „Gast hat keine App oder ein altes Handy“ (Paket 4.7).
+- Gäste mit Android 8 oder 9 gehen per WLAN-Code oder Eintippen ins WLAN und machen dann in emberlight weiter.
 - Paket 4.1 startet parallel zu den Messungen mit dem Honor.
 
 Entschieden am 25.10.2026, damit nicht mehr offen:

@@ -9,7 +9,7 @@ Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermut
 - **Host und Gast über den Hotspot funktioniert (gemessen, Note 20 und Xperia, beide Richtungen):** Beitritt über den normalen Android-Dialog je 10 von 10 neu und 10 von 10 erneut, Median rund 4,5 s. Das gilt für den ersten Hotspot nach App-Start.
 - **Dauerbetrieb (gemessen):** Xperia als Gastgeber 90 Minuten mit 180 von 180 Uploads, Note 20 als Gastgeber 30 Minuten mit 60 von 60. Die Testinstrumentierung hielt den Prozess am Leben (Abschnitt 6).
 - **Mobile Daten beim Gastgeber (gemessen, nur Honor):** WLAN aus, Daten an, 5 von 5 Läufen zu je 5 Minuten ohne Unterbrechung.
-- **Zweiter Hotspot unsichtbar:** Ursache ist ein Fehler in Android bis einschließlich Version 10 (gelesen und gemessen, Abschnitt 4). Die Korrektur in Netlab: **Nachweis läuft**.
+- **Zweiter Hotspot unsichtbar:** Ursache ist ein Fehler in Android bis einschließlich Version 10 (gelesen und gemessen, Abschnitt 4). Die Korrektur in Netlab ist **nachgewiesen** (28.12.2026).
 - **Alte Beitrittsquoten sind ungültig** (Abschnitt 7).
 - **Offen:** alles mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner.
 
@@ -122,7 +122,16 @@ Die Browser-Ergebnisse des Xperia sind an Bildschirmfotos abgelesen: Die Seite w
 
 `finalize()` ruft immer `close()`, und `close()` ruft `stopLocalOnlyHotspot()`. Bis Android 10 beendet deshalb eine alte, schon geschlossene Reservierung den neuen Hotspot desselben Prozesses, sobald die Speicherbereinigung sie erfasst. Ab Android 11 wirkt `close()` je Reservierung nur einmal. Eine nie geschlossene Reservierung beendet den Hotspot auch dort beim Bereinigen.
 
-**Gegenmaßnahme:** jede Reservierung prozessweit halten und die Schnittstelle selbst überwachen, statt sich auf `onStopped` zu verlassen. Die Korrektur in Netlab wird gerade gemessen: **Nachweis läuft**.
+**Gegenmaßnahme:** jede Reservierung prozessweit halten und die Schnittstelle selbst überwachen, statt sich auf `onStopped` zu verlassen. Verspätet eintreffende Reservierungen zählen dazu.
+
+**Korrektur in Netlab nachgewiesen (gemessen, 28.12.2026, Note 20 mit Android 10 als Gastgeber):**
+
+- 2 Folgen zu je 5 Starts im selben Prozess: 10 von 10 sichtbar, verbunden, Upload ok.
+- Späte Speicherbereinigung etwa 30 s nach dem zweiten Start: Mit rohem Android-Aufruf ohne Halten war der Hotspot 3 von 3 Mal weg, mit Halten 3 von 3 Mal weiter sichtbar. Der Fehler beendet auf Android 10 also auch einen **laufenden** Hotspot.
+- Gegenrichtung mit dem Xperia als Gastgeber: 3 von 3.
+- Zusammen 13 Beitritte, 0 abgelehnt.
+
+Einschränkung: Verglichen wurde mit dem rohen Android-Aufruf, nicht mit der alten App-Version.
 
 ## 5. Offene Messungen
 

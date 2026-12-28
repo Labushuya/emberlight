@@ -28,7 +28,7 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 
 | Paket | Anforderung | Grundlage | Offene Entscheidung |
 |---|---|---|---|
-| 4.2 | Jede Hotspot-Reservierung prozessweit halten, den Schnittstellenstatus selbst prüfen. | gelesen und gemessen (Android bis 10), Korrektur: Nachweis läuft | keine |
+| 4.2 | Jede Hotspot-Reservierung prozessweit halten, auch verspätet eintreffende, den Schnittstellenstatus selbst prüfen. | gelesen und gemessen (Android bis 10), Korrektur in Netlab nachgewiesen (28.12.2026) | keine |
 | 4.4 | Hinweis auf ein altes Netzwahlfenster. Die Anfrage nicht abbrechen, solange das Systemfenster offen ist. | gemessen | keine |
 | 4.4 | Keine lange Messung vor der Netzanfrage. Hotspot-Adresse mit Warten auslesen, Verlust anzeigen, Hinweis bei WLAN aus. | in Netlab belegt | keine |
 | 4.4 | Android 10 als Gast: `setWpa3Passphrase` für Übergangsnetze. | gemessen | keine |
@@ -45,7 +45,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 |---|---|---|---|---|
 | 1 | Im Modus „vorhandenes WLAN“ muss das QR-Format ohne WLAN-Zugangsdaten auskommen. Im Arbeitsstand 4.1 sind Netzname und Passwort Pflicht. Die Adresse muss dort außerdem privat sein (10/8, 172.16/12, 192.168/16). | 4.1 | offen (gelesen) | WLAN-Felder vor dem Merge optional machen, mit Test. Adressregel gegen den WLAN-Modus prüfen. |
 | 2 | Haupt-QR mit der Kamera-App trotz installiertem emberlight: Das Manifest hat keinen Link-Filter (gelesen). Eine lokale Adresse lässt sich nicht als App Link verifizieren, ab Android 12 öffnet vermutlich der Browser. | 4.4, 4.7 | offen | Hinweis „in emberlight scannen“ beim Gastgeber und auf der Gäste-Seite. |
-| 3 | Android 8 und 9 als Gast und Gastgeber nicht gemessen, kein Gerät vorhanden. Der Finalizer-Fehler betrifft laut AOSP auch diese Versionen (gelesen). Der Weg ins WLAN ist nur vorgeschlagen (KONZEPT-M4, 9.3). | 4.2, 4.4 | offen | Weg entscheiden, Gerät beschaffen oder als ungemessen ausweisen. |
+| 3 | Android 8 und 9 als Gast und Gastgeber nicht gemessen, kein Gerät vorhanden. Der Finalizer-Fehler betrifft laut AOSP auch diese Versionen (gelesen). Der Weg ins WLAN ist entschieden (28.12.2026, KONZEPT-M4, 9.3). | 4.2, 4.4 | offen (ungemessen) | Gerät beschaffen oder als ungemessen ausweisen. |
 | 4 | iPhone nicht gemessen. Handys können ein WLAN ohne Internet verlassen oder nachfragen (erwartet). | 4.7 | offen | M3 und M7 mit iPhone, Hinweis „Verbunden bleiben“. |
 | 5 | Ein neu gestarteter Hotspot bekommt einen neuen Netznamen (erwartet): Alle Gäste müssen neu scannen. | 4.2, 4.4, 4.7 | offen | Verständliche Meldung beim Gast und Hinweis beim Gastgeber. |
 | 6 | Mehrere Gäste gleichzeitig nicht gemessen, Grenze je Gastgeber-Handy unbekannt. | 4.0 (M4), 4.2 | offen | Zuerst zwei Gäste messen. |
@@ -103,7 +103,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 - **Ziel:** Der Server läuft zuverlässig im eigenen Hotspot.
 - **Inhalt:**
   - Lebenszyklus des Hotspots im Foreground-Service: Start, Stopp, Fehler, Neustart.
-  - Reservierungen prozessweit halten, Schnittstellenstatus selbst prüfen, „Zurück“ und Bildschirmsperre überstehen.
+  - Jede Reservierung prozessweit halten, auch verspätet eintreffende, Schnittstellenstatus selbst prüfen, „Zurück“ und Bildschirmsperre überstehen.
   - Bindung des Servers an die Adresse des Hotspot-Interfaces (ADR 0013, „Bindung und Subnetz“).
   - Verhalten nach Prozess-Tod und Neustart (ADR 0017, Nachbesserung 3.3b).
   - Teilnehmergrenze je Gerät. Sie wird aus M4 gemessen und angezeigt, sobald die App sie erkennt. Es gibt keine feste Zahl im Code.
@@ -178,7 +178,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 
 - **Ziel:** Gäste ohne App kommen über zwei QR-Codes in den Space (KONZEPT-M4, Abschnitt 4, Stufe 3).
 - **Inhalt:**
-  - WLAN-QR-Code (Format `WIFI:`) nur unter „Gast hat keine App“, danach der Haupt-QR-Code (Zuordnung dieses Punkts zu 4.7).
+  - WLAN-QR-Code (Format `WIFI:`) nur unter „Gast hat keine App oder ein altes Handy“, danach der Haupt-QR-Code (Zuordnung dieses Punkts zu 4.7).
   - Feature-Check nach KONZEPT-M4, Abschnitt 5, ohne User-Agent.
   - Rückfallregel `:focus` bei fehlendem `:focus-visible`. Sie senkt die Grenze auf Safari 15.0 (Hinweis in Abschnitt 5). Entscheidung über die Zeigeweise des Fokus bei Mausklicks ist in diesem Paket zu treffen.
   - Hinweis „Browser zu alt“ für Stufe 4.
