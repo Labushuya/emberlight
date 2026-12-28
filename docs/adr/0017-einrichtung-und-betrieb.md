@@ -278,3 +278,8 @@ Der Testkatalog für die Nutzerin bzw. den Nutzer steht in der PR-Beschreibung. 
 - **Tests.** `SpaceRunnerTest`: neun neue Fälle zu den Grenzfällen oben (Abbruch mit Rollback, Stopp vor und nach der Übernahme, Prozess-Tod im Warten, Dienst-Ende im Warten, doppelter Start, Ersetzen, erneuter Start nach Abbruch). Alle 60 Fälle der Datei sind grün.
 - **Restrisiko.** Bricht der Gastgeber ab und startet im selben Augenblick einen anderen Space, kann die Datenbank diesen Start kurz wegen des noch aktiven Space ablehnen. Der Gastgeber sieht dann „Ein anderer Space läuft bereits.“ und kann erneut versuchen.
 - **Offen.** Gerätetest mit dem Testkatalog, Abschnitt 4 (Punkte 4.29 und 4.30). Der Dienstpfad (`ServiceHost`, `QueuedStartStore`) ist nicht per Robolectric geprüft, nur über den Verarbeiter mit Fakes.
+
+## Nachtrag (nach Paket 4.2): Unterbrochenen Space beenden
+
+- **Befund.** Nach einem Prozess-Tod ist der Space `ACTIVE`, der Verarbeiter aber im Leerlauf. `Stop(USER)` beendete dort nur den Dienst, der Space blieb aktiv.
+- **Regel.** `Stop(USER)` im Leerlauf beendet den aktiven Space wie der Ablauf ohne Server: Unterbrechung als Pause, Status `ENDED`, Meldung zum Ende, gespeicherter Lauf und Wecker weg, allgemeiner Hinweis entfernt. Server und Hotspot starten nicht, ein Nachlauf entfällt. War die Frist schon um, gilt sie als Ende. Ein nie gelaufener wartender Start geht auf Entwurf zurück. `DESTROYED` lässt den Space unverändert.
