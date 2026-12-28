@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.core.util.size
 import io.github.labushuya.emberlight.netlab.payload.PayloadSecurity
 import io.github.labushuya.emberlight.netlab.report.HotspotFailure
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** [HotspotPlatform] über `WifiManager.startLocalOnlyHotspot`. */
 internal class AndroidHotspotPlatform(
@@ -19,30 +20,34 @@ internal class AndroidHotspotPlatform(
 
     override fun start(callback: HotspotCallback) {
         val manager = wifi ?: return callback.onFailed(HotspotFailure.GENERIC)
-        val android =
-            object : WifiManager.LocalOnlyHotspotCallback() {
-                override fun onStarted(started: WifiManager.LocalOnlyHotspotReservation) {
-                    callback.onStarted(
-                        object : HotspotReservation {
-                            override fun config() = configOf(started)
-
-                            override fun close() = started.close()
-                        },
-                    )
-                }
-
-                override fun onFailed(reason: Int) = callback.onFailed(failureOf(reason))
-
-                override fun onStopped() = callback.onStopped()
-            }
         try {
-            manager.startLocalOnlyHotspot(android, handler)
+            manager.startLocalOnlyHotspot(systemCallback(callback), handler)
         } catch (_: SecurityException) {
             callback.onFailed(HotspotFailure.GENERIC)
         } catch (_: IllegalStateException) {
             callback.onFailed(HotspotFailure.GENERIC)
         }
     }
+
+    /** Rückruf für Android. Als eigene Funktion, damit das Halten der Reservierungen testbar ist. */
+    internal fun systemCallback(callback: HotspotCallback): WifiManager.LocalOnlyHotspotCallback =
+        object : WifiManager.LocalOnlyHotspotCallback() {
+            override fun onStarted(started: WifiManager.LocalOnlyHotspotReservation) {
+                // Vor dem Weiterreichen halten: auch eine zu spät eintreffende, sofort geschlossene Reservierung.
+                retained.add(started)
+                callback.onStarted(
+                    object : HotspotReservation {
+                        override fun config() = configOf(started)
+
+                        override fun close() = started.close()
+                    },
+                )
+            }
+
+            override fun onFailed(reason: Int) = callback.onFailed(failureOf(reason))
+
+            override fun onStopped() = callback.onStopped()
+        }
 
     @Suppress("DEPRECATION")
     private fun configOf(started: WifiManager.LocalOnlyHotspotReservation): HotspotConfig =
@@ -109,7 +114,14 @@ internal class AndroidHotspotPlatform(
             else -> HotspotFailure.UNKNOWN
         }
 
-    private companion object {
-        const val BAND_INFO_API = 36
+    internal companion object {
+        private const val BAND_INFO_API = 36
+
+        /**
+         * Jede je erhaltene Reservierung, so lange der Prozess lebt. Unter Android 10 ruft `finalize()` einer schon
+         * geschlossenen Reservierung erneut `close()` auf und beendet damit den inzwischen neu gestarteten Hotspot
+         * desselben Prozesses. Was erreichbar bleibt, wird nie finalisiert.
+         */
+        val retained = ConcurrentLinkedQueue<WifiManager.LocalOnlyHotspotReservation>()
     }
 }
