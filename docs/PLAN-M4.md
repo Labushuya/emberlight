@@ -2,7 +2,7 @@
 
 **Vorläufig. Wird nach dem Prototyp 4.0 angepasst.** Die Pakete 4.1 bis 4.10 sind Vorschläge. Sie werden mit dem Messbericht aus Paket 4.0 überarbeitet. Bis dahin gilt im Konzept nichts als „unterstützt“ (KONZEPT-M4.md, Abschnitt 13).
 
-Stand: 25.10.2026. Ergänzt am 28.12.2026 um die Folgen aus der Messung (Abschnitt „Folgen aus der Messung 4.0“).
+Stand: 25.10.2026. Ergänzt am 28.12.2026 um die Folgen aus der Messung, die Entscheidungen des Nutzers und die Lücken im Nutzungsablauf (KONZEPT-M4, Abschnitt 9).
 
 Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom 25.10.2026 und die Messkriterien (Abschnitt 13). Für den Stand von Meilenstein 3 gilt [PLAN-M3.md](PLAN-M3.md), Abschnitt „Abschluss Meilenstein 3“. Die Grundlage im Projekt ist [CLAUDE.md](../CLAUDE.md), Meilenstein 4.
 
@@ -13,7 +13,7 @@ Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom
 | 4.0 Netlab-Prototyp und Messung | Prototyp in `tools/netlab`, Messung M1 bis M9, Messbericht | keine |
 | 4.1 QR-Format v2 und Einladung offline | Neues Format mit WLAN-Zugang, Fingerprint, Einladungsgeheimnis, signierte Vorschau | 4.0 |
 | 4.2 Hotspot-Modus beim Gastgeber | Lebenszyklus, Server-Bindung an das Hotspot-Interface, Neustart, Teilnehmergrenze | 4.0 |
-| 4.3 Verschlüsselung App zu App | TLS mit gepinntem Zertifikat oder gleichwertig | 4.0, 4.1 |
+| 4.3 Verschlüsselung App zu App | TLS mit gepinntem Zertifikat | 4.0, 4.1 |
 | 4.4 Gast-Modus, Beitritt | Scan, Einladung, Verbindung, Hintergrund-Check, Name | 4.1, 4.2, 4.3 |
 | 4.5 Gast-Modus, Space | Upload mit Standort-Entfernung auf dem Gast-Gerät, Ansehen, Ende, Verlassen, Übernahme | 4.4 |
 | 4.6 Geräte-Check, Auswege, Diagnose | Verbindungstest, VPN, WLAN-Modus, Captive Portal | 4.0, 4.2 |
@@ -24,21 +24,43 @@ Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom
 
 ## Folgen aus der Messung 4.0
 
-Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und Umfang der Pakete bleiben unverändert. **tl;dr:** Der Weg Hotspot plus Android-Dialog trägt (Note 20 und Xperia). 4.2 und 4.4 bekommen zusätzliche Anforderungen. Wo eine Wahl besteht, ist die Entscheidung offen.
+Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und Umfang der Pakete bleiben unverändert. **tl;dr:** Der Weg Hotspot plus Android-Dialog trägt (Note 20 und Xperia). 4.2 und 4.4 bekommen zusätzliche Anforderungen. Offene Punkte zum Ablauf stehen unter „Lücken im Nutzungsablauf“.
 
 | Paket | Anforderung | Grundlage | Offene Entscheidung |
 |---|---|---|---|
-| 4.2 | „Zurück“ darf den Hotspot nicht beenden. | gemessen | Foreground-Service oder Rückfrage |
 | 4.2 | Jede Hotspot-Reservierung prozessweit halten, den Schnittstellenstatus selbst prüfen. | gelesen und gemessen (Android bis 10), Korrektur: Nachweis läuft | keine |
-| 4.2 | Der Space übersteht eine Bildschirmsperre des Gastgebers. | Anforderung, Verhalten nicht gemessen | keine |
 | 4.4 | Hinweis auf ein altes Netzwahlfenster. Die Anfrage nicht abbrechen, solange das Systemfenster offen ist. | gemessen | keine |
 | 4.4 | Keine lange Messung vor der Netzanfrage. Hotspot-Adresse mit Warten auslesen, Verlust anzeigen, Hinweis bei WLAN aus. | in Netlab belegt | keine |
-| 4.4 | Bei Ablehnung einmal selbst wiederholen, danach verständlich melden. | Einzelfall, Ursache offen | keine |
 | 4.4 | Android 10 als Gast: `setWpa3Passphrase` für Übergangsnetze. | gemessen | keine |
 
-- **4.0:** noch nicht abgeschlossen. Offen: Messungen mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner, M5, M7. *Entscheidung offen:* vor 4.1 abschließen oder in 4.2 und 4.7 mitführen.
-- **4.1:** Vorschlag, ein Feld für das Verschlüsselungsverfahren des Hotspots aufzunehmen (WPA2-PSK oder Übergang). *Entscheidung offen.*
+- **4.0:** noch nicht abgeschlossen. Offen: Messungen mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner, M5, M7. *Entschieden (28.12.2026):* 4.1 startet parallel zu den Honor-Messungen.
+- **4.1:** *Entschieden (28.12.2026):* Die Verschlüsselungsart des Hotspots steht im QR-Code.
 - **4.2:** Die Dauertests belegen nicht, dass ein Foreground-Service unnötig ist (MESSUNG-M4, Abschnitt 6).
+
+## Lücken im Nutzungsablauf
+
+Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 4.1“ meint den noch nicht gemergten Code von Paket 4.1.
+
+| Nr | Lücke | Paket | Status | Nächster Schritt |
+|---|---|---|---|---|
+| 1 | Im Modus „vorhandenes WLAN“ muss das QR-Format ohne WLAN-Zugangsdaten auskommen. Im Arbeitsstand 4.1 sind Netzname und Passwort Pflicht. Die Adresse muss dort außerdem privat sein (10/8, 172.16/12, 192.168/16). | 4.1 | offen (gelesen) | WLAN-Felder vor dem Merge optional machen, mit Test. Adressregel gegen den WLAN-Modus prüfen. |
+| 2 | Haupt-QR mit der Kamera-App trotz installiertem emberlight: Das Manifest hat keinen Link-Filter (gelesen). Eine lokale Adresse lässt sich nicht als App Link verifizieren, ab Android 12 öffnet vermutlich der Browser. | 4.4, 4.7 | offen | Hinweis „in emberlight scannen“ beim Gastgeber und auf der Gäste-Seite. |
+| 3 | Android 8 und 9 als Gast und Gastgeber nicht gemessen, kein Gerät vorhanden. Der Finalizer-Fehler betrifft laut AOSP auch diese Versionen (gelesen). Der Weg ins WLAN ist nur vorgeschlagen (KONZEPT-M4, 9.3). | 4.2, 4.4 | offen | Weg entscheiden, Gerät beschaffen oder als ungemessen ausweisen. |
+| 4 | iPhone nicht gemessen. Handys können ein WLAN ohne Internet verlassen oder nachfragen (erwartet). | 4.7 | offen | M3 und M7 mit iPhone, Hinweis „Verbunden bleiben“. |
+| 5 | Ein neu gestarteter Hotspot bekommt einen neuen Netznamen (erwartet): Alle Gäste müssen neu scannen. | 4.2, 4.4, 4.7 | offen | Verständliche Meldung beim Gast und Hinweis beim Gastgeber. |
+| 6 | Mehrere Gäste gleichzeitig nicht gemessen, Grenze je Gastgeber-Handy unbekannt. | 4.0 (M4), 4.2 | offen | Zuerst zwei Gäste messen. |
+| 7 | Gastgeber mit reinem WPA3: Ältere Gäste kommen nicht hinein (erwartet). | 4.4, 4.7 | offen | Meldung aus der Verschlüsselungsart im QR-Code, Hinweis beim Gastgeber. |
+| 8 | Gastgeber auf 5 GHz: Gäste ohne 5 GHz sehen das Netz nicht (erwartet). | 4.2, 4.6 | offen | Band beim Start erfassen, Hinweis. |
+| 9 | Weitergeleiteter QR-Code: Wer ihn hat und in Reichweite ist, kommt hinein, solange „Neue Gäste bestätigen“ aus ist. Er gilt bis zum Ende des Space oder bis „Einladung erneuern“ (vorhanden, Beigetretene bleiben). Das WLAN-Passwort ändert sich dadurch vermutlich nicht. | 4.2, 4.8 | offen | Ablauf und Erneuern beim Gastgeber erklären, WLAN-Passwort berücksichtigen. |
+| 10 | Die heutige App kennt das neue Format nicht: Sie hat keinen Scanner (gelesen). Mit der Kamera öffnet im selben Netz die Gäste-Seite, die `#e2=` nicht liest und nur „Scanne den QR-Code des Gastgebers“ zeigt. | 4.7 | offen | Gäste-Seite meldet unbekanntes Format („App aktualisieren“). Ab 4.4 meldet die App neuere Versionen (Arbeitsstand 4.1: vorhanden). |
+| 11 | QR-Größe: Arbeitsstand 4.1 typisch Version 14, höchstens 19 (heute deutlich kleiner). Alte Kameras nicht geprüft. | 4.1, 4.2 | offen | Scan von Display zu Kamera mit dem längsten Fall messen. |
+| 12 | Gastgeber: „Zurück“ darf den Hotspot nicht beenden (gemessen, dass es das im Prototyp tut). Hintergrund 5 Minuten gemessen, Bildschirmsperre und Bildschirm aus nicht. | 4.2 | offen | Foreground-Service oder Rückfrage entscheiden, Sperre und Bildschirm aus messen. |
+| 13 | Honor als Partner nicht gemessen. Mobile Daten beim Gast parallel: bisher kein Gast mit SIM. | 4.0 (M2) | offen | Messung mit dem Honor, läuft neben 4.1. |
+| 14 | Abgelehnter Beitritt (Einzelfall, Ursache offen). | 4.4 | festgelegt, nicht umgesetzt | Einmal selbst wiederholen, danach verständlich melden. |
+| 15 | Manche Gastgeber-Handys (Xperia, 0 von 26) verlieren beim Hosten ihr eigenes WLAN (gemessen). Danach kam es zurück (4 von 4, rund 2 s). Ebenso muss die App das Ende des Hotspots selbst erkennen (Schnittstelle prüfen, 4.2). | 4.2, 4.6 | Warnung vorgeschlagen, nicht entschieden | Hinweis vor dem Start bzw. beim Verlust, Rückkehr anzeigen, Ende an der Schnittstelle erfassen. |
+| 16 | **neu:** Die Gäste-Seite liest nur `#i=`. Ein Gast ohne App, auch ein iPhone, kommt mit dem neuen Haupt-QR-Code nicht in den Space (gelesen). | 4.7 | offen | Gäste-Seite liest das Einladungsgeheimnis aus `#e2=`, spätestens mit dem ersten Release, das `#e2=` anzeigt. |
+| 17 | **neu:** Ktor CIO kann serverseitig kein HTTPS (Arbeitsstand 4.1, ADR 0023, nicht selbst geprüft). Das Format trägt außerdem nur einen Port, für Browser (HTTP) und App (TLS). | 4.3, vorab 4.1 | offen | Engine und Port-Regel klären, bevor Format 2 festliegt. |
+| 18 | **neu:** Das Format verlangt den Namen des Gastgebers. Heute heißt er fest „Gastgeber“ (`ParticipantRoster.kt:235`), das Profil kommt erst mit 4.8. | 4.2 | offen | Quelle des Namens bis 4.8 festlegen. |
 
 ## Pakete im Einzelnen
 
@@ -62,18 +84,19 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 
 ### 4.1 QR-Format v2 und Einladung offline
 
-- **Ziel:** Der Gast sieht die Einladung ohne Netz und stimmt zu, bevor das WLAN wechselt (KONZEPT-M4, Abschnitt 9, Schritt 2).
+- **Ziel:** Der Gast sieht die Einladung ohne Netz und stimmt zu, bevor das WLAN wechselt (KONZEPT-M4, Abschnitt 9.2, Schritt 2).
 - **Inhalt:**
-  - Neues QR-Format mit WLAN-Zugang, Fingerprint des Gastgebers, Einladungsgeheimnis, Space-Name, Gastgeber und Ende.
+  - Neues QR-Format mit WLAN-Zugang (im Modus „vorhandenes WLAN“ ohne), Fingerprint des Gastgebers, Einladungsgeheimnis, Space-Name, Gastgeber und Ende.
   - Signierte Vorschau, damit eine Veränderung auffällt.
   - Versionierung. Das neue Format löst `#i=` aus M3 ab bzw. ergänzt es (KONZEPT-M4, Abschnitt 1, Nr. 6 und 7).
+  - Feld für die Verschlüsselungsart des Hotspots.
   - Die Browser-Gäste bekommen den zweiten QR-Code (Paket 4.7).
 - **Abhängigkeiten:** 4.0 (Format und Daten des Hotspots aus der Messung).
 - **Akzeptanz:**
   - Die Einladung ist ohne Netz anzeigbar.
   - Ein verändertes Feld wird erkannt und abgelehnt (Test).
-  - Die Versionierung ist festgelegt. Ein alter `#i=`-Link funktioniert weiter oder wird klar abgelehnt (Entscheidung des Nutzers).
-  - Die Adresse des QR-Links bei fehlender App ist geklärt (KONZEPT-M4, Abschnitt 9).
+  - Die Versionierung ist festgelegt. Alte `#i=`-Links bleiben für Browser-Gäste gültig (entschieden am 28.12.2026).
+  - Der QR-Link zeigt auf den Gastgeber im Hotspot, nicht auf eine öffentliche Seite (entschieden am 28.12.2026).
 
 ### 4.2 Hotspot-Modus beim Gastgeber
 
@@ -95,18 +118,18 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 
 - **Ziel:** Der Verkehr zwischen zwei emberlight-Apps ist verschlüsselt, auch im Hotspot (KONZEPT-M4, Abschnitt 10).
 - **Inhalt:**
-  - Verfahren festlegen: TLS mit gepinntem Zertifikat (Fingerprint aus dem QR-Code) oder gleichwertig. Der Vergleich findet im Prototyp 4.0 statt.
-  - Umsetzung mit Ktor CIO. Prüfen, dass R8 durchläuft (optionale TLS-Provider fehlen, ADR 0013).
+  - TLS mit gepinntem Zertifikat, Fingerprint aus dem QR-Code (entschieden am 28.12.2026).
+  - Server-Engine klären (Lücke 17). Prüfen, dass R8 durchläuft (optionale TLS-Provider fehlen, ADR 0013).
   - Browser-Gäste bleiben bei HTTP mit Hinweis.
 - **Abhängigkeiten:** 4.0 (Vergleich), 4.1 (Fingerprint im QR-Code).
 - **Akzeptanz:**
   - Ein falsches Zertifikat wird abgelehnt (Test).
   - Der Release-Build (R8) läuft durch.
-  - Ktor CIO mit selbstsigniertem Zertifikat auf Android 8 bis 17 gemessen (M6).
+  - Die gewählte Server-Lösung mit selbstsigniertem Zertifikat auf Android 8 bis 17 gemessen (M6).
 
 ### 4.4 Gast-Modus, Beitritt
 
-- **Ziel:** Ein Gast mit App tritt einem Space bei (KONZEPT-M4, Abschnitt 9, Schritte 1 bis 5).
+- **Ziel:** Ein Gast mit App tritt einem Space bei (KONZEPT-M4, Abschnitt 9.2, Schritte 1 bis 5).
 - **Inhalt:**
   - QR-Scan (CameraX und ZXing).
   - Einladung anzeigen, dann „Annehmen“.
@@ -155,7 +178,7 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 
 - **Ziel:** Gäste ohne App kommen über zwei QR-Codes in den Space (KONZEPT-M4, Abschnitt 4, Stufe 3).
 - **Inhalt:**
-  - Zweiter QR-Code für den Space nach dem WLAN-QR-Code.
+  - WLAN-QR-Code (Format `WIFI:`) nur unter „Gast hat keine App“, danach der Haupt-QR-Code (Zuordnung dieses Punkts zu 4.7).
   - Feature-Check nach KONZEPT-M4, Abschnitt 5, ohne User-Agent.
   - Rückfallregel `:focus` bei fehlendem `:focus-visible`. Sie senkt die Grenze auf Safari 15.0 (Hinweis in Abschnitt 5). Entscheidung über die Zeigeweise des Fokus bei Mausklicks ist in diesem Paket zu treffen.
   - Hinweis „Browser zu alt“ für Stufe 4.
@@ -231,29 +254,24 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 
 | Offener Punkt (KONZEPT-M4, Abschnitt 14) | Paket |
 |---|---|
-| Gästezahl-Grenze je Netzweg | 4.0 (M4), 4.2 |
 | Browser-Grenze final | 4.0 (M7), 4.7 |
-| Verschlüsselungsverfahren | 4.0, 4.3 |
 | Rückfallregel `:focus-visible` | 4.7 |
 | NSD ja oder nein | 4.0 (zu entscheiden, ACCESS_LOCAL_NETWORK) |
-| QR-Format und Versionierung | 4.1 |
-| Adresse des QR-Links bei fehlender App | 4.1 |
+| QR-Format (Umsetzung) | 4.1 |
 | „Neue Gäste bestätigen“, Warteschlange | 4.8 |
 | Transfer-Space und Trennung | 4.9 |
 | `dataSync` des Export-Workers | siehe Befund unten |
-| CLAUDE.md, „keine Konten“ und „jedes Android 8+“ | Vorschläge unten |
+| CLAUDE.md, Meilensteine, Struktur, Trennung, Testkatalog | Vorschläge unten |
 | iOS-App, App-Verteilung, README | später (Vorgabe) |
 
 ## Vorschlag zur Anpassung von CLAUDE.md (Entscheidung des Nutzers nötig)
 
-CLAUDE.md wird in diesem Paket nicht geändert. Die Vorschläge sind offen.
+„Kein Online-Konto“ und die Zielgruppe (Android 8 und 9 eingeschränkt) sind in CLAUDE.md umgesetzt (PR #81). Offen sind die folgenden Vorschläge.
 
-1. **„Harte Grenzen“, „Keine Konten“:** präzisieren auf „kein Online-Konto“. Ein lokales Profil mit Identitätsschlüssel ist erlaubt (KONZEPT-M4, Nr. 8 und Abschnitt 11).
-2. **Einleitung, „soll auf jedem Android 8+ laufen“:** präzisieren auf moderne Smartphones als Zielgruppe. Android 8 und 9 bekommen den Fallback Stufe 2. `minSdk 26` bleibt (KONZEPT-M4, Nr. 9).
-3. **Meilensteine 4 bis 6:** Die Liste passt nicht mehr zum Konzept. „Beitritt per App“ (bisher M5) und „TLS im fremden WLAN“ (bisher M6) stehen in M4 (Pakete 4.3 und 4.4). Vorschlag: Liste nach PLAN-M4 aktualisieren. (Eigener Befund, nicht im Konzept genannt.)
-4. **Struktur:** `tools/netlab` als Ort des Prototyps aufnehmen (Paket 4.0). Hinweis, dass NSD/mDNS in `share:network` offen ist (KONZEPT-M4, Nr. 4). (Eigener Befund.)
-5. **Harte Grenze „Strikte Trennung von Space und Galerie“:** klarstellen, dass der Transfer-Space (Profil und Daten) nicht über den Space-Speicher läuft (KONZEPT-M4, Abschnitt 11, zu prüfen). (Eigener Befund.)
-6. **Arbeitsweise, Testkatalog:** Der Dateiname `TESTKATALOG-M3.md` ist an M3 gebunden. Entscheidung nötig: M3-Datei weiterführen oder neue Datei `TESTKATALOG-M4.md`. (Eigener Befund.)
+1. **Meilensteine 4 bis 6:** Die Liste passt nicht mehr zum Konzept. „Beitritt per App“ (bisher M5) und „TLS im fremden WLAN“ (bisher M6) stehen in M4 (Pakete 4.3 und 4.4). Vorschlag: Liste nach PLAN-M4 aktualisieren. (Eigener Befund, nicht im Konzept genannt.)
+2. **Struktur:** `tools/netlab` als Ort des Prototyps aufnehmen (Paket 4.0). Hinweis, dass NSD/mDNS in `share:network` offen ist (KONZEPT-M4, Nr. 4). (Eigener Befund.)
+3. **Harte Grenze „Strikte Trennung von Space und Galerie“:** klarstellen, dass der Transfer-Space (Profil und Daten) nicht über den Space-Speicher läuft (KONZEPT-M4, Abschnitt 11, zu prüfen). (Eigener Befund.)
+4. **Arbeitsweise, Testkatalog:** Der Dateiname `TESTKATALOG-M3.md` ist an M3 gebunden. Entscheidung nötig: M3-Datei weiterführen oder neue Datei `TESTKATALOG-M4.md`. (Eigener Befund.)
 
 ## Befund: `dataSync` im Export-Worker
 
