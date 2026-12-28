@@ -44,10 +44,16 @@ class VergleichTest {
         try {
             val beginn = SystemClock.elapsedRealtime()
             var gefunden = false
+            var kontrolle = false
+            val beginnMicros = SystemClock.elapsedRealtimeNanos() / 1000
             while (!gefunden && SystemClock.elapsedRealtime() - beginn < timeoutSec * 1000) {
                 wifi.startScan()
                 SystemClock.sleep(1_000)
                 val jetzt = SystemClock.elapsedRealtimeNanos() / 1000
+                // Kontrolle: Irgendein anderes Netz seit Suchbeginn zeigt, dass wirklich neu gesucht wurde.
+                kontrolle =
+                    kontrolle ||
+                    wifi.scanResults.any { it.timestamp >= beginnMicros && !it.SSID.startsWith("AndroidShare") }
                 val treffer =
                     wifi.scanResults.firstOrNull { it.SSID == join.ssid && jetzt - it.timestamp <= 20_000_000 }
                 if (treffer != null) {
@@ -66,6 +72,7 @@ class VergleichTest {
                 }
             }
             Automat.report("sicht.ja", Automat.yesNo(gefunden))
+            Automat.report("sicht.kontrolle", Automat.yesNo(kontrolle))
         } finally {
             automation.dropShellPermissionIdentity()
         }

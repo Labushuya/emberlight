@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit
  * Eingrenzung "nur der erste Hotspot eines Prozesses ist sichtbar": `hotspot` ruft ohne Aktivität, Server,
  * NetworkCallbacks und Netzbindung nur `startLocalOnlyHotspot` auf (`art=roh`) oder nur `HotspotHost` ohne Server
  * (`art=host`). `gc=nach` räumt erst nach dem Start auf statt nach dem Schließen: Android ruft beim Aufräumen einer
- * alten, schon geschlossenen Reservation erneut `close()` und beendet damit den neuen Hotspot. `sucher` sucht auf dem
- * zweiten Gerät. Netzname und Passwort werden nie ausgegeben, der Netzname geht nur als Ergebnis einer geordneten
+ * alten, schon geschlossenen Reservation erneut `close()` und beendet damit den neuen Hotspot. Der Befehl `gc` räumt
+ * später in der laufenden Sitzung auf. `sucher` sucht auf dem zweiten Gerät. Netzname und Passwort werden nie ausgegeben, der Netzname geht nur als Ergebnis einer geordneten
  * Broadcast an das PC-Skript.
  */
 @RunWith(AndroidJUnit4::class)
@@ -56,6 +56,14 @@ class HotspotRohTest {
                     if (gcNach) aufraeumen()
                     SystemClock.sleep(2_000)
                     Automat.report("schnittstellen", schnittstellen())
+                }
+
+                // Spätes Aufräumen mitten in der Sitzung: Schnittstellen davor und danach.
+                "gc" -> {
+                    Automat.report("vorGc", schnittstellen())
+                    aufraeumen()
+                    SystemClock.sleep(3_000)
+                    Automat.report("nachGc", schnittstellen())
                 }
 
                 "stop" -> {
