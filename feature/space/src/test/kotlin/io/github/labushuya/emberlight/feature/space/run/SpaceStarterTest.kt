@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
@@ -139,6 +140,18 @@ class SpaceStarterTest {
 
             assertEquals(StartOutcome.ServiceRefused, outcome)
             assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
+        }
+
+    @Test
+    fun aHotspotStartNeedsNoWifiAndTellsTheServiceTheMode() =
+        runBlocking {
+            draft(SpaceStatus.DRAFT)
+
+            val outcome = starter(wifi = null).start(id, HostMode.HOTSPOT)
+
+            assertEquals(StartOutcome.Started, outcome)
+            val intent = Shadows.shadowOf(context as Application).nextStartedService
+            assertEquals(HostMode.HOTSPOT.name, intent.getStringExtra(SpaceServerService.EXTRA_MODE))
         }
 
     private fun starter(

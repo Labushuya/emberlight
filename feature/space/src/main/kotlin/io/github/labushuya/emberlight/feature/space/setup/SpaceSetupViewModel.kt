@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.labushuya.emberlight.feature.space.run.SpaceStarter
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.space.SpaceId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,9 @@ data class SpaceSetupUiState(
     val gate: StartGate = StartGate(blocked = true, recommendedOpen = emptyList()),
     val starting: Boolean = false,
     val outcome: StartOutcome? = null,
+    /** Gewählte Netzart. Der Hotspot ist der Standard (PLAN-M4). */
+    val mode: HostMode = HostMode.HOTSPOT,
+    val hotspotSupported: Boolean = true,
 )
 
 /**
@@ -44,10 +48,28 @@ class SpaceSetupViewModel
         private val mutableState = MutableStateFlow(SpaceSetupUiState())
         val state: StateFlow<SpaceSetupUiState> = mutableState.asStateFlow()
 
+        private var environment: SetupEnvironment? = null
+
+        /** Die ausdrückliche Wahl des Gastgebers, `null` solange er nicht gewählt hat. */
+        private var chosen: HostMode? = null
+
         /** Prüft alle Punkte neu. Die Oberfläche ruft das bei jedem Zurückkehren in den Bildschirm auf. */
         fun refresh(env: SetupEnvironment) {
-            val items = SetupChecks.items(env)
-            mutableState.update { it.copy(items = items, gate = SetupChecks.gate(items)) }
+            environment = env
+            val supported = env.hotspotSupported
+            val mode =
+                if (supported) chosen ?: HostMode.HOTSPOT else HostMode.EXISTING_WIFI
+            // Ohne Start-Knopf geht es nur um die Einrichtung eines laufenden Space, ohne Netzwahl.
+            val items = SetupChecks.items(env, if (startMode) mode else HostMode.EXISTING_WIFI)
+            mutableState.update {
+                it.copy(items = items, gate = SetupChecks.gate(items), mode = mode, hotspotSupported = supported)
+            }
+        }
+
+        fun selectMode(mode: HostMode) {
+            chosen = mode
+            mutableState.update { it.copy(mode = mode) }
+            environment?.let(::refresh)
         }
 
         /** Speichert die Selbstbestätigung der Hersteller-Freigabe. Danach ist [refresh] nötig. */
@@ -66,7 +88,7 @@ class SpaceSetupViewModel
             if (mutableState.value.starting) return
             viewModelScope.launch {
                 mutableState.update { it.copy(starting = true, outcome = null) }
-                val outcome = starter.start(id)
+                val outcome = starter.start(id, mutableState.value.mode)
                 mutableState.update {
                     it.copy(
                         starting = false,

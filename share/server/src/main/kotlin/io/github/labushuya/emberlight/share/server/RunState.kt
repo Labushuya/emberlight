@@ -1,11 +1,30 @@
 package io.github.labushuya.emberlight.share.server
 
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.space.SpaceId
+
+/** Über welches Netz der Gastgeber den Space anbietet. Die Wahl trifft er beim Start, nie die App von sich aus. */
+enum class HostMode {
+    EXISTING_WIFI,
+    HOTSPOT,
+}
+
+/** Der Hotspot ließ sich beim Start nicht öffnen. */
+data class HotspotStartFailure(
+    val spaceId: SpaceId,
+    val failure: HotspotFailure,
+)
 
 /** Was der Betrieb gerade tut. Die Oberfläche liest den Stand über [SpaceServerService.runState]. */
 sealed interface RunState {
     /** Kein Space läuft. Der Dienst ist beendet oder wartet nicht. */
     data object Idle : RunState
+
+    /** Der Hotspot wird geöffnet, der Server läuft noch nicht. */
+    data class Starting(
+        val spaceId: SpaceId,
+    ) : RunState
 
     /** Der Server nimmt Anfragen an. */
     data class Running(
@@ -20,6 +39,12 @@ sealed interface RunState {
         val addressChanged: Boolean = false,
         /** `true`, wenn die Einladung nach einem Neustart neu entstand, weil das Geheimnis nicht lesbar war (ADR 0018). */
         val inviteRenewed: Boolean = false,
+        /** Zugangsdaten des eigenen Hotspots, `null` im vorhandenen WLAN. Geheim. */
+        val hotspot: HotspotCredentials? = null,
+        /** `true` nach einem Neustart des Hotspots: Alle Gäste müssen neu scannen. */
+        val hotspotRestarted: Boolean = false,
+        /** Der Gastgeber hat beim Hosten im Hotspot sein eigenes WLAN verloren. Nur ein Hinweis. */
+        val ownWifiLost: Boolean = false,
     ) : RunState
 
     /**
@@ -32,6 +57,8 @@ sealed interface RunState {
         val cause: PauseCause,
         val expiresAtMillis: Long?,
         val pendingAddress: WifiAddress?,
+        /** Der letzte Versuch, den Hotspot neu zu starten, ist gescheitert. */
+        val hotspotFailure: HotspotFailure? = null,
     ) : RunState
 }
 
@@ -42,6 +69,9 @@ enum class PauseCause {
 
     /** Ein anderes Netz. Der Gastgeber bestätigt den Wechsel in der App, weil sich die Adresse ändert. */
     NETWORK_CHANGED,
+
+    /** Der eigene Hotspot ist aus. Der Gastgeber startet ihn selbst neu. */
+    HOTSPOT_LOST,
 }
 
 /**

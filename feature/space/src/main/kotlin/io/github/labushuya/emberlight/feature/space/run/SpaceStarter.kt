@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import android.content.Context
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -43,12 +44,20 @@ class SpaceStarter
         private val storage: StorageProbe,
         private val wifi: WifiNetworkProvider,
     ) {
-        suspend fun start(id: SpaceId): StartOutcome =
+        suspend fun start(
+            id: SpaceId,
+            mode: HostMode = HostMode.EXISTING_WIFI,
+        ): StartOutcome =
             withContext(Dispatchers.IO) {
-                if (wifi.currentAddress() == null) return@withContext StartOutcome.NoWifi
+                // Der eigene Hotspot braucht kein verbundenes WLAN.
+                if (mode == HostMode.EXISTING_WIFI &&
+                    wifi.currentAddress() == null
+                ) {
+                    return@withContext StartOutcome.NoWifi
+                }
                 when (val result = runs.start(id, storage.usableBytes())) {
                     is StartResult.Refused -> StartOutcome.Refused(result.problem)
-                    is StartResult.Started -> launch(id, resume = false)
+                    is StartResult.Started -> launch(id, resume = false, mode = mode)
                 }
             }
 
@@ -56,21 +65,27 @@ class SpaceStarter
          * Setzt einen aktiven, unterbrochenen Space fort (Paket 3.3, ADR 0017). Der Space bleibt aktiv, auch wenn der Start
          * scheitert. Der Aufruf kommt aus der sichtbaren Oberfläche, deshalb darf der Dienst in den Vordergrund.
          */
-        suspend fun resume(id: SpaceId): StartOutcome =
+        suspend fun resume(
+            id: SpaceId,
+            mode: HostMode = HostMode.EXISTING_WIFI,
+        ): StartOutcome =
             withContext(Dispatchers.IO) {
-                if (wifi.currentAddress() == null) return@withContext StartOutcome.NoWifi
-                launch(id, resume = true)
+                if (mode == HostMode.EXISTING_WIFI && wifi.currentAddress() == null) {
+                    return@withContext StartOutcome.NoWifi
+                }
+                launch(id, resume = true, mode = mode)
             }
 
         /** Startet den Dienst. Scheitert er, geht ein frischer Start zurück auf Entwurf, eine Wiederaufnahme bleibt aktiv. */
         private suspend fun launch(
             id: SpaceId,
             resume: Boolean,
+            mode: HostMode,
         ): StartOutcome =
             try {
                 ContextCompat.startForegroundService(
                     context,
-                    SpaceServerService.startIntent(context, id, resume = resume),
+                    SpaceServerService.startIntent(context, id, resume = resume, mode = mode),
                 )
                 StartOutcome.Started
             } catch (failure: IllegalStateException) {

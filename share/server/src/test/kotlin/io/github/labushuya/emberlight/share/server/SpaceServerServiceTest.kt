@@ -229,6 +229,24 @@ class SpaceServerServiceTest {
             assertEquals(0, serverStarts)
         }
 
+    @Test
+    fun removingTheTaskOrUnbindingDoesNotEndTheSpace() =
+        runBlocking {
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId), 0, 1)
+            awaitState<RunState.Running>()
+
+            service.onTaskRemoved(null)
+            service.onUnbind(null)
+
+            assertTrue(SpaceServerService.runState.value is RunState.Running)
+            assertTrue(locks.cpuHeld)
+            // Der Zustand gilt prozessweit: Der Space endet, damit die folgenden Tests frei starten.
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
+            awaitLocksReleased()
+        }
+
     /** Ein aktiver Space in der Datenbank, wie ihn der Start über die Oberfläche hinterlässt. */
     private fun seedActive(
         startedAt: Long,

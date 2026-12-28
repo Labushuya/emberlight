@@ -3,12 +3,17 @@ package io.github.labushuya.emberlight.share.server
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.security.MessageDigest
 
 /**
@@ -37,6 +42,23 @@ class KtorLocalServerTest {
             assertEquals("Bearer", response.headers["www-authenticate"])
             assertEquals("""{"error":"unauthorized"}""", response.body)
             server.stop()
+        }
+    }
+
+    @Test
+    fun aCancelledStartClosesThePortAndPassesTheCancellationOn() {
+        val port = ServerSocket(0).use { it.localPort }
+        val server = KtorLocalServer(routes = {})
+        runBlocking {
+            val start =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    server.start(ServerConfig(port = port, subnet = localSubnet))
+                }
+            start.cancelAndJoin()
+
+            assertTrue(start.isCancelled)
+            assertEquals(ServerState.Stopped, server.state.value)
+            ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).close()
         }
     }
 

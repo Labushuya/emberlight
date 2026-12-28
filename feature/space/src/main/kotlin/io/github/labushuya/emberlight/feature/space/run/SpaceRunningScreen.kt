@@ -53,6 +53,7 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.PauseCause
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
@@ -145,6 +146,9 @@ internal fun SpaceRunningScreen(
             onMediaFilter = mediaViewModel::setFilter,
             onMediaOpen = { openMediaId = it.id },
             onExtend = { showExtendDialog = true },
+            onRestartHotspot = viewModel::restartHotspot,
+            onResumeWith = viewModel::resume,
+            onStartAgain = viewModel::startAgain,
             modifier = Modifier.padding(padding),
         )
     }
@@ -258,6 +262,9 @@ internal fun SpaceRunningContent(
     upload: HostUploadUiState = HostUploadUiState(),
     media: HostMediaUiState = HostMediaUiState(),
     onPickMedia: (() -> Unit)? = null,
+    onRestartHotspot: () -> Unit = {},
+    onResumeWith: (HostMode) -> Unit = {},
+    onStartAgain: (HostMode) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -293,8 +300,39 @@ internal fun SpaceRunningContent(
                 Spacer(Modifier.height(16.dp))
             }
 
+            // Ein gescheiterter Start im Hotspot lässt den Entwurf zurück. Die Auswege wählt der Gastgeber selbst.
+            if (record.status == SpaceStatus.DRAFT) {
+                state.hotspotFailure?.let { failure ->
+                    HotspotFailedCard(
+                        failure = failure,
+                        onRetry = { onStartAgain(HostMode.HOTSPOT) },
+                        onUseWifi = { onStartAgain(HostMode.EXISTING_WIFI) },
+                    )
+                    failureTextRes(state.resumeFailure)?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                return@Column
+            }
+
             if (state.interrupted) {
-                InterruptedCard(failure = state.resumeFailure, onResume = onResume)
+                if (state.savedMode == HostMode.HOTSPOT) {
+                    state.hotspotFailure?.let { HotspotFailureText(it) }
+                }
+                InterruptedCard(
+                    failure = state.resumeFailure,
+                    onResume = onResume,
+                    onResumeInWifi =
+                        if (state.savedMode == HostMode.HOTSPOT) {
+                            { onResumeWith(HostMode.EXISTING_WIFI) }
+                        } else {
+                            null
+                        },
+                )
                 Spacer(Modifier.height(16.dp))
             }
 
@@ -306,6 +344,9 @@ internal fun SpaceRunningContent(
             val paused = state.runState as? RunState.Paused
             if (paused != null && paused.cause == PauseCause.NETWORK_CHANGED && paused.pendingAddress != null) {
                 NetworkChangedCard(onConfirm = onConfirmNetwork)
+                Spacer(Modifier.height(16.dp))
+            } else if (paused != null && paused.cause == PauseCause.HOTSPOT_LOST) {
+                HotspotLostCard(failure = paused.hotspotFailure, onRestart = onRestartHotspot)
                 Spacer(Modifier.height(16.dp))
             } else if (paused != null && paused.cause == PauseCause.NETWORK_LOST) {
                 Text(
@@ -319,7 +360,22 @@ internal fun SpaceRunningContent(
             val address = (state.runState as? RunState.Running)
             if (address != null) {
                 val link = state.invite
-                if (link != null) {
+                val hotspot = address.hotspot
+                if (address.ownWifiLost) {
+                    OwnWifiLostHint()
+                    Spacer(Modifier.height(16.dp))
+                }
+                if (link != null && hotspot != null) {
+                    HotspotInviteSection(
+                        credentials = hotspot,
+                        link = link,
+                        restarted = address.hotspotRestarted,
+                        addressChanged = state.addressChanged,
+                        inviteRenewed = state.inviteRenewed,
+                        onRotate = onRotateRequest,
+                        onAcknowledgeInvite = onAcknowledgeInvite,
+                    )
+                } else if (link != null) {
                     InviteSection(
                         link = link,
                         addressChanged = state.addressChanged,
@@ -492,6 +548,7 @@ private fun QueuedStartCard(seconds: Int) {
 private fun InterruptedCard(
     failure: StartOutcome?,
     onResume: () -> Unit,
+    onResumeInWifi: (() -> Unit)?,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -519,6 +576,9 @@ private fun InterruptedCard(
             }
             Spacer(Modifier.height(8.dp))
             Button(onClick = onResume) { Text(stringResource(R.string.space_interrupted_resume)) }
+            if (onResumeInWifi != null) {
+                TextButton(onClick = onResumeInWifi) { Text(stringResource(R.string.space_hotspot_use_wifi_resume)) }
+            }
         }
     }
 }
@@ -571,6 +631,14 @@ private fun statusLine(
 
         state.startQueued && state.runState !is RunState.Running -> {
             stringResource(R.string.space_running_status_queued)
+        }
+
+        state.runState is RunState.Starting -> {
+            stringResource(R.string.space_running_status_starting_hotspot)
+        }
+
+        record.status == SpaceStatus.DRAFT -> {
+            stringResource(R.string.space_running_status_not_started)
         }
 
         state.runState is RunState.Paused -> {

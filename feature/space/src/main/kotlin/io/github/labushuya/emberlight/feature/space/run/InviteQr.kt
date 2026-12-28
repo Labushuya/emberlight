@@ -80,11 +80,12 @@ internal object InviteQr {
 internal fun InviteQrImage(
     content: String,
     modifier: Modifier = Modifier,
+    description: String = stringResource(R.string.space_invite_qr_description),
 ) {
     val bitmap = remember(content) { InviteQr.bitmap(content).asImageBitmap() }
     Image(
         bitmap = bitmap,
-        contentDescription = stringResource(R.string.space_invite_qr_description),
+        contentDescription = description,
         contentScale = ContentScale.Fit,
         modifier = modifier.aspectRatio(1f),
     )
