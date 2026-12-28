@@ -1,6 +1,6 @@
 # ADR 0024: Hotspot-Modus beim Gastgeber
 
-Stand: Paket 4.2. Gerätetests stehen aus.
+Stand: Paket 4.2. Gerätetests teilweise (Testkatalog Abschnitt 15). Gemessen: WLAN am Gastgeber aus beendet den Hotspot auf dem Xperia 1 IV (Android 14), nicht auf dem Galaxy Note 20 Ultra (Android 10).
 
 ## Entscheidungen
 

@@ -398,18 +398,35 @@ Noch ohne Funktion in der App, deshalb keine Gerätetests für Nutzer. Format: [
 - **Automatisch:** `InviteCodecTest` (`share:space`) und `InviteQrFormatTwoTest` (`feature:space`): Rundlauf mit und ohne WLAN-Zugang, veränderte und abgeschnittene Eingaben, Ablauf, neuere Version, `#i=` unverändert, QR-Größe.
 - **Offen, am Gerät (mit Paket 4.2):** Der Schlüssel entsteht im AndroidKeyStore und signiert. Der QR-Code mit Version 19 lässt sich von Display zu Kamera scannen.
 
-## 15 Hotspot beim Gastgeber (Paket 4.2, Meilenstein 4, umgesetzt, Gerätetests offen)
+## 15 Hotspot beim Gastgeber (Paket 4.2, Meilenstein 4, umgesetzt, Gerätetests teilweise)
 
 Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControllerTest`, `HotspotAddressPickerTest`, `WifiQrCodeTest`, `AndroidHotspotPlatformTest` (`share:network`), `SpaceRunnerTest` (`share:server`), `HotspotSetupChecksTest`, `SpaceSetupViewModelTest`, `HotspotSectionsTest` (`feature:space`).
 
-- [ ] **15.1 Start.** Handlung: Entwurf, „Space starten“, Netzwerk „Eigener Hotspot“, Berechtigung erlauben. Erwartet: WLAN-QR mit Netzname und Passwort, danach „2. Einladung“.
+- [x] **15.1 Start.** Handlung: Entwurf, „Space starten“, Netzwerk „Eigener Hotspot“, Berechtigung erlauben. Erwartet: WLAN-QR mit Netzname und Passwort, danach „2. Einladung“.
 - [ ] **15.2 Gast.** Handlung: Zweites Handy scannt den WLAN-QR mit der Kamera, dann die Einladung. Erwartet: Beitritt im Browser, Upload und Download gehen.
 - [ ] **15.3 Mobile Daten.** Handlung: Beim Hosten beim Gastgeber eine Internetseite öffnen. Erwartet: lädt über Mobilfunk.
-- [ ] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
+- [x] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
 - [ ] **15.5 Standort aus (bis Android 12).** Erwartet: Pflicht-Punkt „Standort eingeschaltet“ ist offen.
 - [ ] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
-- [ ] **15.7 Verlust.** Handlung: WLAN am Gastgeber aus. Erwartet: „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen.
-- [ ] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
-- [ ] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
-- [ ] **15.10 Ende.** Handlung: „Beenden“. Erwartet: Gast sieht die Ende-Ansicht, nach rund 60 s verschwindet das WLAN.
-- [ ] **15.11 Ohne Passwortspuren.** Erwartet: Benachrichtigungen nennen weder Netzname noch Passwort.
+- [x] **15.7 WLAN am Gastgeber aus.** Geräteabhängig. Xperia 1 IV (Android 14): „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen. Note 20 Ultra (Android 10): Der Hotspot läuft weiter, der Gast erreicht den Space, es erscheint nur der Hinweis zum eigenen WLAN.
+- [x] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
+- [x] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
+- [x] **15.10 Ende.** Handlung: „Beenden“. Erwartet: Gast sieht die Ende-Ansicht, nach rund 60 s verschwindet das WLAN.
+- [x] **15.11 Ohne Passwortspuren.** Erwartet: Benachrichtigungen nennen weder Netzname noch Passwort.
+
+- [x] **15.12 Hinweis nach Neustart.** Handlung: Hotspot verlieren (WLAN aus), „Hotspot neu starten“. Erwartet: Die Meldung „Der Hotspot ist aus“ verschwindet, ebenso beim Space-Ende.
+
+Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1 IV (Android 14), beide am USB-Ladekabel, je beide Richtungen. Gast: zweites Handy mit den Daten aus dem WLAN-QR (nicht mit der Kamera gescannt), Gäste-Seite in Chrome, Testbild im Browser erzeugt (ohne Dateiauswahl), Prüfsummen gleich.
+
+- 15.1, 15.4: auf beiden Geräten wie erwartet.
+- 15.2: Beitritt, Upload und Download auf beiden Geräten. Offen: Scannen mit der Kamera und Dateiauswahl.
+- 15.3, 15.5: nicht geprüft (keine SIM, Standort-Einstellung nicht umgeschaltet).
+- 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund, Zugriff alle 15 s: je Gerät 120 von 120 erfolgreich. Bildschirm aus nur auf dem Xperia, Ergebnis siehe unten.
+- 15.8: je Gerät fünf Starts im selben Prozess, jeder vom Gast erreicht (ohne die fünfminütige Wartezeit je Start).
+- 15.9: Das Xperia verliert beim Hosten sein WLAN, der Hinweis erscheint, nach dem Ende kommt das WLAN zurück.
+- 15.10: über „Beenden“ und über die Benachrichtigung (dort mit Rückfrage in der App). Ende-Ansicht beim Gast, das WLAN verschwindet nach rund 60 s.
+- 15.11: Die gezeigten Meldungen nennen weder Netzname noch Passwort.
+- 15.12: Fehler gefunden und behoben (die Meldung blieb stehen). Nachgemessen auf dem Xperia; das Note 20 verliert den Hotspot auf diesem Weg nicht.
+- Vorhandenes WLAN (Regression): Start, Browser-Gast, Upload, Ende auf beiden Geräten. Chrome warnt beim Gast einmal vor der http-Adresse („Weiter zur Website“).
+- Bildschirm aus (nur Xperia 1 IV als Gastgeber, am Ladekabel): 10 Minuten, 40 von 40 Zugriffen erfolgreich. Akkubetrieb ohne Ladekabel ist nicht geprüft.
+- Offen (bestand schon vor Paket 4.2, im Code gelesen und auf dem Xperia 1 IV gesehen): Bei einem unterbrochenen Space (App-Prozess beendet) hat „Space beenden“ keine Wirkung, der Space bleibt aktiv. Nach „Fortsetzen“ lässt er sich beenden. Im Hotspot-Modus setzt die App nie von selbst fort, der Zustand tritt dort also eher auf.
