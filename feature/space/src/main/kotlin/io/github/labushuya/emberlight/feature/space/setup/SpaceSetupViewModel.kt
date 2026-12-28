@@ -68,6 +68,7 @@ class SpaceSetupViewModel
 
         fun selectMode(mode: HostMode) {
             chosen = mode
+            mutableState.update { it.copy(mode = mode) }
             environment?.let(::refresh)
         }
 

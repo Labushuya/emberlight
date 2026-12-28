@@ -39,6 +39,7 @@ import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.UploadItem
 import io.github.labushuya.emberlight.feature.space.upload.UploadProgress
 import io.github.labushuya.emberlight.feature.space.upload.UploadStatus
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.PauseCause
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.WifiAddress
@@ -109,6 +110,7 @@ abstract class SpaceRunScreenshotSupport {
     protected fun SetupContent(
         items: List<SetupItem>,
         blocked: Boolean,
+        mode: HostMode = HostMode.EXISTING_WIFI,
     ) {
         SpaceSetupContent(
             items = items,
@@ -127,6 +129,7 @@ abstract class SpaceRunScreenshotSupport {
             onOemConfirm = {},
             onStart = {},
             modifier = Modifier.fillMaxSize(),
+            mode = mode,
         )
     }
 

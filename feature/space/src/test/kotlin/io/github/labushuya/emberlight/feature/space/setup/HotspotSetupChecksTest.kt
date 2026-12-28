@@ -1,0 +1,68 @@
+package io.github.labushuya.emberlight.feature.space.setup
+
+import io.github.labushuya.emberlight.share.server.HostMode
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Punkte der Einrichtung für den eigenen Hotspot je Android-Stand (Paket 4.2). */
+class HotspotSetupChecksTest {
+    private class Device(
+        override val sdkInt: Int,
+        override val hotspotPermissionGranted: Boolean = false,
+        override val locationEnabled: Boolean = false,
+        private val asked: Boolean = false,
+        private val askAgain: Boolean = true,
+    ) : SetupEnvironment {
+        override val targetSdk = 37
+        override val notificationsGranted = true
+        override val localNetworkGranted = true
+        override val batteryIgnored = true
+        override val backgroundRestricted = false
+        override val standbyRestricted = false
+        override val oemConfirmed = true
+
+        override fun wasAsked(permission: String) = asked
+
+        override fun canAskAgain(permission: String) = askAgain
+    }
+
+    private fun status(
+        device: Device,
+        kind: CheckKind,
+    ) = SetupChecks.items(device, HostMode.HOTSPOT).firstOrNull { it.kind == kind }?.status
+
+    @Test
+    fun upToApi32TheLocationIsNeededAndSwitchedOn() {
+        assertEquals(
+            listOf(SetupPermissions.FINE_LOCATION, SetupPermissions.COARSE_LOCATION),
+            SetupPermissions.hotspot(32),
+        )
+        assertEquals(CheckStatus.OPEN, status(Device(sdkInt = 29), CheckKind.HOTSPOT_PERMISSION))
+        assertEquals(CheckStatus.OPEN, status(Device(sdkInt = 29), CheckKind.LOCATION_SERVICE))
+    }
+
+    @Test
+    fun fromApi33OnlyNearbyDevicesIsNeeded() {
+        assertEquals(listOf(SetupPermissions.NEARBY_WIFI), SetupPermissions.hotspot(33))
+        assertEquals(null, status(Device(sdkInt = 33), CheckKind.LOCATION_SERVICE))
+    }
+
+    @Test
+    fun denialAndPermanentDenialAreToldApart() {
+        val denied = Device(sdkInt = 34, asked = true)
+        val permanently = Device(sdkInt = 34, asked = true, askAgain = false)
+
+        assertEquals(CheckStatus.DENIED, status(denied, CheckKind.HOTSPOT_PERMISSION))
+        assertEquals(CheckStatus.PERMANENTLY_DENIED, status(permanently, CheckKind.HOTSPOT_PERMISSION))
+    }
+
+    @Test
+    fun theExistingWifiAsksForNothingOfTheHotspot() {
+        val items = SetupChecks.items(Device(sdkInt = 29), HostMode.EXISTING_WIFI)
+
+        assertEquals(
+            0,
+            items.count { it.kind == CheckKind.HOTSPOT_PERMISSION || it.kind == CheckKind.LOCATION_SERVICE },
+        )
+    }
+}
