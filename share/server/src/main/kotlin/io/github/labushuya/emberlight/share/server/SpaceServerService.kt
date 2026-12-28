@@ -252,6 +252,10 @@ class SpaceServerService : Service() {
             NotificationManagerCompat.from(this@SpaceServerService).cancel(HOTSPOT_NOTIFICATION_ID)
         }
 
+        override fun dismissAlert() {
+            NotificationManagerCompat.from(this@SpaceServerService).cancel(ALERT_NOTIFICATION_ID)
+        }
+
         override fun hotspotState(): StateFlow<HotspotState> = hotspot.state
 
         override fun rememberMode(

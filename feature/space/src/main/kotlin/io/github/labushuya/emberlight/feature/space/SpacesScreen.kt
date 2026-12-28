@@ -167,7 +167,13 @@ internal fun SpacesListContent(
             if (spaces.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = onCreate,
-                    icon = { Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null) },
+                    // Material 3 entfernt den Text dieses Knopfs aus der Semantik, den Namen für Bedienhilfen trägt das Icon.
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.space_create),
+                        )
+                    },
                     text = { Text(stringResource(R.string.space_create)) },
                 )
             }

@@ -9,6 +9,7 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.run.ActiveSpan
 import io.github.labushuya.emberlight.share.space.run.MemoryRunBeatStore
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
+import io.github.labushuya.emberlight.share.space.run.RunBeat
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
 import kotlinx.coroutines.CancellationException
@@ -44,6 +45,96 @@ class SpaceRunnerTest {
     private val otherWifi = WifiAddress("10.0.0.7", 24, gateway = "10.0.0.1")
     private val spaceId = SpaceId.generate()
     private val expires = START + HOUR
+
+    @Test
+    fun aStopOfAnInterruptedSpaceEndsItWithoutServerOrHotspot() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.host.modes[spaceId] = HostMode.HOTSPOT
+            env.beats.save(RunBeat(spaceId, START, 0L, START, 0L, FIXED_PORT))
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId to clock.wallMillis()), env.host.ended)
+            assertEquals(1, env.host.pauses.size)
+            assertEquals(1, env.host.expiryCancelled.size)
+            assertEquals(1, env.host.alertDismissals)
+            assertNull(env.beats.load())
+            assertTrue(env.servers.isEmpty())
+            assertEquals(0, env.host.hotspotStarts)
+            assertEquals(RunState.Idle, env.state.value)
+            assertTrue(env.host.idles > 0)
+        }
+
+    @Test
+    fun aSecondStopOfAnInterruptedSpaceDoesNothing() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(1, env.host.ended.size)
+        }
+
+    @Test
+    fun aStopAfterTheEndTimePassedDuringTheInterruptionEndsAtThatTime() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(expiresAtMillis = START - 1)
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId to START - 1), env.host.ended)
+        }
+
+    @Test
+    fun aDestroyedServiceNeverEndsAnInterruptedSpace() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertTrue(env.host.ended.isEmpty())
+        }
+
+    @Test
+    fun aStopOfAQueuedStartThatDiedRevertsItToDraft() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.host.queued = spaceId
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId), env.host.aborted)
+            assertTrue(env.host.ended.isEmpty())
+            assertNull(env.host.queued)
+        }
+
+    @Test
+    fun aStopRightAfterResumeEndsTheSpaceOnce() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Start(spaceId, port = 0, resume = true))
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+
+            assertEquals(1, env.host.ended.size)
+            assertEquals(1, env.servers.single().stops)
+            assertEquals(RunState.Idle, env.state.value)
+        }
 
     @Test
     fun theFixedPortOfTheSpaceIsUsedAndNotSavedAgain() =
@@ -1609,6 +1700,11 @@ class SpaceRunnerTest {
         var hotspotStarts = 0
         var hotspotStops = 0
         var hotspotAlertDismissals = 0
+        var alertDismissals = 0
+
+        override fun dismissAlert() {
+            alertDismissals++
+        }
 
         override fun dismissHotspotAlert() {
             hotspotAlertDismissals++

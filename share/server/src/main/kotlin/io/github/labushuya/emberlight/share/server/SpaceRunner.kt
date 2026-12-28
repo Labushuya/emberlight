@@ -188,6 +188,9 @@ internal interface RunHost {
 
     fun stopHotspot() {}
 
+    /** Entfernt den allgemeinen Hinweis, etwa „unterbrochen“, wenn der Gastgeber den unterbrochenen Space beendet. */
+    fun dismissAlert() {}
+
     /** Entfernt den Hinweis zum Hotspot-Fehler oder -Ausfall, sobald er nicht mehr stimmt. */
     fun dismissHotspotAlert() {}
 
@@ -408,7 +411,7 @@ internal class SpaceRunner(
         val revert = !command.resume
         if (expires != null && expires <= now) {
             // Die Frist lief schon, bevor der Dienst den Space aufnehmen konnte: Der Space ist beendet, nicht Entwurf.
-            if (setup.persisted) endExpired(setup.spaceId, expires)
+            if (setup.persisted) endWithoutServer(setup.spaceId, expires)
             fail(setup, RunEvent.NotStartable, revert = false)
             return
         }
@@ -627,7 +630,7 @@ internal class SpaceRunner(
         }
         when (val decision = decideIdle()) {
             is RestartDecision.Expired -> {
-                endExpired(decision.spaceId, decision.endedAtMillis)
+                endWithoutServer(decision.spaceId, decision.endedAtMillis)
             }
 
             is RestartDecision.Resume, is RestartDecision.Interrupted -> {
@@ -662,7 +665,7 @@ internal class SpaceRunner(
             }
 
             is RestartDecision.Expired -> {
-                endExpired(decision.spaceId, decision.endedAtMillis)
+                endWithoutServer(decision.spaceId, decision.endedAtMillis)
                 host.onIdle()
             }
 
@@ -690,10 +693,10 @@ internal class SpaceRunner(
         )
 
     /**
-     * Beendet einen Space, dessen Frist um ist, während kein Server läuft. Eine Unterbrechung bis zum Ende wird als Pause
+     * Beendet einen Space, während kein Server läuft (Frist um oder Gastgeber). Eine Unterbrechung bis zum Ende wird als Pause
      * festgehalten, danach ist der gespeicherte Lauf erledigt.
      */
-    private suspend fun endExpired(
+    private suspend fun endWithoutServer(
         spaceId: SpaceId,
         endedAtMillis: Long,
     ) {
@@ -764,6 +767,8 @@ internal class SpaceRunner(
             return
         }
         if (current is Phase.Idle) {
+            // Ein Ende des Dienstes (DESTROYED) lässt den Space aktiv, nur der Gastgeber beendet ihn.
+            if (reason == StopReason.USER) endInterrupted()
             host.onIdle()
             return
         }
@@ -810,6 +815,31 @@ internal class SpaceRunner(
             publish(RunState.Idle)
             host.onIdle()
         }
+    }
+
+    /**
+     * Der Gastgeber beendet einen unterbrochenen Space: aktiv in der Datenbank, aber ohne Server, etwa nach einem
+     * Prozess-Tod. Er endet wie beim Ablauf ohne Server, ohne Server oder Hotspot zu starten. War die Frist schon um, gilt
+     * sie als Ende. Ein Start, der im Nachlauf gewartet hat und nie lief, geht dagegen zurück auf Entwurf.
+     */
+    private suspend fun endInterrupted() {
+        val (spaceId, endedAt) =
+            when (val decision = decideIdle()) {
+                RestartDecision.NothingToDo -> return
+                is RestartDecision.Expired -> decision.spaceId to decision.endedAtMillis
+                is RestartDecision.Resume -> decision.spaceId to clock.wallMillis()
+                is RestartDecision.Interrupted -> decision.spaceId to clock.wallMillis()
+            }
+        if (host.queuedStart() == spaceId) {
+            host.clearQueued()
+            host.abortStart(spaceId)
+            host.onEvent(RunEvent.StartCancelled)
+            host.onEvent(RunEvent.StartQueueEnded)
+            return
+        }
+        host.cancelExpiry()
+        endWithoutServer(spaceId, endedAt)
+        host.dismissAlert()
     }
 
     /** Die Frist des Nachlaufs ist um. Der Server stoppt. Ein Befehl, der nach dem Ende kommt, bleibt folgenlos. */

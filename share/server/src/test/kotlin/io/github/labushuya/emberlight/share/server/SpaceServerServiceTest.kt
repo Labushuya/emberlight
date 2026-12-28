@@ -132,6 +132,27 @@ class SpaceServerServiceTest {
         }
 
     @Test
+    fun aStopOfAnInterruptedSpaceEndsItInTheDatabase() =
+        runBlocking {
+            val now = System.currentTimeMillis()
+            seedActive(startedAt = now - 10 * MINUTE, expiresAt = now + HOUR)
+            val service = create()
+
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 1)
+
+            awaitTrue { Shadows.shadowOf(service).isStoppedBySelf }
+            assertEquals(
+                SpaceStatus.ENDED.name,
+                SpacesDatabase
+                    .shared(context)
+                    .spaces()
+                    .find(spaceId.value)
+                    ?.status,
+            )
+            assertEquals(0, serverStarts)
+        }
+
+    @Test
     fun aRestartWithoutAStoredRunNeverEntersTheForeground() =
         runBlocking {
             var foregroundCalls = 0

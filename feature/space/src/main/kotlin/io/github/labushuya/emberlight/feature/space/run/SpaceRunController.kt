@@ -16,14 +16,15 @@ class SpaceRunController
     constructor(
         @ApplicationContext private val context: Context,
     ) {
-        /** Beendet den laufenden Space. Die Bestätigung hat die Oberfläche schon eingeholt. */
+        /** Beendet den laufenden oder unterbrochenen Space. Die Bestätigung hat die Oberfläche schon eingeholt. */
         fun end() {
             context.startService(SpaceServerService.stopIntent(context))
         }
 
         /**
          * Bricht den wartenden Start im Nachlauf ab (ADR 0017, Nachtrag 22.10.2026). Der Auftrag ist derselbe wie beim Beenden.
-         * Der Dienst unterscheidet am Zustand: Wartet ein Start, wird er abgebrochen. Sonst ist es ohne Wirkung.
+         * Der Dienst unterscheidet am Zustand: Wartet ein Start, wird er abgebrochen. Läuft inzwischen ein Space oder ist er
+         * unterbrochen, wird er beendet.
          */
         fun cancelQueuedStart() {
             context.startService(SpaceServerService.stopIntent(context))
