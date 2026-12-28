@@ -33,7 +33,7 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 | 4.4 | Keine lange Messung vor der Netzanfrage. Hotspot-Adresse mit Warten auslesen, Verlust anzeigen, Hinweis bei WLAN aus. | in Netlab belegt | keine |
 | 4.4 | Android 10 als Gast: `setWpa3Passphrase` für Übergangsnetze. | gemessen | keine |
 
-- **4.0:** noch nicht abgeschlossen. Offen: Messungen mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner, M5, M7. *Entschieden (28.12.2026):* 4.1 startet parallel zu den Honor-Messungen.
+- **4.0:** noch nicht abgeschlossen. Am 29.12.2026 gemessen: Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus mit gesperrtem Gerät (MESSUNG-M4, Abschnitt 8). Offen: ganz offline mit Partner, M5, M7. *Entschieden (28.12.2026):* 4.1 startet parallel zu den Honor-Messungen.
 - **4.1:** *Entschieden (28.12.2026):* Die Verschlüsselungsart des Hotspots steht im QR-Code.
 - **4.2:** Die Dauertests belegen nicht, dass ein Foreground-Service unnötig ist (MESSUNG-M4, Abschnitt 6).
 
@@ -43,24 +43,25 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 
 | Nr | Lücke | Paket | Status | Nächster Schritt |
 |---|---|---|---|---|
-| 1 | Im Modus „vorhandenes WLAN“ muss das QR-Format ohne WLAN-Zugangsdaten auskommen. Im Arbeitsstand 4.1 sind Netzname und Passwort Pflicht. Die Adresse muss dort außerdem privat sein (10/8, 172.16/12, 192.168/16). | 4.1 | offen (gelesen) | WLAN-Felder vor dem Merge optional machen, mit Test. Adressregel gegen den WLAN-Modus prüfen. |
+| 1 | Im Modus „vorhandenes WLAN“ muss das QR-Format ohne WLAN-Zugangsdaten auskommen. Im Arbeitsstand 4.1 sind Netzname und Passwort Pflicht. Die Adresse muss dort außerdem privat sein (10/8, 172.16/12, 192.168/16). | 4.1 | erledigt (gelesen) | Die WLAN-Felder sind optional (ADR 0023). Die Adressregel im WLAN-Modus bei der Nutzung des Formats prüfen. |
 | 2 | Haupt-QR mit der Kamera-App trotz installiertem emberlight: Das Manifest hat keinen Link-Filter (gelesen). Eine lokale Adresse lässt sich nicht als App Link verifizieren, ab Android 12 öffnet vermutlich der Browser. | 4.4, 4.7 | offen | Hinweis „in emberlight scannen“ beim Gastgeber und auf der Gäste-Seite. |
 | 3 | Android 8 und 9 als Gast und Gastgeber nicht gemessen, kein Gerät vorhanden. Der Finalizer-Fehler betrifft laut AOSP auch diese Versionen (gelesen). Der Weg ins WLAN ist entschieden (28.12.2026, KONZEPT-M4, 9.3). | 4.2, 4.4 | offen (ungemessen) | Gerät beschaffen oder als ungemessen ausweisen. |
 | 4 | iPhone nicht gemessen. Handys können ein WLAN ohne Internet verlassen oder nachfragen (erwartet). | 4.7 | offen | M3 und M7 mit iPhone, Hinweis „Verbunden bleiben“. |
 | 5 | Ein neu gestarteter Hotspot bekommt einen neuen Netznamen (erwartet): Alle Gäste müssen neu scannen. | 4.2, 4.4, 4.7 | offen | Verständliche Meldung beim Gast und Hinweis beim Gastgeber. |
-| 6 | Mehrere Gäste gleichzeitig nicht gemessen, Grenze je Gastgeber-Handy unbekannt. | 4.0 (M4), 4.2 | offen | Zuerst zwei Gäste messen. |
+| 6 | Mehrere Gäste gleichzeitig nicht gemessen, Grenze je Gastgeber-Handy unbekannt. | 4.0 (M4), 4.2 | teilweise gemessen (29.12.2026) | Zwei Gäste gehen (MESSUNG-M4, 8.1 und 8.3). Grenze darüber offen. |
 | 7 | Gastgeber mit reinem WPA3: Ältere Gäste kommen nicht hinein (erwartet). | 4.4, 4.7 | offen | Meldung aus der Verschlüsselungsart im QR-Code, Hinweis beim Gastgeber. |
 | 8 | Gastgeber auf 5 GHz: Gäste ohne 5 GHz sehen das Netz nicht (erwartet). | 4.2, 4.6 | offen | Band beim Start erfassen, Hinweis. |
 | 9 | Weitergeleiteter QR-Code: Wer ihn hat und in Reichweite ist, kommt hinein, solange „Neue Gäste bestätigen“ aus ist. Er gilt bis zum Ende des Space oder bis „Einladung erneuern“ (vorhanden, Beigetretene bleiben). Das WLAN-Passwort ändert sich dadurch vermutlich nicht. | 4.2, 4.8 | offen | Ablauf und Erneuern beim Gastgeber erklären, WLAN-Passwort berücksichtigen. |
 | 10 | Die heutige App kennt das neue Format nicht: Sie hat keinen Scanner (gelesen). Mit der Kamera öffnet im selben Netz die Gäste-Seite, die `#e2=` nicht liest und nur „Scanne den QR-Code des Gastgebers“ zeigt. | 4.7 | offen | Gäste-Seite meldet unbekanntes Format („App aktualisieren“). Ab 4.4 meldet die App neuere Versionen (Arbeitsstand 4.1: vorhanden). |
 | 11 | QR-Größe: Arbeitsstand 4.1 typisch Version 14, höchstens 19 (heute deutlich kleiner). Alte Kameras nicht geprüft. | 4.1, 4.2 | offen | Scan von Display zu Kamera mit dem längsten Fall messen. |
-| 12 | Gastgeber: „Zurück“ darf den Hotspot nicht beenden (gemessen, dass es das im Prototyp tut). Hintergrund 5 Minuten gemessen, Bildschirmsperre und Bildschirm aus nicht. | 4.2 | offen | Foreground-Service oder Rückfrage entscheiden, Sperre und Bildschirm aus messen. |
-| 13 | Honor als Partner nicht gemessen. Mobile Daten beim Gast parallel: bisher kein Gast mit SIM. | 4.0 (M2) | offen | Messung mit dem Honor, läuft neben 4.1. |
+| 12 | Gastgeber: „Zurück“ darf den Hotspot nicht beenden (gemessen, dass es das im Prototyp tut). Hintergrund 5 Minuten gemessen, Bildschirmsperre und Bildschirm aus nicht. | 4.2 | gemessen (29.12.2026, emberlight am Honor) | „Zurück“, Hintergrund und gesperrtes Gerät am Ladekabel ohne Ausfall. Akkubetrieb offen. |
+| 13 | Honor als Partner nicht gemessen. Mobile Daten beim Gast parallel: bisher kein Gast mit SIM. | 4.0 (M2) | gemessen (29.12.2026) | Netlab-Gast und -Gastgeber am Honor, Mobilfunk parallel (MESSUNG-M4, 8.2). Zum Browser-Gast siehe Nr. 19. |
 | 14 | Abgelehnter Beitritt (Einzelfall, Ursache offen). | 4.4 | festgelegt, nicht umgesetzt | Einmal selbst wiederholen, danach verständlich melden. |
 | 15 | Manche Gastgeber-Handys (Xperia, 0 von 26) verlieren beim Hosten ihr eigenes WLAN (gemessen). Danach kam es zurück (4 von 4, rund 2 s). Ebenso muss die App das Ende des Hotspots selbst erkennen (Schnittstelle prüfen, 4.2). | 4.2, 4.6 | Warnung vorgeschlagen, nicht entschieden | Hinweis vor dem Start bzw. beim Verlust, Rückkehr anzeigen, Ende an der Schnittstelle erfassen. |
 | 16 | **neu:** Die Gäste-Seite liest nur `#i=`. Ein Gast ohne App, auch ein iPhone, kommt mit dem neuen Haupt-QR-Code nicht in den Space (gelesen). | 4.7 | offen | Gäste-Seite liest das Einladungsgeheimnis aus `#e2=`, spätestens mit dem ersten Release, das `#e2=` anzeigt. |
-| 17 | **neu:** Ktor CIO kann serverseitig kein HTTPS (Arbeitsstand 4.1, ADR 0023, nicht selbst geprüft). Das Format trägt außerdem nur einen Port, für Browser (HTTP) und App (TLS). | 4.3, vorab 4.1 | offen | Engine und Port-Regel klären, bevor Format 2 festliegt. |
+| 17 | **neu:** Ktor CIO kann serverseitig kein HTTPS (Arbeitsstand 4.1, ADR 0023, nicht selbst geprüft). Das Format trägt außerdem nur einen Port, für Browser (HTTP) und App (TLS). | 4.3, vorab 4.1 | teilweise erledigt (gelesen) | Das Format trägt jetzt `tlsPort` (ADR 0023). Die TLS-Lösung wählt Paket 4.3. |
 | 18 | **neu:** Das Format verlangt den Namen des Gastgebers. Heute heißt er fest „Gastgeber“ (`ParticipantRoster.kt:235`), das Profil kommt erst mit 4.8. | 4.2 | offen | Quelle des Namens bis 4.8 festlegen. |
+| 19 | **neu:** Browser-Gast mit mobilen Daten: Am Honor lud die Gäste-Seite erst mit ausgeschalteten mobilen Daten (gemessen, WLAN per adb gespeichert). | 4.4, 4.7 | offen | Am Gerät über den Kamera-QR-Code nachmessen. Trifft es zu: Hinweis auf der Gastgeber-Seite und im Beitritt. |
 
 ## Pakete im Einzelnen
 

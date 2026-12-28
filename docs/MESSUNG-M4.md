@@ -1,6 +1,6 @@
 # Messbericht Meilenstein 4: Hotspot, mobile Daten und Gast-Beitritt
 
-Paket 4.0 (Netlab-Prototyp und Messung), Messung am 26. und 27.12.2026 bis in die Nacht zum 28.12.2026. Maßstab sind die Messpunkte M1 bis M9 aus [KONZEPT-M4.md](KONZEPT-M4.md), Abschnitt 13. Die Schwellen sind noch nicht vom Nutzer bestätigt.
+Paket 4.0 (Netlab-Prototyp und Messung), Messung am 26. und 27.12.2026 bis in die Nacht zum 28.12.2026. Messung mit dem Honor als Partner in der Nacht zum 29.12.2026 (Abschnitt 8). Maßstab sind die Messpunkte M1 bis M9 aus [KONZEPT-M4.md](KONZEPT-M4.md), Abschnitt 13. Die Schwellen sind noch nicht vom Nutzer bestätigt.
 
 Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermutet** (nicht belegt). Jede Zahl nennt die Zahl der Versuche.
 
@@ -11,7 +11,9 @@ Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermut
 - **Mobile Daten beim Gastgeber (gemessen, nur Honor):** WLAN aus, Daten an, 5 von 5 Läufen zu je 5 Minuten ohne Unterbrechung.
 - **Zweiter Hotspot unsichtbar:** Ursache ist ein Fehler in Android bis einschließlich Version 10 (gelesen und gemessen, Abschnitt 4). Die Korrektur in Netlab ist **nachgewiesen** (28.12.2026).
 - **Alte Beitrittsquoten sind ungültig** (Abschnitt 7).
-- **Offen:** alles mit Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus, ganz offline mit Partner.
+- **Honor als Gastgeber trägt den Kernfall (gemessen, 29.12.2026, Abschnitt 8):** 30 Minuten mit zwei Gästen, WLAN aus, mobile Daten an, 120 von 120 Zugriffen je Gast und 120 von 120 HTTPS-Anfragen über Mobilfunk. 10 Minuten mit gesperrtem Gerät: 40 von 40.
+- **Browser-Gast mit mobilen Daten (gemessen, nur Honor, Abschnitt 8.4):** Die Gäste-Seite lud nicht, mit ausgeschalteten mobilen Daten lud sie.
+- **Offen:** ganz offline mit Partner, M5, M7, Browser-Gast über den Weg eines Nutzers (QR-Code mit der Kamera).
 
 ## 1. Geräte und Methode
 
@@ -29,10 +31,10 @@ Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermut
 
 | Punkt | Status | Befund |
 |---|---|---|
-| M1 Hotspot, mobile Daten, WLAN gleichzeitig | teilweise | Honor 5 Minuten je Lauf. 30 und 90 Minuten Hotspot nur mit Note 20 und Xperia, die keine mobilen Daten haben. |
-| M2 Gast-App, mobile Daten parallel | teilweise | Verbindungsaufbau erfüllt (Note 20 und Xperia). Mobile Daten am Gast nicht gemessen. |
+| M1 Hotspot, mobile Daten, WLAN gleichzeitig | erfüllt auf dem Honor | 30 Minuten mit zwei Gästen (Abschnitt 8.1). Andere Geräte mit SIM nicht gemessen. |
+| M2 Gast-App, mobile Daten parallel | erfüllt auf dem Honor | Netlab-Gast mit mobilem Internet parallel (Abschnitt 8.2). |
 | M3 Browser-Gast | teilweise | Testseite lädt (Xperia 3 von 3, Note 20 1 von 1). Kein Upload, kein iPhone, keine mobilen Daten. |
-| M4 Gästezahl | offen | je Lauf ein Gast |
+| M4 Gästezahl | teilweise | zwei Gäste gleichzeitig (Abschnitte 8.1 und 8.3), Grenze unbekannt |
 | M5 VPN-Apps | offen | nicht gemessen |
 | M6 Gerätematrix | teilweise | Android 10, 14, 16. Es fehlen 8/9, 11, 12/13, 17. |
 | M7 Browser-Grenze | offen | nicht gemessen |
@@ -135,12 +137,12 @@ Einschränkung: Verglichen wurde mit dem rohen Android-Aufruf, nicht mit der alt
 
 ## 5. Offene Messungen
 
-- alles mit Honor als Partner
-- zwei Gäste gleichzeitig (M4)
-- Honor als Gast mit parallelem Mobilfunk (M2)
-- Bildschirm aus
-- ganz offline mit Partner
-- Upload und Download im Browser, iPhone (M3, M7), VPN (M5), 2 Stunden (M8)
+Die früher offenen Punkte zum Honor, zu zwei Gästen, zum parallelen Mobilfunk am Gast und zum Bildschirm aus sind in Abschnitt 8 gemessen. Offen:
+
+- ganz offline mit Partner (wegen der Gerätesperre nicht erreicht)
+- Browser-Gast mit mobilen Daten über den Weg eines Nutzers, Download im Browser auf dem Honor
+- iPhone (M3, M7), VPN (M5), 2 Stunden (M8), mehr als zwei Gäste (M4)
+- Akkubetrieb ohne Ladekabel
 
 ## 6. Grenzen der Aussagekraft
 
@@ -153,3 +155,66 @@ Einschränkung: Verglichen wurde mit dem rohen Android-Aufruf, nicht mit der alt
 ## 7. Ungültige und ersetzte Ergebnisse
 
 Die früheren Quoten zum Beitritt über den Systemdialog (3 von 25, 0 von 25) sind **ungültig**: Fehler des Testautomaten und ein hängengebliebenes Netzwahlfenster aus einem früheren Versuch. Es gilt Abschnitt 3.1. Die frühere Zuordnungsmatrix über versteckte Systemschnittstellen ist damit ebenfalls ersetzt.
+
+## 8. Messung mit dem Honor (28./29.12.2026)
+
+Alles **gemessen**, sofern nicht anders gekennzeichnet. Geräte: Honor Magic V2 (Android 16, zugeklappt, SIM mit mobilen Daten), Galaxy Note 20 Ultra, Xperia 1 IV, alle am USB-Kabel. App: Debug-Build von `main` (`f0fe494`). Gäste-Zugriffe auf die App ohne Testinstrumentierung im Gastgeber-Prozess. Netlab: Stand aus PR #79 (enthält den Code von PR #76). Gäste wurden per adb bzw. Automat ins WLAN gebracht, kein QR-Code wurde mit einer Kamera gescannt. Testbilder im Browser erzeugt.
+
+### 8.1 emberlight, Honor als Gastgeber
+
+- **Berechtigung:** Ablehnen zeigt „Abgelehnt“ und sperrt „Space starten“, Erlauben und Start gehen.
+- **QR-Codes:** WLAN-QR und Einladungs-QR aus dem Bildschirmfoto gelesen, WLAN-Daten gleich der Anzeige.
+- **Beitritt im Browser:** Note 20 und Xperia mit Upload, Download und gleicher Prüfsumme.
+- **Fünf Starts im selben Prozess:** 5 von 5, je ein Gast mit Seitenaufruf.
+- **Kernfall, 30 Minuten** (WLAN aus, mobile Daten an, Note 20 und Xperia gleichzeitig, je ein Seitenaufruf alle 15 s, parallel am Honor eine HTTPS-Anfrage alle 15 s über die Mobilfunk-Schnittstelle):
+
+| Phase (je 10 min) | Note 20 | Xperia | Mobilfunk |
+|---|---|---|---|
+| App vorn | 40 von 40 | 40 von 40 | 40 von 40 |
+| nach „Zurück“ | 40 von 40 | 40 von 40 | 40 von 40 |
+| Hintergrund | 40 von 40 | 40 von 40 | 40 von 40 |
+
+  Dazu 6 von 6 Uploads mit Download und gleicher Prüfsumme an den Phasengrenzen. Antwortzeit der HTTPS-Anfrage im Median 0,19 s, höchstens 0,26 s. Höchstens 32 °C.
+- **WLAN und mobile Daten umschalten:** je aus und wieder an, der Hotspot blieb an, der Gast erreichte den Space in jeder der fünf Proben (3 von 3 Aufrufe). Bei WLAN aus erschien der Hinweis zum eigenen WLAN.
+- **App-Prozess beendet, dann „Space beenden“** (PR #86): Der Space zeigt „unterbrochen“, „Space beenden“ beendet ihn, Hotspot und Dienst sind aus.
+- **Bildschirm aus, Gerät gesperrt, 10 Minuten:** 40 von 40 Zugriffen, gesperrt in 40 von 40 Proben.
+- **Ende:** Hotspot und Dienst laufen nach „Beenden“ noch für den Nachlauf und sind danach aus.
+
+### 8.2 Netlab, Honor als Gast und als Gastgeber
+
+Je Paarung 5 neue Beitritte (jeweils neuer Hotspot) und 3 erneute, jeder mit Upload. Zeit: Verbindungszeit laut Netlab, Median.
+
+| Gastgeber → Gast | Neu | Erneut | Zeit neu / erneut |
+|---|---|---|---|
+| Note 20 → Honor | 5 von 5 | 3 von 3 | 28,4 s / 1,9 s |
+| Xperia → Honor | 5 von 5 | 3 von 3 | 26,0 s / 1,1 s |
+| Honor → Note 20 | 5 von 5 | 3 von 3 | 18,3 s / 18,1 s |
+| Honor → Xperia | 5 von 5 | 3 von 3 | 5,0 s / 4,8 s |
+
+- **Mobiles Internet am Honor als Gast:** lief parallel. Netlab-Proben während der Verbindung: Mobilfunk 33 von 33 und 31 von 31, Standardnetz blieb Mobilfunk.
+- **Lange erste Verbindung:** Beim Honor als Gast erschien das Zielnetz im Android-Dialog erst nach rund 25 s. Ein Zeitlimit von 30 s wäre dafür knapp.
+- **Testkatalog aus PR #76, am Honor:** Start ohne WLAN (13.20), Gast ohne WLAN (13.21), Rückfrage bei „Zurück“ (13.22), zweiter Hotspot ohne Neustart (13.23): wie erwartet.
+
+### 8.3 Zwei Gäste gleichzeitig (Netlab, je 5 Minuten)
+
+| Gastgeber | Gast 1 | Gast 2 |
+|---|---|---|
+| Note 20 | Honor 10 von 10 Uploads | Xperia 10 von 10 |
+| Xperia | Honor 10 von 10 Uploads | Note 20 10 von 10 |
+
+Beim Honor lief Mobilfunk in 31 von 31 Proben je Lauf parallel.
+
+### 8.4 Honor als Browser-Gast an emberlight (Gastgeber Xperia)
+
+- **Mobile Daten an:** Gäste-Seite lud nicht. Aufruf der Gastgeber-Adresse aus der adb-Shell ebenfalls ohne Antwort.
+- **Mobile Daten aus:** Aufruf beantwortet, Beitritt ok, die Seite meldete den Upload als fertig. Der Download ist nicht belegt (Zeitlimit der Automatik).
+- **Grenze:** Das WLAN wurde per adb gespeichert. Ob Androids Nachfrage zum WLAN ohne Internet bei einem Nutzer etwas ändert, ist offen. **Vermutet:** Android führt den Verkehr über das Standardnetz Mobilfunk.
+
+### 8.5 Beobachtungen an der App
+
+- Nach dem Beenden des App-Prozesses zeigt die Detailseite den Space als „Läuft“, erst „Zum laufenden Space“ zeigt „unterbrochen“.
+- Nach dem Beenden dieses Space steht der Hinweis „Android hat emberlight pausiert“, obwohl der Prozess gezielt beendet wurde.
+
+### 8.6 Fehlversuche der Automatik
+
+Nicht der App zugerechnet: Chromes http-Warnung am Note 20 nicht getippt (2), zweiter Gast mit gleichem Teilnehmernamen (2, die App lehnt doppelte Namen ab; Ursache erschlossen, danach mit eigenem Namen erfolgreich), Ende-Prüfung vor Ablauf des Nachlaufs, ein vom Zeitlimit des Skripts abgebrochener Browser-Lauf am Honor.
