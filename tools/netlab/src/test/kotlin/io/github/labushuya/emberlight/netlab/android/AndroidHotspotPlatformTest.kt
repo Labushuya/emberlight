@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.netlab.android
 
 import android.content.Context
+import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +17,9 @@ class AndroidHotspotPlatformTest {
 
     /** Android gibt den Konstruktor nicht frei. Die Konfiguration wird hier nicht gelesen. */
     private fun reservation(): WifiManager.LocalOnlyHotspotReservation {
-        val constructor = WifiManager.LocalOnlyHotspotReservation::class.java.declaredConstructors.first()
+        val constructor =
+            WifiManager.LocalOnlyHotspotReservation::class.java
+                .getDeclaredConstructor(WifiManager::class.java, SoftApConfiguration::class.java)
         constructor.isAccessible = true
         // Auch der Builder der Konfiguration ist nicht öffentlich.
         val builder = Class.forName("android.net.wifi.SoftApConfiguration\$Builder")
