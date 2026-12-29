@@ -13,6 +13,7 @@ import io.github.labushuya.emberlight.share.space.run.RunBeat
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -910,6 +911,8 @@ class SpaceRunnerTest {
             assertEquals(listOf(spaceId), env.host.aborted)
             assertNull(env.host.queued)
             assertTrue(RunEvent.StartCancelled in env.host.events)
+            // Auch die Meldung „wartet“ aus dem alten Prozess fällt weg.
+            assertTrue(env.host.events.count { it == RunEvent.StartQueueEnded } == 1)
             assertEquals(1, env.servers.size)
             assertEquals(RunState.Idle, env.state.value)
         }
@@ -1492,6 +1495,143 @@ class SpaceRunnerTest {
         }
 
     @Test
+    fun cancellingAHotspotStartRevertsTheDraftAndANewStartWorks() =
+        runTest {
+            val env = hotspotEnv { host.hotspotGate = CompletableDeferred() }
+            assertTrue(env.state.value is RunState.Starting)
+
+            env.runner.cancelHotspotStart()
+            runCurrent()
+
+            assertEquals(RunState.Idle, env.state.value)
+            assertEquals(listOf(spaceId), env.host.aborted)
+            assertEquals(listOf<RunEvent>(RunEvent.StartCancelled), env.host.events)
+            assertTrue(env.servers.isEmpty())
+            assertEquals(1, env.host.idles)
+
+            env.host.hotspotGate = null
+            env.host.aborted.clear()
+            env.submit(RunCommand.Start(spaceId, port = 0, mode = HostMode.HOTSPOT))
+            runCurrent()
+            assertTrue(env.state.value is RunState.Running)
+        }
+
+    @Test
+    fun cancellingAResumedHotspotStartLeavesTheSpaceActiveWithoutAMessage() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.host.hotspotGate = CompletableDeferred()
+            env.submit(RunCommand.Start(spaceId, port = 0, resume = true, mode = HostMode.HOTSPOT))
+            runCurrent()
+
+            env.runner.cancelHotspotStart()
+            runCurrent()
+
+            assertEquals(RunState.Idle, env.state.value)
+            assertTrue(env.host.aborted.isEmpty())
+            assertTrue(env.host.events.isEmpty())
+            assertTrue(env.host.ended.isEmpty())
+        }
+
+    @Test
+    fun cancellingAHotspotRestartKeepsTheSpacePaused() =
+        runTest {
+            val env = hotspotEnv()
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+            env.host.hotspotGate = CompletableDeferred()
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+
+            env.runner.cancelHotspotStart()
+            runCurrent()
+
+            assertEquals(PauseCause.HOTSPOT_LOST, (env.state.value as RunState.Paused).cause)
+            env.host.hotspotGate = null
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+            assertTrue(env.state.value is RunState.Running)
+        }
+
+    @Test
+    fun cancellingWithoutAStartDoesNothing() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.runner.cancelHotspotStart()
+            runCurrent()
+
+            assertTrue(env.state.value is RunState.Running)
+            assertTrue(env.host.ended.isEmpty())
+        }
+
+    @Test
+    fun aLostHotspotContinuesInTheExistingWifiOnlyOnRequest() =
+        runTest {
+            val env = hotspotEnv()
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+            // Das WLAN ist da, trotzdem wechselt die App nicht von selbst.
+            env.wifiFlow.emit(WIFI)
+            runCurrent()
+            assertTrue(env.state.value is RunState.Paused)
+
+            env.submit(RunCommand.SwitchToWifi)
+            runCurrent()
+
+            val running = env.state.value as RunState.Running
+            assertEquals(WIFI, running.address)
+            assertNull(running.hotspot)
+            assertTrue(running.switchedToWifi)
+            assertEquals(HostMode.EXISTING_WIFI, env.host.modes[spaceId])
+            // Derselbe Server und Speicher, also dieselben Teilnehmer und Medien.
+            assertEquals(1, env.servers.size)
+            assertEquals(0, env.host.released)
+            assertTrue(env.host.ended.isEmpty())
+
+            // Danach gilt das Verhalten des vorhandenen WLAN: ohne WLAN pausiert der Server.
+            env.wifiFlow.emit(null)
+            runCurrent()
+            assertEquals(PauseCause.NETWORK_LOST, (env.state.value as RunState.Paused).cause)
+        }
+
+    @Test
+    fun withoutWifiTheSwitchExplainsAndStaysPaused() =
+        runTest {
+            val env = hotspotEnv()
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+            env.wifiNow = null
+            val starts = env.servers.single().starts
+
+            env.submit(RunCommand.SwitchToWifi)
+            runCurrent()
+
+            val paused = env.state.value as RunState.Paused
+            assertEquals(PauseCause.HOTSPOT_LOST, paused.cause)
+            assertTrue(paused.wifiMissing)
+            assertEquals(starts, env.servers.single().starts)
+            assertEquals(HostMode.HOTSPOT, env.host.modes[spaceId])
+        }
+
+    @Test
+    fun aFailedBindInTheWifiStaysInTheHotspotMode() =
+        runTest {
+            val env = hotspotEnv()
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+            env.servers.single().refuseStarts = true
+
+            env.submit(RunCommand.SwitchToWifi)
+            runCurrent()
+
+            assertEquals(PauseCause.HOTSPOT_LOST, (env.state.value as RunState.Paused).cause)
+            assertEquals(HostMode.HOTSPOT, env.host.modes[spaceId])
+            assertTrue(RunEvent.ResumeFailed in env.host.events)
+        }
+
+    @Test
     fun losingTheOwnWifiIsOnlyAHint() =
         runTest {
             val env = hotspotEnv()
@@ -1699,6 +1839,7 @@ class SpaceRunnerTest {
         var hotspotResult: HotspotState = hotspotRunning()
         var hotspotStarts = 0
         var hotspotStops = 0
+        var hotspotGate: CompletableDeferred<Unit>? = null
         var hotspotAlertDismissals = 0
         var alertDismissals = 0
 
@@ -1714,6 +1855,8 @@ class SpaceRunnerTest {
 
         override suspend fun startHotspot(): HotspotState {
             hotspotStarts++
+            // Ein offenes Gate hält den Start an, wie ein Gerät, das sich Zeit lässt.
+            hotspotGate?.await()
             hotspot.value = hotspotResult
             return hotspotResult
         }

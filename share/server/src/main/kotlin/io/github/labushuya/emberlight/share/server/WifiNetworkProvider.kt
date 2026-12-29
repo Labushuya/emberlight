@@ -58,7 +58,11 @@ class ConnectivityWifiNetworkProvider(
     override fun currentAddress(): WifiAddress? {
         val network =
             connectivity.allNetworks.firstOrNull { candidate ->
-                connectivity.getNetworkCapabilities(candidate)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                // Ein VPN über WLAN meldet auch WLAN. Seine Adresse führt ins Internet und zählt nicht.
+                connectivity.getNetworkCapabilities(candidate)?.let {
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                        !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                } == true
             } ?: return null
         return connectivity.getLinkProperties(network)?.let(::addressOf)
     }

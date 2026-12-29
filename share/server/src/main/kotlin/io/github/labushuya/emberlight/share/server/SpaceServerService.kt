@@ -121,6 +121,17 @@ class SpaceServerService : Service() {
                 return START_STICKY
             }
 
+            ACTION_SWITCH_TO_WIFI -> {
+                runner.submit(RunCommand.SwitchToWifi)
+                return START_STICKY
+            }
+
+            ACTION_CANCEL_START -> {
+                runner.cancelHotspotStart()
+                if (runState.value is RunState.Idle) stopSelf(startId)
+                return START_STICKY
+            }
+
             ACTION_CONFIRM_NETWORK -> {
                 runner.submit(RunCommand.ConfirmNetwork)
                 return START_STICKY
@@ -668,6 +679,8 @@ class SpaceServerService : Service() {
         const val ACTION_INVITE_SETTLED = "io.github.labushuya.emberlight.share.server.INVITE_SETTLED"
         const val ACTION_EXTEND = "io.github.labushuya.emberlight.share.server.EXTEND"
         const val ACTION_RESTART_HOTSPOT = "io.github.labushuya.emberlight.share.server.RESTART_HOTSPOT"
+        const val ACTION_SWITCH_TO_WIFI = "io.github.labushuya.emberlight.share.server.SWITCH_TO_WIFI"
+        const val ACTION_CANCEL_START = "io.github.labushuya.emberlight.share.server.CANCEL_START"
         const val EXTRA_MODE = "io.github.labushuya.emberlight.share.server.MODE"
         const val EXTRA_PORT = "io.github.labushuya.emberlight.share.server.PORT"
         const val EXTRA_SPACE_ID = "io.github.labushuya.emberlight.share.server.SPACE_ID"
@@ -803,6 +816,14 @@ class SpaceServerService : Service() {
         /** Startet den verlorenen Hotspot neu. Nur aus der sichtbaren Oberfläche. */
         fun restartHotspotIntent(context: Context): Intent =
             Intent(context, SpaceServerService::class.java).setAction(ACTION_RESTART_HOTSPOT)
+
+        /** Führt den Space nach dem Verlust des Hotspots im vorhandenen WLAN weiter. Nur aus der sichtbaren Oberfläche. */
+        fun switchToWifiIntent(context: Context): Intent =
+            Intent(context, SpaceServerService::class.java).setAction(ACTION_SWITCH_TO_WIFI)
+
+        /** Bricht einen laufenden Hotspot-Start ab. Beendet keinen laufenden Space. */
+        fun cancelStartIntent(context: Context): Intent =
+            Intent(context, SpaceServerService::class.java).setAction(ACTION_CANCEL_START)
 
         /** Quittiert den Hinweis zur erneuerten Einladung. Kein Start, kein Vordergrund nötig. */
         fun inviteSettledIntent(context: Context): Intent =
