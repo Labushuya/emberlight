@@ -152,4 +152,45 @@ class JoinPayloadTest {
         assertTrue(first != second)
         assertIs<JoinPayload.DecodeResult.Success>(JoinPayload.decode(sample.copy(token = first).encode()))
     }
+
+    @Test
+    fun codeWithoutSecurityFieldStaysReadableAndHasNoSecurity() {
+        val legacy = sample.encode()
+        assertFalse(legacy.contains("sec="))
+        val decoded = JoinPayload.decode(legacy)
+        assertEquals(JoinPayload.DecodeResult.Success(sample), decoded)
+        assertEquals(null, (decoded as JoinPayload.DecodeResult.Success).payload.security)
+    }
+
+    @Test
+    fun securityFieldRoundTripsForEveryValue() {
+        PayloadSecurity.entries.forEach { security ->
+            val payload = sample.copy(security = security)
+            assertTrue(payload.encode().endsWith("&sec=${security.code}"))
+            assertEquals(JoinPayload.DecodeResult.Success(payload), JoinPayload.decode(payload.encode()))
+        }
+    }
+
+    @Test
+    fun unknownSecurityValueIsRejectedStrictly() {
+        assertEquals(
+            JoinPayload.DecodeResult.Failure(PayloadError.INVALID_SECURITY),
+            JoinPayload.decode(sample.encode() + "&sec=wpa4"),
+        )
+        // Werte bleiben streng: Groß- oder Kleinschreibung der Angabe zählt.
+        assertEquals(
+            JoinPayload.DecodeResult.Failure(PayloadError.INVALID_SECURITY),
+            JoinPayload.decode(sample.encode() + "&sec=WPA3"),
+        )
+    }
+
+    @Test
+    fun schemeAndAuthorityIgnoreCaseButValuesStayStrict() {
+        val upper = sample.encode().replaceFirst("emberlight-netlab://join?", "EMBERLIGHT-NETLAB://JOIN?")
+        assertIs<JoinPayload.DecodeResult.Success>(JoinPayload.decode(upper))
+        assertEquals(
+            JoinPayload.DecodeResult.Failure(PayloadError.WRONG_VERSION),
+            JoinPayload.decode(sample.encode().replace("v=1", "v=01")),
+        )
+    }
 }

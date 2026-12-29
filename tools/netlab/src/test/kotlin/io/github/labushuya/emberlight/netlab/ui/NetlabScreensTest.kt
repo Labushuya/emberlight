@@ -1,15 +1,23 @@
 package io.github.labushuya.emberlight.netlab.ui
 
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.labushuya.emberlight.netlab.NetlabUiState
 import io.github.labushuya.emberlight.netlab.R
+import io.github.labushuya.emberlight.netlab.payload.JoinPayload
+import io.github.labushuya.emberlight.netlab.report.ConnectOutcome
+import io.github.labushuya.emberlight.netlab.report.ErrorKind
 import io.github.labushuya.emberlight.netlab.report.Role
 import org.junit.Rule
 import org.junit.Test
@@ -26,9 +34,10 @@ import kotlin.test.assertEquals
 @RunWith(RobolectricTestRunner::class)
 class NetlabScreensTest {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val context get() = RuntimeEnvironment.getApplication()
+    private val payload = JoinPayload("Testnetz", "testpasswort", "192.168.43.1", 8787, "a".repeat(16))
 
     @Composable
     private fun Screen(
@@ -79,6 +88,65 @@ class NetlabScreensTest {
             Screen(state = NetlabUiState(role = Role.NONE, capabilities = null), onRole = {})
         }
         rule.onNodeWithText(context.getString(R.string.home_loading)).assertIsDisplayed()
+    }
+
+    @Test
+    fun staleWindowHintIsShownWhileConnectingAndAfterFailure() {
+        val failed = ConnectOutcome(ok = false, millis = null, error = ErrorKind.UNAVAILABLE_NETWORK, reason = null)
+        val guest = NetlabUiState(role = Role.GUEST, guestPayload = payload)
+        var state by mutableStateOf(guest)
+        rule.setContent { Screen(state = state, onRole = {}) }
+        val hint = context.getString(R.string.guest_stale_window_hint)
+        rule.onNodeWithText(hint).assertDoesNotExist()
+        state = guest.copy(busy = true)
+        rule.onNodeWithText(hint).assertExists()
+        state = guest.copy(guestConnect = failed)
+        rule.onNodeWithText(hint).assertExists()
+        state = guest.copy(guestConnected = true)
+        rule.onNodeWithText(hint).assertDoesNotExist()
+    }
+
+    @Test
+    fun lostConnectionIsShownAndReconnectIsPossible() {
+        rule.setContent {
+            Screen(state = NetlabUiState(role = Role.GUEST, guestPayload = payload, guestLost = true), onRole = {})
+        }
+        rule.onNodeWithText(context.getString(R.string.guest_lost)).assertExists()
+        rule.onNodeWithText(context.getString(R.string.guest_connect)).assertIsEnabled()
+    }
+
+    @Test
+    fun cancelIsOfferedOnlyWhileConnecting() {
+        val idle = NetlabUiState(role = Role.GUEST, guestPayload = payload)
+        var state by mutableStateOf(idle)
+        rule.setContent { Screen(state = state, onRole = {}) }
+        val cancel = context.getString(R.string.guest_connect_cancel)
+        rule.onNodeWithText(cancel).assertDoesNotExist()
+        state = idle.copy(busy = true)
+        rule.onNodeWithText(cancel).assertExists()
+    }
+
+    @Test
+    fun wifiOffShowsSettingsButtonInsteadOfTheWindowHint() {
+        val off = ConnectOutcome(ok = false, millis = null, error = ErrorKind.WIFI_OFF, reason = null)
+        rule.setContent {
+            Screen(state = NetlabUiState(role = Role.GUEST, guestPayload = payload, guestConnect = off), onRole = {})
+        }
+        rule.onNodeWithText(context.getString(R.string.guest_wifi_settings)).assertExists()
+        rule.onNodeWithText(context.getString(R.string.guest_stale_window_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun backWhileHotspotRunsAsksFirst() {
+        val roles = mutableListOf<Role>()
+        rule.setContent {
+            Screen(state = NetlabUiState(role = Role.HOST, hostActive = true), onRole = { roles += it })
+        }
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText(context.getString(R.string.host_leave_title)).assertExists()
+        rule.onNodeWithText(context.getString(R.string.host_leave_stay)).performClick()
+        rule.onNodeWithText(context.getString(R.string.host_leave_title)).assertDoesNotExist()
+        assertEquals(emptyList<Role>(), roles)
     }
 
     /** Ein Setzen des Inhalts je Test (Compose-Testregel), beide Knöpfe nacheinander per Touch. */

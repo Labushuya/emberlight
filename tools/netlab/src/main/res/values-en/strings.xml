@@ -41,6 +41,7 @@
     <string name="host_starting">Hotspot is starting …</string>
     <string name="host_stop">Stop hotspot</string>
     <string name="host_failed">Hotspot could not start: %1$s</string>
+    <string name="host_stopped_by_system">Android stopped the hotspot. Start it again, the code is no longer valid.</string>
     <string name="host_running">Hotspot is running</string>
     <string name="host_ssid">Network name (SSID): %1$s</string>
     <string name="host_password">Password: %1$s</string>
@@ -103,6 +104,7 @@
     <string name="payload_error_host">The address in the code is invalid.</string>
     <string name="payload_error_port">The port in the code is invalid.</string>
     <string name="payload_error_token">The key in the code is invalid.</string>
+    <string name="payload_error_security">The encryption setting in the code is invalid.</string>
 
     <string name="err_timeout">timeout</string>
     <string name="err_refused">connection refused</string>
@@ -113,4 +115,43 @@
     <string name="err_io">network error</string>
     <string name="err_other">other error</string>
     <string name="err_none">no error</string>
+
+    <string name="guest_security_title">Encryption</string>
+    <string name="guest_security_auto">Automatic</string>
+    <string name="guest_security_wpa2">WPA2</string>
+    <string name="guest_security_wpa3">WPA3</string>
+    <string name="guest_timeout_title">Time limit for connecting</string>
+    <plurals name="guest_timeout_option">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="guest_visibility_line">Target network in Wi-Fi scan: %1$s</string>
+    <string name="guest_abort_line">Abort: %1$s</string>
+    <string name="guest_abort_timeout">time limit expired</string>
+    <string name="guest_abort_early">Android cancelled before the limit, reason not given</string>
+    <string name="guest_abort_unknown">reason unknown</string>
+    <string name="guest_stale_window_hint">If Android immediately shows “No devices found” or an error, it is an old window from an earlier attempt. Tap “Cancel” or “OK” there. If Netlab is still connecting, tap “Cancel” below. Then connect again.</string>
+
+    <string name="cellular_title">Mobile data</string>
+    <string name="cellular_sim">SIM present: %1$s</string>
+    <string name="cellular_line">%1$s: %2$s</string>
+    <string name="cellular_phase_before">before start</string>
+    <string name="cellular_phase_during">during operation</string>
+    <string name="cellular_phase_after">after end</string>
+    <string name="cellular_state_none">no SIM</string>
+    <string name="cellular_state_available">available</string>
+    <string name="cellular_state_failed">failed (%1$s)</string>
+    <string name="cellular_not_measured">not measured</string>
+    <string name="host_address_resolving">Determining address …</string>
+    <string name="host_address_missing">No hotspot address found, so there is no QR code. Please stop the hotspot and start it again.</string>
+    <string name="host_leave_title">Hotspot is still running</string>
+    <string name="host_leave_text">Leaving stops the hotspot. Connected guests lose their connection.</string>
+    <string name="host_leave_confirm">Stop and leave</string>
+    <string name="host_leave_stay">Stay here</string>
+    <string name="guest_connect_cancel">Cancel</string>
+    <string name="guest_lost">Connection lost. You can connect again.</string>
+    <string name="guest_run_aborted">The running measurement was aborted.</string>
+    <string name="guest_wifi_off">Wi-Fi is off. Please turn on Wi-Fi, then connect again.</string>
+    <string name="guest_wifi_settings">Open Wi-Fi settings</string>
+    <string name="err_wifi_off">Wi-Fi is off</string>
 </resources>

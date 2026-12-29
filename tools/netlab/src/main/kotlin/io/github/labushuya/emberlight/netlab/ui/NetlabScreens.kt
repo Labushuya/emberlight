@@ -1,9 +1,12 @@
 package io.github.labushuya.emberlight.netlab.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -12,27 +15,37 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.labushuya.emberlight.netlab.NetlabUiState
 import io.github.labushuya.emberlight.netlab.R
 import io.github.labushuya.emberlight.netlab.android.DeviceProbe
@@ -40,14 +53,22 @@ import io.github.labushuya.emberlight.netlab.capability.CapabilitySummary
 import io.github.labushuya.emberlight.netlab.capability.Flag
 import io.github.labushuya.emberlight.netlab.capability.NetworkFact
 import io.github.labushuya.emberlight.netlab.capability.Transport
+import io.github.labushuya.emberlight.netlab.guest.GuestOptions
+import io.github.labushuya.emberlight.netlab.guest.SecurityChoice
+import io.github.labushuya.emberlight.netlab.guest.WifiScanRules
 import io.github.labushuya.emberlight.netlab.payload.JoinPayload
 import io.github.labushuya.emberlight.netlab.payload.PayloadError
+import io.github.labushuya.emberlight.netlab.report.AbortReason
+import io.github.labushuya.emberlight.netlab.report.CellularPhase
+import io.github.labushuya.emberlight.netlab.report.CellularReport
+import io.github.labushuya.emberlight.netlab.report.CellularState
 import io.github.labushuya.emberlight.netlab.report.ErrorKind
 import io.github.labushuya.emberlight.netlab.report.HotspotFailure
 import io.github.labushuya.emberlight.netlab.report.ProbeResult
 import io.github.labushuya.emberlight.netlab.report.Role
 import io.github.labushuya.emberlight.netlab.report.TimelineEvent
 import io.github.labushuya.emberlight.netlab.report.TransferResult
+import androidx.compose.ui.semantics.Role as SemanticsRole
 
 private const val PERMISSION_PREFIX = "android.permission."
 private const val CAMERA_PERMISSION = "android.permission.CAMERA"
@@ -73,16 +94,43 @@ fun NetlabScreens(
     onDisconnectGuest: () -> Unit,
     onBuildReport: () -> Unit,
     onCloseReport: () -> Unit,
+    onSecurityChoice: (SecurityChoice) -> Unit = {},
+    onTimeoutChoice: (Int) -> Unit = {},
+    onCancelConnect: () -> Unit = {},
+    onRecheckWifi: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val report = state.report
+    // Zurück würde die Activity beenden und damit den Hotspot. Solange einer läuft oder startet, wird gefragt.
+    val hotspotRunning = state.hostActive || (state.role == Role.HOST && state.busy)
+    var askLeave by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = hotspotRunning) {
+        if (report != null) onCloseReport() else askLeave = true
+    }
+    if (askLeave && hotspotRunning) {
+        LeaveDialog(
+            onLeave = {
+                askLeave = false
+                onStopHost()
+                onRole(Role.NONE)
+            },
+            onStay = { askLeave = false },
+        )
+    }
     when {
         report != null -> {
             ReportScreen(report = report, onClose = onCloseReport)
         }
 
         state.role == Role.HOST -> {
-            HostScreen(state, onStartHost, onStopHost, onBuildReport, onBack = { onRole(Role.NONE) })
+            HostScreen(
+                state,
+                onStartHost,
+                onStopHost,
+                onBuildReport,
+                // Auch während des Starts: Der Hotspot darf nicht unbemerkt weiterlaufen.
+                onBack = { if (hotspotRunning) askLeave = true else onRole(Role.NONE) },
+            )
         }
 
         state.role == Role.GUEST -> {
@@ -94,6 +142,10 @@ fun NetlabScreens(
                 onDisconnect = onDisconnectGuest,
                 onBuildReport = onBuildReport,
                 onBack = { onRole(Role.NONE) },
+                onSecurityChoice = onSecurityChoice,
+                onTimeoutChoice = onTimeoutChoice,
+                onCancelConnect = onCancelConnect,
+                onRecheckWifi = onRecheckWifi,
             )
         }
 
@@ -101,6 +153,29 @@ fun NetlabScreens(
             HomeScreen(state.capabilities, onRefresh, onRole, context)
         }
     }
+}
+
+@Composable
+private fun LeaveDialog(
+    onLeave: () -> Unit,
+    onStay: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onStay,
+        title = { Text(stringResource(R.string.host_leave_title)) },
+        text = { Text(stringResource(R.string.host_leave_text)) },
+        confirmButton = { TextButton(onClick = onLeave) { Text(stringResource(R.string.host_leave_confirm)) } },
+        dismissButton = { TextButton(onClick = onStay) { Text(stringResource(R.string.host_leave_stay)) } },
+    )
+}
+
+/** Statusmeldung, die Screenreader bei Änderungen vorlesen. */
+@Composable
+private fun StatusText(
+    text: Int,
+    color: Color = Color.Unspecified,
+) {
+    Text(stringResource(text), color = color, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 @Composable
@@ -206,6 +281,13 @@ private fun HostScreen(
                 Text(stringResource(R.string.host_failed, failureText(outcome.failure)))
             }
         }
+        if (state.hostStoppedBySystem) {
+            Text(stringResource(R.string.host_stopped_by_system), color = MaterialTheme.colorScheme.error)
+        }
+        if (state.hostResolvingAddress) {
+            StatusText(R.string.host_address_resolving)
+            Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.host_stop)) }
+        }
         if (state.hostActive) {
             HostDetails(state)
             Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.host_stop)) }
@@ -229,6 +311,9 @@ private fun HostDetails(state: NetlabUiState) {
         Text(stringResource(R.string.host_security, outcome.securityType ?: stringResource(R.string.unknown)))
         Text(stringResource(R.string.host_band, outcome.bands?.joinToString() ?: stringResource(R.string.unknown)))
         Text(stringResource(R.string.host_address, outcome.hostAddress ?: stringResource(R.string.unknown)))
+        if (outcome.hostAddress == null) {
+            StatusText(R.string.host_address_missing, MaterialTheme.colorScheme.error)
+        }
         state.hostPayload?.let { payload ->
             Text(stringResource(R.string.host_qr_app))
             QrCodeImage(payload.encode(), stringResource(R.string.host_qr_app_description))
@@ -243,6 +328,7 @@ private fun HostDetails(state: NetlabUiState) {
             Text(url)
         }
         Text(stringResource(R.string.host_guests, state.guests?.total ?: 0, state.guests?.active ?: 0))
+        state.hostCellular?.let { CellularLines(it) }
         Text(stringResource(R.string.timeline_title), style = MaterialTheme.typography.titleSmall)
         TimelineList(state.hostTimeline)
     }
@@ -257,8 +343,13 @@ private fun GuestScreen(
     onDisconnect: () -> Unit,
     onBuildReport: () -> Unit,
     onBack: () -> Unit,
+    onSecurityChoice: (SecurityChoice) -> Unit,
+    onTimeoutChoice: (Int) -> Unit,
+    onCancelConnect: () -> Unit,
+    onRecheckWifi: () -> Unit,
 ) {
     val context = LocalContext.current
+    val recheckWifi by rememberUpdatedState(onRecheckWifi)
     var scanning by remember { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     val cameraLauncher =
@@ -316,7 +407,23 @@ private fun GuestScreen(
             }
         }
         state.guestPayloadError?.let { Text(stringResource(payloadErrorText(it))) }
-        state.guestPayload?.let { GuestPayloadBlock(it, state, onConnect, onRunTests, onDisconnect) }
+        state.guestPayload?.let {
+            GuestPayloadBlock(
+                payload = it,
+                state = state,
+                onConnect = onConnect,
+                onCancelConnect = onCancelConnect,
+                onRunTests = onRunTests,
+                onDisconnect = onDisconnect,
+                onSecurityChoice = onSecurityChoice,
+                onTimeoutChoice = onTimeoutChoice,
+            )
+        }
+        // Nach dem WLAN-Panel oder den Einstellungen verschwindet der Hinweis von selbst.
+        LifecycleResumeEffect(Unit) {
+            recheckWifi()
+            onPauseOrDispose {}
+        }
         OutlinedButton(onClick = onBuildReport, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.report_build))
         }
@@ -329,8 +436,11 @@ private fun GuestPayloadBlock(
     payload: JoinPayload,
     state: NetlabUiState,
     onConnect: () -> Unit,
+    onCancelConnect: () -> Unit,
     onRunTests: () -> Unit,
     onDisconnect: () -> Unit,
+    onSecurityChoice: (SecurityChoice) -> Unit,
+    onTimeoutChoice: (Int) -> Unit,
 ) {
     val manual = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,6 +449,13 @@ private fun GuestPayloadBlock(
             Text(stringResource(R.string.guest_manual_hint, payload.ssid, payload.passphrase))
         }
         if (!state.guestConnected) {
+            if (state.guestLost) {
+                StatusText(R.string.guest_lost, MaterialTheme.colorScheme.error)
+                if (state.guestRun?.aborted == true) StatusText(R.string.guest_run_aborted)
+            }
+            if (!manual) {
+                ConnectOptions(state, onSecurityChoice, onTimeoutChoice)
+            }
             Button(onClick = onConnect, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(
@@ -350,8 +467,23 @@ private fun GuestPayloadBlock(
                     ),
                 )
             }
-            state.guestConnect?.takeIf { !it.ok }?.let {
-                Text(stringResource(R.string.guest_connect_failed, errorText(it.error)))
+            if (state.busy) {
+                OutlinedButton(onClick = onCancelConnect, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.guest_connect_cancel))
+                }
+            }
+            val failed = state.guestConnect?.takeIf { !it.ok }
+            if (failed?.error == ErrorKind.WIFI_OFF) {
+                WifiOffHint()
+            } else {
+                // Ein liegen gebliebenes Systemfenster kann die App nicht schließen, deshalb der Hinweis für den Nutzer.
+                if (!manual && (state.busy || failed != null)) {
+                    Text(stringResource(R.string.guest_stale_window_hint))
+                }
+                failed?.let {
+                    Text(stringResource(R.string.guest_connect_failed, errorText(it.error)))
+                    it.abort?.let { abort -> Text(stringResource(R.string.guest_abort_line, abortText(abort))) }
+                }
             }
         } else {
             Text(stringResource(R.string.guest_connected))
@@ -371,10 +503,141 @@ private fun GuestPayloadBlock(
                 Text(stringResource(R.string.guest_disconnect))
             }
         }
+        state.guestVisibility?.let { Text(stringResource(R.string.guest_visibility_line, WifiScanRules.summary(it))) }
+        state.guestCellular?.let { CellularLines(it) }
         Text(stringResource(R.string.timeline_title), style = MaterialTheme.typography.titleSmall)
         TimelineList(state.guestTimeline)
     }
 }
+
+/** WLAN ist aus. Ab Android 10 darf die App es nicht selbst einschalten, sie öffnet nur das Panel. */
+@Composable
+private fun WifiOffHint() {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusText(R.string.guest_wifi_off, MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = { openWifiSettings(context) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.guest_wifi_settings))
+        }
+    }
+}
+
+private fun openWifiSettings(context: Context) {
+    val action =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Settings.Panel.ACTION_WIFI
+        } else {
+            Settings.ACTION_WIFI_SETTINGS
+        }
+    try {
+        context.startActivity(Intent(action))
+    } catch (_: ActivityNotFoundException) {
+        // Ohne Panel die allgemeinen Einstellungen. Fehlen auch die, bleibt der Hinweistext.
+        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+}
+
+/** Auswahl der Verschlüsselung und des Zeitlimits, bevor der Verbindungsaufbau startet. */
+@Composable
+private fun ConnectOptions(
+    state: NetlabUiState,
+    onSecurityChoice: (SecurityChoice) -> Unit,
+    onTimeoutChoice: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.guest_security_title), style = MaterialTheme.typography.titleSmall)
+        ChoiceRow(
+            options =
+                listOf(
+                    SecurityChoice.AUTO to stringResource(R.string.guest_security_auto),
+                    SecurityChoice.WPA2 to stringResource(R.string.guest_security_wpa2),
+                    SecurityChoice.WPA3 to stringResource(R.string.guest_security_wpa3),
+                ),
+            selected = state.guestSecurityChoice,
+            onSelect = onSecurityChoice,
+        )
+        Text(stringResource(R.string.guest_timeout_title), style = MaterialTheme.typography.titleSmall)
+        ChoiceRow(
+            options =
+                GuestOptions.TIMEOUT_OPTIONS_SECONDS.map { seconds ->
+                    seconds to pluralStringResource(R.plurals.guest_timeout_option, seconds, seconds)
+                },
+            selected = state.guestTimeoutSeconds,
+            onSelect = onTimeoutChoice,
+        )
+    }
+}
+
+/** Eine Auswahl als Radio-Gruppe. Die Zeile ist die Bedienfläche, der Kreis nur die Anzeige. */
+@Composable
+private fun <T> ChoiceRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Column {
+        options.forEach { (value, label) ->
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            role = SemanticsRole.RadioButton,
+                        ).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = value == selected, onClick = null)
+                Text(label, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun abortText(abort: AbortReason): String =
+    stringResource(
+        when (abort) {
+            AbortReason.TIMEOUT -> R.string.guest_abort_timeout
+            AbortReason.EARLY_UNAVAILABLE -> R.string.guest_abort_early
+            AbortReason.UNKNOWN -> R.string.guest_abort_unknown
+        },
+    )
+
+/** Die drei Zustände des Mobilfunks, je Messzeitpunkt. Keine Messung ergibt „nicht gemessen“. */
+@Composable
+private fun CellularLines(report: CellularReport) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.cellular_title), style = MaterialTheme.typography.titleSmall)
+        val sim =
+            when (report.simPresent) {
+                true -> R.string.yes
+                false -> R.string.no
+                null -> R.string.unknown
+            }
+        Text(stringResource(R.string.cellular_sim, stringResource(sim)))
+        CellularPhase.entries.forEach { phase ->
+            val sample = report.samples.lastOrNull { it.phase == phase }
+            val phaseLabel = stringResource(phaseRes(phase))
+            val state =
+                when (sample?.state) {
+                    null -> stringResource(R.string.cellular_not_measured)
+                    CellularState.NO_SIM -> stringResource(R.string.cellular_state_none)
+                    CellularState.AVAILABLE -> stringResource(R.string.cellular_state_available)
+                    CellularState.FAILED -> stringResource(R.string.cellular_state_failed, sample.reason.orEmpty())
+                }
+            Text(stringResource(R.string.cellular_line, phaseLabel, state))
+        }
+    }
+}
+
+private fun phaseRes(phase: CellularPhase): Int =
+    when (phase) {
+        CellularPhase.BEFORE -> R.string.cellular_phase_before
+        CellularPhase.DURING -> R.string.cellular_phase_during
+        CellularPhase.AFTER -> R.string.cellular_phase_after
+    }
 
 @Composable
 private fun ReportScreen(
@@ -478,6 +741,7 @@ private fun payloadErrorText(error: PayloadError): Int =
         PayloadError.INVALID_HOST -> R.string.payload_error_host
         PayloadError.INVALID_PORT -> R.string.payload_error_port
         PayloadError.INVALID_TOKEN -> R.string.payload_error_token
+        PayloadError.INVALID_SECURITY -> R.string.payload_error_security
     }
 
 @Composable
@@ -492,6 +756,7 @@ private fun errorText(error: ErrorKind): String =
             ErrorKind.HTTP_STATUS -> R.string.err_http
             ErrorKind.IO -> R.string.err_io
             ErrorKind.OTHER -> R.string.err_other
+            ErrorKind.WIFI_OFF -> R.string.err_wifi_off
             ErrorKind.NONE -> R.string.err_none
         },
     )

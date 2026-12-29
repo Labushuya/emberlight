@@ -8,9 +8,13 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.SystemClock
+import io.github.labushuya.emberlight.netlab.guest.ConnectPlan
+import io.github.labushuya.emberlight.netlab.guest.GuestOptions
+import io.github.labushuya.emberlight.netlab.guest.RequestedSecurity
 import io.github.labushuya.emberlight.netlab.net.ErrorClassifier
 import io.github.labushuya.emberlight.netlab.net.SubnetCheck
 import io.github.labushuya.emberlight.netlab.payload.JoinPayload
+import io.github.labushuya.emberlight.netlab.report.AbortReason
 import io.github.labushuya.emberlight.netlab.report.ConnectOutcome
 import io.github.labushuya.emberlight.netlab.report.ErrorKind
 import io.github.labushuya.emberlight.netlab.report.ProbeResult
@@ -33,15 +37,24 @@ internal class GuestClient(
     context: Context,
 ) {
     private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
+    private val wifi: android.net.wifi.WifiManager? = context.getSystemService(android.net.wifi.WifiManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     /** Netz des Hotspots, sobald verbunden. Ohne Verbindung `null`. */
     var network: Network? = null
         private set
 
-    /** Verbindung über `WifiNetworkSpecifier` (API 29 und neuer). Liefert den Ausgang, keine Ausnahme. */
+    /** WLAN eingeschaltet? Ohne WLAN-Dienst `true`, dann entscheidet die Anfrage selbst. */
+    fun wifiEnabled(): Boolean = wifi?.isWifiEnabled != false
+
+    /**
+     * Verbindung über `WifiNetworkSpecifier` (API 29 und neuer). Die Verschlüsselung und das Zeitlimit kommen aus [plan].
+     * Liefert den Ausgang, keine Ausnahme. [onLost] meldet den späteren Verlust des verbundenen Netzes.
+     */
     suspend fun connect(
         payload: JoinPayload,
+        plan: ConnectPlan,
+        onLost: () -> Unit = {},
         onEvent: (String) -> Unit,
     ): ConnectOutcome {
         disconnect()
@@ -49,14 +62,17 @@ internal class GuestClient(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return failedConnect(ErrorKind.OTHER, "Automatische Verbindung ab Android 10")
         }
+        // WPA3-SAE meldet das Gerät selbst. Fehlt es, scheitert die Anfrage ohne Grund. Das wird vorher gesagt.
+        plan.unsupportedReason(saeSupported())?.let { return failedConnect(ErrorKind.OTHER, it) }
+        val limitMs = plan.timeoutSeconds * 1_000L
         val startedAt = SystemClock.elapsedRealtime()
         return suspendCancellableCoroutine { continuation ->
-            val specifier =
-                WifiNetworkSpecifier
-                    .Builder()
-                    .setSsid(payload.ssid)
-                    .setWpa2Passphrase(payload.passphrase)
-                    .build()
+            val builder = WifiNetworkSpecifier.Builder().setSsid(payload.ssid)
+            when (plan.requested) {
+                RequestedSecurity.WPA2 -> builder.setWpa2Passphrase(payload.passphrase)
+                RequestedSecurity.WPA3 -> builder.setWpa3Passphrase(payload.passphrase)
+            }
+            val specifier = builder.build()
             val request =
                 NetworkRequest
                     .Builder()
@@ -79,29 +95,49 @@ internal class GuestClient(
 
                     override fun onUnavailable() {
                         network = null
-                        onEvent("Verbindung nicht zustande gekommen")
+                        // Android nennt keinen Grund. Die Zeit entscheidet, ob es das Zeitlimit war.
+                        val abort = GuestOptions.abortFor(SystemClock.elapsedRealtime() - startedAt, limitMs)
+                        onEvent("Verbindung nicht zustande gekommen, Abbruch: ${abortLabel(abort)}")
                         if (continuation.isActive) {
                             continuation.resume(
                                 ConnectOutcome(
                                     ok = false,
                                     millis = null,
                                     error = ErrorKind.UNAVAILABLE_NETWORK,
-                                    reason = "Zeitüberschreitung oder abgelehnt",
+                                    reason = null,
+                                    abort = abort,
                                 ),
                             )
                         }
                     }
 
                     override fun onLost(lost: Network) {
-                        if (network == lost) network = null
+                        if (network != lost) return
+                        network = null
                         onEvent("Hotspot-Verbindung verloren")
+                        onLost()
                     }
                 }
             callback = listener
-            manager.requestNetwork(request, listener, CONNECT_TIMEOUT_MS)
+            try {
+                manager.requestNetwork(request, listener, limitMs.toInt())
+            } catch (_: SecurityException) {
+                // Android hat die Anfrage abgelehnt, ohne Rückruf. Der Grund ist nicht bekannt.
+                callback = null
+                if (continuation.isActive) {
+                    continuation.resume(
+                        failedConnect(ErrorKind.OTHER, "Anfrage von Android abgelehnt", AbortReason.UNKNOWN),
+                    )
+                }
+                return@suspendCancellableCoroutine
+            }
             continuation.invokeOnCancellation { runCatching { manager.unregisterNetworkCallback(listener) } }
         }
     }
+
+    /** Unterstützt das Gerät WPA3-Personal (SAE)? Ohne WLAN-Dienst `false`. */
+    private fun saeSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifi?.isWpa3SaeSupported == true
 
     /**
      * Ab API 26 bis 28: wartet auf ein WLAN, dessen Adresse im Subnetz des Hotspots liegt. Der Nutzer verbindet sich
@@ -110,6 +146,7 @@ internal class GuestClient(
      */
     suspend fun awaitManualNetwork(
         hostAddress: String,
+        onLost: () -> Unit = {},
         onEvent: (String) -> Unit,
     ): ConnectOutcome {
         disconnect()
@@ -141,8 +178,10 @@ internal class GuestClient(
                     }
 
                     override fun onLost(lost: Network) {
-                        if (network == lost) network = null
+                        if (network != lost) return
+                        network = null
                         onEvent("Hotspot-Verbindung verloren")
+                        onLost()
                     }
                 }
             callback = listener
@@ -265,10 +304,17 @@ internal class GuestClient(
     private fun failedConnect(
         error: ErrorKind,
         reason: String,
-    ): ConnectOutcome = ConnectOutcome(ok = false, millis = null, error = error, reason = reason)
+        abort: AbortReason? = null,
+    ): ConnectOutcome = ConnectOutcome(ok = false, millis = null, error = error, reason = reason, abort = abort)
+
+    private fun abortLabel(abort: AbortReason): String =
+        when (abort) {
+            AbortReason.TIMEOUT -> "Zeitlimit abgelaufen"
+            AbortReason.EARLY_UNAVAILABLE -> "vor Ablauf von Android abgebrochen, Grund nicht angegeben"
+            AbortReason.UNKNOWN -> "Grund unbekannt"
+        }
 
     private companion object {
-        const val CONNECT_TIMEOUT_MS = 30_000
         const val TIMEOUT_MS = 10_000
         const val PROBE_TIMEOUT_MS = 5_000
         const val UPLOAD_TIMEOUT_MS = 60_000

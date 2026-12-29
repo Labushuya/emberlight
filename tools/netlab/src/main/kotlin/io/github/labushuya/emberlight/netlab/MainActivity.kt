@@ -33,10 +33,14 @@ class MainActivity : ComponentActivity() {
                         onStopHost = viewModel::stopHost,
                         onAcceptJoin = viewModel::acceptJoinText,
                         onConnectGuest = viewModel::connectGuest,
+                        onCancelConnect = viewModel::cancelConnect,
+                        onRecheckWifi = viewModel::recheckWifi,
                         onRunGuestTests = viewModel::runGuestTests,
                         onDisconnectGuest = viewModel::disconnectGuest,
                         onBuildReport = viewModel::buildReport,
                         onCloseReport = viewModel::closeReport,
+                        onSecurityChoice = viewModel::chooseGuestSecurity,
+                        onTimeoutChoice = viewModel::chooseGuestTimeout,
                     )
                 }
             }

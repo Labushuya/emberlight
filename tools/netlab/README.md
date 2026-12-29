@@ -19,11 +19,42 @@ Das Werkzeug ist Messcode, kein Teil der Haupt-App:
 |---|---|
 | Fähigkeiten | Android-Version, Gerät, STA+AP-Betrieb, gleichzeitige lokale Verbindung, 5-GHz-Band, Standortdienst, aktive Netze, Berechtigungen. Nicht verfügbare APIs stehen als „nicht verfügbar“. |
 | Gastgeber | LocalOnlyHotspot starten und beenden, SSID, Passwort, Sicherheit, Band, Adresse und Schnittstelle des Hotspots, Zeitlinie der Netze, Testserver (`/ping`, `/upload`, `/browser`), drei QR-Codes, Gästezählung |
-| Gast | QR-Code scannen oder Text einfügen, verbinden, gebundener Ping, Upload mit 10 MB und Durchsatz, ungebundener Ping über das Standardnetz (wie ein Browser), Zustand der Netze, VPN-Erkennung |
+| Gast | QR-Code scannen oder Text einfügen, Verschlüsselung (Automatisch, WPA2, WPA3) und Zeitlimit (30, 60, 120 Sekunden) wählen, verbinden, Sichtbarkeit des Zielnetzes im WLAN-Scan während der Suche, Abbruchgrund, gebundener Ping, Upload mit 10 MB und Durchsatz, ungebundener Ping über das Standardnetz (wie ein Browser), Zustand der Netze, VPN-Erkennung, Mobilfunk vor, während und nach der Verbindung |
 | Bericht | Text, gegliedert nach M1–M9. Teilen über das Android-Teilen-Menü. Zusätzlich Log mit Tag `EmberlightNetlab`. |
 
 SSID und Passwort stehen im Bericht maskiert (nur erster Buchstabe bzw. Länge). Der Bericht enthält das Gerätemodell,
-sonst keine persönlichen Daten.
+sonst keine persönlichen Daten. Der Scan-Teil nennt weder Netznamen noch BSSIDs, auch nicht in Log und Bericht. Er
+beschreibt nur, ob das Zielnetz sichtbar war, nach wie vielen Sekunden, in welchem Band und mit welcher
+Verschlüsselungsart.
+
+### Gast-Optionen und ihre Grenzen
+
+- **Verschlüsselung.** „Automatisch“ fragt WPA3 nur an, wenn der Code `sec=wpa3` trägt. Bei `sec=transition` (WPA2/WPA3-
+  Übergang) bleibt es vorerst bei WPA2, so ist es vorgegeben. Codes ohne `sec` (ältere Gastgeber) fragen WPA2 an, wie
+  bisher. WPA3 nutzt `setWpa3Passphrase`, das ab API 29 verfügbar ist.
+- **Zeitlimit.** Ab API 29 gibt das Limit Android an die Anfrage weiter. Android meldet den Ablauf selbst. Auf API 26 bis
+  28 verbindet sich der Nutzer von Hand. Dort prüft Netlab das Limit mit eigenem Timer, und die Verschlüsselungswahl
+  wirkt nicht.
+- **Abbruchgrund.** Android nennt keinen Grund für eine Absage. Läuft das Limit ab, steht „Zeitlimit abgelaufen“. Bricht
+  Android früher ab, steht „Grund nicht angegeben“. Eine Ablehnung im Dialog ist dann möglich, aber nicht belegbar.
+  Netlab behauptet keine Ablehnung.
+- **Sichtbarkeit im WLAN-Scan.** Netlab liest die Scan-Ergebnisse nur mit schon erteilter Berechtigung: Standort bis
+  API 32, ab API 33 zusätzlich WLAN-Geräte in der Nähe. Netlab fragt dafür nicht neu nach. Fehlt die Berechtigung, ist
+  der Zustand „nicht auswertbar“. Ebenso bei ausgeschaltetem WLAN oder Standortdienst. Ein Ergebnis gilt nur, wenn der
+  Scan-Eintrag höchstens 30 Sekunden alt ist. Ab API 33 kann Android Scan-Ergebnisse für Apps mit
+  `neverForLocation` ausblenden. Dann steht „keine aktuellen Scan-Ergebnisse“ im Bericht, nicht „nein“.
+  `startScan` ist seit API 28 gedrosselt, Netlab stößt es höchstens alle 30 Sekunden an.
+- **Mobilfunk.** Netlab fordert ein Mobilfunknetz an und liest, ob Android es als validiert meldet. Netlab sendet dabei
+  selbst keinen Testverkehr und spricht kein externes Ziel an. Die SIM-Erkennung nutzt `TelephonyManager.simState`
+  ohne zusätzliche Berechtigung. Jede Messung ergibt einen von drei Zuständen: „keine SIM“, „verfügbar“ oder
+  „ausgefallen“, mit Grund. Gemessen wird vor dem Start, während des Betriebs und nach dem Ende.
+
+### Gastgeber: Adresse und zweite Sitzung
+
+- Fehlt die Adresse der Hotspot-Schnittstelle beim Start, liest Netlab sie alle 250 ms bis zu 10 s lang erneut. Adressen
+  von Netzen mit Internet (Heim-WLAN, Mobilfunk, VPN) sind ausgeschlossen.
+- Der Verlauf nennt ab der zweiten Sitzung eines App-Prozesses nur ja/nein, ob Netzname und Passwort gegenüber der
+  ersten geändert sind, und je Start, ob der QR-Text zur Reservation passt.
 
 ## Geräte und Rollen
 
@@ -51,20 +82,29 @@ Ergebnisse. Den Text über „Bericht teilen“ weitergeben, zum Beispiel per Na
    laufen.
 5. Bericht erstellen. Abschnitt M1 lesen:
    - „Hotspot“ steht auf „gestartet“, keine Zeile „fehlgeschlagen“.
-   - „Ergebnis“: „WLAN blieb verbunden“ oder „WLAN wurde durch den Hotspot getrennt“.
+   - „Ergebnis“: „WLAN blieb verbunden“ oder „WLAN wurde durch den Hotspot getrennt“. War das WLAN schon vor dem
+     Hotspot inaktiv, steht dort „nicht auswertbar“ und kein Urteil.
    - Im Verlauf: „Mobilfunk validiert“ bleibt stehen, sonst „Mobilfunk nicht mehr validiert“.
-   - „Laufzeit“ mindestens 30 Minuten.
+   - „Hotspot-Dauer“ mindestens 30 Minuten. Der „Messlauf“ ist die Zeit der ganzen Sitzung, also auch vor und nach dem
+     Hotspot.
+   - „Mobilfunk“: je Messzeitpunkt „keine SIM“, „verfügbar“ oder „ausgefallen“.
 
 ### M2: Gast-App, Netz-Bindung, mobile Daten parallel
 
 1. Gastgeber startet den Hotspot (Schritte aus M1, ohne 30 Minuten).
 2. Gast-Gerät (Android 10 oder neuer): Netlab, „Gast: Mit Hotspot verbinden“, dann „QR-Code scannen“ auf den
    QR-Code „für Netlab-Gäste“ am Gastgeber-Gerät.
-3. „Mit Hotspot verbinden“. Android fragt nach. Bestätigen.
+3. Verschlüsselung und Zeitlimit wählen. Die Auswahl gilt für den nächsten Verbindungsaufbau. Für den Vergleich je Lauf
+   festhalten, was gewählt war (Standard: Automatisch, 30 Sekunden). Dann „Mit Hotspot verbinden“. Android fragt nach.
+   Bestätigen.
 4. „Messungen starten“.
 5. Den Vorgang zehnmal wiederholen (Verbinden, Messen, Trennen). Die Verbindung zehnmal aufbauen.
 6. Bericht erstellen. Abschnitt M2 lesen:
-   - „Verbindungsaufbau“: ok und höchstens 30 Sekunden. Zählen, wie oft es klappt (Ziel: 9 von 10).
+   - „Auswahl“: die gewählte Verschlüsselung, was angefragt wurde, die Angabe im Code und das Zeitlimit.
+   - „Verbindungsaufbau“: ok und höchstens das gewählte Zeitlimit. Zählen, wie oft es klappt (Ziel: 9 von 10).
+   - „Abbruch“ bei Misserfolg: „Zeitlimit abgelaufen“ oder „Grund nicht angegeben“. Nie als Ablehnung deuten.
+   - „Zielnetz sichtbar“: ja (mit Sekunden, Band, Verschlüsselungsart), nein (mit Beobachtungszeit) oder „nicht
+     auswertbar“ mit Grund. Die Angabe „nicht auswertbar“ ist keine Aussage über das Netz.
    - „Gebundener Ping“ und „Upload“: ok.
    - „Ungebundener Ping“: zeigt, was ein Browser ohne Bindung erreicht. Scheitert er bei aktiven mobilen Daten, ist
      das ein Befund für M3.
