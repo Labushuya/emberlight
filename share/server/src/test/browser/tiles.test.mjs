@@ -238,7 +238,9 @@ test("Bildfehler: genau ein Wiederversuch mit frischer Adresse, dann ein Bild", 
       }
       return "continue";
     });
-    await openSpace(page, config, session);
+    // Die Sitzung wird auf einer statischen Datei abgelegt. Liegt aus einem früheren Test noch eine im Speicher, lädt die
+    // App-Seite sonst schon dabei die Vorschauen, und der abgefangene Fehler träfe diesen ersten Ladevorgang.
+    await openSpace(page, config, session, { at: "/i18n/en.json" });
     const reached = await page.eval(`(async () => {
       for (let i = 0; i < 600; i++) {
         const tile = document.querySelector('li[data-id="${target}"]');

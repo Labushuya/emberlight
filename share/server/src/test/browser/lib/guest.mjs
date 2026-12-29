@@ -14,7 +14,6 @@ export async function seedSession(page, config, session, { at = "/" } = {}) {
   await page.eval(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(session))})`);
 }
 
-/** Öffnet die Seite mit gespeicherter Sitzung und wartet, bis der Space angezeigt wird. */
 // Protokoll der gespeicherten Sitzungen im Tab (nur Schlüssel und Zeitpunkt, nie Werte). Liegt im sessionStorage des Tabs,
 // also über Neuladen hinweg, aber nicht in den anderen Tabs. Dient der Fehlersuche des Beitritts-Flakes.
 const STORAGE_LOG = `(() => {
@@ -51,10 +50,11 @@ async function diagnose(page, config, session) {
   return `Node: /api/v1/me ${me.status}. Seite: ${JSON.stringify(page.apiEvents)}, ${JSON.stringify(seen)}`;
 }
 
-export async function openSpace(page, config, session) {
+/** Öffnet die Seite mit gespeicherter Sitzung und wartet, bis der Space angezeigt wird. `options` wie bei [seedSession]. */
+export async function openSpace(page, config, session, options) {
   await page.enableNetwork();
   await page.onNewDocument(STORAGE_LOG);
-  await seedSession(page, config, session);
+  await seedSession(page, config, session, options);
   page.apiEvents.length = 0;
   await page.goto(`${config.base}/`);
   try {
