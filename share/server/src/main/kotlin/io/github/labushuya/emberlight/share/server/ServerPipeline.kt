@@ -94,7 +94,7 @@ internal class ServerEnvironment(
  * 4. Drosselung nur für den Beitritt, sonst `429`
  * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt und für die Gäste-Seite.
  * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`). Entfällt für die Gäste-Seite.
- * 7. Parallelität: Anfrage-Platz, sonst `503`
+ * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`
  *
  * Jede Ablehnung läuft über [refuseEarly] (lingering close). Erst danach laufen die Plugins (Range) und die Routen.
  */
@@ -186,9 +186,23 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
+        if (context.isInviteRequest()) {
+            val address = context.request.origin.remoteAddress
+            if (!env.gates.tryEnterInvite(address)) {
+                context.refuseBusy()
+                finish()
+            } else {
+                try {
+                    proceed()
+                } finally {
+                    env.gates.leaveInvite(address)
+                }
+            }
+        }
+    }
+    intercept(ApplicationCallPipeline.Setup) {
         if (!env.gates.tryEnterRequest()) {
-            context.response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
-            context.refuseEarly(HttpStatusCode.ServiceUnavailable, "service_busy")
+            context.refuseBusy()
             finish()
         } else {
             try {
@@ -215,6 +229,11 @@ internal fun Application.installEmberlightModule(
         }
         routes()
     }
+}
+
+private suspend fun ApplicationCall.refuseBusy() {
+    response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
+    refuseEarly(HttpStatusCode.ServiceUnavailable, "service_busy")
 }
 
 /** Beitritts-Anfrage? `POST /api/v1/join` und die Vorschau `POST /api/v1/join/preview` (ADR 0018). */

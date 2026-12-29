@@ -2,8 +2,9 @@ package io.github.labushuya.emberlight.share.server
 
 /**
  * Drosselung der Beitritts-Anfragen (ADR 0018, Rate-Limit). Gezählt werden Fehlversuche mit falscher Einladung. Je
- * Absender sind [perAddress] in [windowMillis] erlaubt, insgesamt [global]. Ist eine Grenze erreicht, antwortet der
- * Server mit `429` und `Retry-After`, bis genug Fehlversuche aus dem Fenster gefallen sind.
+ * Absender sind [perAddress] in [windowMillis] erlaubt. Sind insgesamt [global] erreicht, ist jeder Absender gesperrt,
+ * der selbst einen Fehlversuch im Fenster hat. Ein Absender ohne Fehlversuch bleibt frei. Bei einer Sperre antwortet
+ * der Server mit `429` und `Retry-After`.
  *
  * [nowMillis] ist injizierbar. Die Produktion nimmt eine monotone Uhr, Tests eine feste Zeit.
  */
@@ -30,8 +31,11 @@ class JoinLimiter(
         if (own != null && own.size >= perAddress) {
             waits += own[own.size - perAddress] + windowMillis - now
         }
-        if (all.size >= global) {
-            waits += all[all.size - global] + windowMillis - now
+        // Die globale Grenze trifft nur Absender mit eigenen Fehlversuchen. Sonst sperrten wenige Adressen mit falschen
+        // Einladungen auch jeden Gast mit richtiger Einladung aus (ADR 0018). Sie endet spätestens, wenn die eigenen
+        // Fehlversuche aus dem Fenster gefallen sind.
+        if (own != null && all.size >= global) {
+            waits += minOf(all[all.size - global], own.last()) + windowMillis - now
         }
         return waits.maxOrNull()?.let { ceilSeconds(it) }
     }
