@@ -239,6 +239,7 @@ Die Browser-Tests decken Fortschritt, Warteschlange, Dublette, Vorabprüfung ohn
 - [ ] **7.15 Eigene Uploads zurückziehen.** Handlung: Den eigenen Upload zurückziehen. Erwartet: Kurze Bestätigung, danach verschwindet der Upload. Fremde Uploads lassen sich nicht zurückziehen. *(seit 3.5a-3, Designentscheidung (e))*
 - [ ] **7.16 Endung folgt dem Inhalt.** Handlung: Ein JPEG-Foto in „test.exe“ umbenennen, am PC hochladen, wieder herunterladen und in die Galerie übernehmen. Erwartet: Beide Male heißt die Datei „test.jpg“. *(Server-Härtung 29.12.2026, `UploadFileNameTest`, `SpaceApiTest`, `SpaceExporterTest`; Gerät offen)*
 - [ ] **7.17 [Entwickler] Langsame und stillstehende Körper.** Handlung: `JoinBodySocketTest` und die Tests `slowButSteadyUploadIsStored` und `stalledUploadIsAbortedAsIdleAndLeavesNoFile` in `UploadSocketTest` ausführen. Erwartet: Alle grün. *(Server-Härtung 29.12.2026)*
+- [ ] **7.18 [Entwickler] Falsche Einladungen sperren keine fremden Gäste.** Handlung: `JoinLimiterTest` ausführen. Erwartet: Alle grün; nach 60 Fehlversuchen anderer Adressen bleibt eine Adresse ohne Fehlversuch frei, eine mit Fehlversuch ist gesperrt. *(Server-Härtung 29.12.2026)*
 
 ## 8 Gastgeber-Upload und Medien in der App (3.5c umgesetzt, Gerätetests offen)
 

@@ -73,15 +73,21 @@ object UploadFileName {
         val allowed = extensionsByType[mime] ?: listOf(UNKNOWN_EXTENSION)
         var stem = clean(raw)
         val own = extensionOf(stem)?.takeIf { it.lowercase() in allowed }
-        while (true) {
-            val last = extensionOf(stem)?.takeIf { it.lowercase() in knownExtensions } ?: break
-            stem = trimEdges(stem.dropLast(last.length + 1))
-        }
+        stem = stripKnownExtensions(stem)
         val extension = own ?: allowed.first()
         if (reservedNames.matches(stem.substringBefore('.').trim())) stem = "_$stem"
         val room = extension.length + 1
-        stem = truncate(stem, MAX_CODE_POINTS - room, MAX_BYTES - room).ifEmpty { FALLBACK }
+        // Nach dem Kürzen noch einmal: Der Schnitt kann eine bekannte Endung ans Ende bringen.
+        stem = stripKnownExtensions(truncate(stem, MAX_CODE_POINTS - room, MAX_BYTES - room)).ifEmpty { FALLBACK }
         return "$stem.$extension"
+    }
+
+    private fun stripKnownExtensions(name: String): String {
+        var stem = name
+        while (true) {
+            val last = extensionOf(stem)?.takeIf { it.lowercase() in knownExtensions } ?: return stem
+            stem = trimEdges(stem.dropLast(last.length + 1))
+        }
     }
 
     private fun clean(raw: String): String {
