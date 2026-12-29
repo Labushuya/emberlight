@@ -17,6 +17,10 @@ import javax.crypto.spec.SecretKeySpec
 /** Nachweis des Gastgebers (ADR 0027). Ohne Schlüssel erreichbar, wie der Beitritt. */
 internal const val HOST_PROOF_PATH = "/api/v1/host-proof"
 
+/** Die Anfrage der Seite hat rund 100 Bytes und kommt im lokalen Netz sofort an. Mehr Zeit hielte nur Plätze belegt. */
+private const val PROOF_MAX_BODY_BYTES = 256L
+private const val PROOF_BODY_TIMEOUT_MS = 3_000L
+
 private const val PROOF_DOMAIN = "emberlight-host-proof/1"
 private const val HMAC = "HmacSHA256"
 private val NONCE = Regex("[0-9a-f]{32}")
@@ -52,7 +56,7 @@ internal suspend fun ApplicationCall.handleHostProof(access: SpaceAccess) {
         refuseEarly(HttpStatusCode.UnsupportedMediaType, "unsupported_media_type")
         return
     }
-    val text = receiveInviteBody() ?: return
+    val text = receiveInviteBody(PROOF_MAX_BODY_BYTES, PROOF_BODY_TIMEOUT_MS) ?: return
     val body =
         try {
             proofJson.decodeFromString<ProofRequest>(text)

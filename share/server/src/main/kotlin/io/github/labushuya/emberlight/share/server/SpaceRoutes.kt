@@ -528,9 +528,12 @@ private suspend fun ApplicationCall.handleJoinPreview(access: SpaceAccess) {
  * Körper einer Beitritts-Anfrage mit Zeit- und Größengrenze. Liefert `null`, wenn die Anfrage schon abgelehnt ist: `408`
  * nach [JOIN_BODY_TIMEOUT_MS], `413` über [JOIN_MAX_BODY_BYTES]. Beide Ablehnungen schließen die Verbindung.
  */
-internal suspend fun ApplicationCall.receiveInviteBody(): String? {
+internal suspend fun ApplicationCall.receiveInviteBody(
+    maxBytes: Long = JOIN_MAX_BODY_BYTES,
+    timeoutMs: Long = JOIN_BODY_TIMEOUT_MS,
+): String? {
     // Eigene Hülle um das Ergebnis, damit sich Zeitablauf und zu großer Körper unterscheiden lassen.
-    val read = withTimeoutOrNull(JOIN_BODY_TIMEOUT_MS) { Result.success(receiveBoundedText(JOIN_MAX_BODY_BYTES)) }
+    val read = withTimeoutOrNull(timeoutMs) { Result.success(receiveBoundedText(maxBytes)) }
     if (read == null) {
         refuseEarly(
             HttpStatusCode.RequestTimeout,
@@ -544,7 +547,7 @@ internal suspend fun ApplicationCall.receiveInviteBody(): String? {
         refuseEarly(
             HttpStatusCode.PayloadTooLarge,
             "payload_too_large",
-            mapOf("limit" to JsonPrimitive(JOIN_MAX_BODY_BYTES)),
+            mapOf("limit" to JsonPrimitive(maxBytes)),
         )
     }
     return text

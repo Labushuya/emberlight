@@ -26,6 +26,7 @@ import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -183,5 +184,24 @@ class HostProofApiTest {
             assertEquals(HttpStatusCode.TooManyRequests, client.postJson("/api/v1/join", wrong).status)
 
             assertEquals(HttpStatusCode.OK, client.proof().status)
+        }
+
+    @Test
+    fun theProofDoesNotNeedOneOfTheRequestSlots() =
+        testApplication {
+            install()
+            repeat(ServerGates.REQUEST_LIMIT) { assertTrue(gates.tryEnterRequest()) }
+
+            assertEquals(HttpStatusCode.OK, client.proof().status)
+        }
+
+    @Test
+    fun theProofTakesOnlyASmallBody() =
+        testApplication {
+            install()
+
+            val response = client.proof(challenge = "0".repeat(300))
+
+            assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
         }
 }

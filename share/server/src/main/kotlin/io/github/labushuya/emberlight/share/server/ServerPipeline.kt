@@ -94,7 +94,8 @@ internal class ServerEnvironment(
  * 4. Drosselung nur für den Beitritt, sonst `429`. Nicht für den Nachweis des Gastgebers (ADR 0027).
  * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt, den Nachweis und die Gäste-Seite.
  * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`). Entfällt für die Gäste-Seite.
- * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`
+ * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`. Der Nachweis
+ *    hat einen eigenen Vorrat und belegt keinen Anfrage-Platz.
  *
  * Jede Ablehnung läuft über [refuseEarly] (lingering close). Erst danach laufen die Plugins (Range) und die Routen.
  */
@@ -187,7 +188,22 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (context.isKeyless()) {
+        if (context.isProofRequest()) {
+            val address = context.request.origin.remoteAddress
+            if (!env.gates.tryEnterProof(address)) {
+                context.refuseBusy()
+                finish()
+            } else {
+                try {
+                    proceed()
+                } finally {
+                    env.gates.leaveProof(address)
+                }
+            }
+        }
+    }
+    intercept(ApplicationCallPipeline.Setup) {
+        if (context.isInviteRequest()) {
             val address = context.request.origin.remoteAddress
             if (!env.gates.tryEnterInvite(address)) {
                 context.refuseBusy()
@@ -202,7 +218,9 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (!env.gates.tryEnterRequest()) {
+        if (context.isProofRequest()) {
+            proceed()
+        } else if (!env.gates.tryEnterRequest()) {
             context.refuseBusy()
             finish()
         } else {
