@@ -642,7 +642,6 @@ class SpaceVault internal constructor(
             } else {
                 val id = freshMediaId()
                 val target = storage.contentPath(sha256)
-                withContext(Dispatchers.IO) { storage.moveAtomically(temp, target) }
                 val entity =
                     MediaEntity(
                         id = id.value,
@@ -660,11 +659,16 @@ class SpaceVault internal constructor(
                         viewState = if (PreviewRules.hasHeicView(format.mimeType)) PreviewState.PENDING else null,
                         videoCodec = codec,
                     )
-                try {
-                    media.insert(entity)
-                } catch (failure: Throwable) {
-                    Files.deleteIfExists(target)
-                    throw failure
+                // Die Obergrenze gilt hier endgültig: Zwischen Prüfung und Buchung wird kein Platz an Stücke vergeben.
+                chunked.withReservation(temp) { others ->
+                    if (!fitsSpace(size, others)) throw Rejection(RejectReason.StorageFull)
+                    withContext(Dispatchers.IO) { storage.moveAtomically(temp, target) }
+                    try {
+                        media.insert(entity)
+                    } catch (failure: Throwable) {
+                        Files.deleteIfExists(target)
+                        throw failure
+                    }
                 }
                 IngestResult.Created(entity.toRecord(), warningAfterUpload())
             }
@@ -679,7 +683,7 @@ class SpaceVault internal constructor(
         error("Keine freie Medien-ID gefunden.")
     }
 
-    /** Freier Platz ohne das, was offene Uploads in Stücken schon reserviert haben. */
+    /** Freier Platz ohne das, was offene Uploads in Stücken belegen. */
     internal suspend fun currentBudget(): Budget = budgetWith(chunked.reservation())
 
     /** Wie [currentBudget] mit schon gelesener Reservierung, für Aufrufer, die deren Sperre selbst halten. */
@@ -693,6 +697,12 @@ class SpaceVault internal constructor(
             Budget(deviceLeft, RejectReason.DeviceStorageLow)
         }
     }
+
+    /** Passen [size] weitere Bytes neben den Medien und [others] unter die Obergrenze des Space? */
+    internal suspend fun fitsSpace(
+        size: Long,
+        others: Reservation,
+    ): Boolean = media.usedBytes(storage.spaceId.value) + others.total + size <= limits.storageLimitBytes
 
     private suspend fun warningAfterUpload(): StorageWarning? =
         if (limits.isWarning(media.usedBytes(storage.spaceId.value))) StorageWarning.STORAGE_80 else null

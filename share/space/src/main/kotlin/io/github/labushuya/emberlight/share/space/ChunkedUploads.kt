@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.share.space
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -76,7 +77,10 @@ sealed interface UploadComplete {
     data object NotFound : UploadComplete
 }
 
-/** Speicher, den offene Uploads belegen: [total] angekündigte Bytes, [unwritten] davon noch nicht auf dem Gerät. */
+/**
+ * Speicher, den offene Uploads belegen: [total] empfangene Bytes samt der laufenden Stücke, [unwritten] davon noch nicht
+ * auf dem Gerät. Angekündigte, aber nicht gesendete Bytes zählen nicht.
+ */
 internal class Reservation(
     val total: Long,
     val unwritten: Long,
@@ -112,6 +116,9 @@ class ChunkedUploads internal constructor(
     private val gate = Mutex()
     private val busy = HashSet<String>()
 
+    /** Laufende Stücke: ID auf den Stand, den das Stück erreichen wird. Schreibzugriff nur unter [gate]. */
+    private val running = HashMap<String, Long>()
+
     /**
      * Fertige Uploads dieses Prozesses: ID des Uploads auf Besitzer und Ergebnis. Geht die Antwort auf den Abschluss
      * verloren, bekommt die Wiederholung dasselbe Medium, statt alles neu zu senden.
@@ -120,7 +127,8 @@ class ChunkedUploads internal constructor(
 
     /**
      * Legt einen Upload an oder liefert den offenen Upload desselben Teilnehmers mit gleicher Größe und gleicher
-     * Wiedererkennung. [size] ist die angekündigte Größe, sie wird sofort gegen Space und Gerät reserviert.
+     * Wiedererkennung. [size] ist die angekündigte Größe. Passt sie im Moment nicht, wird sofort abgelehnt. Reserviert
+     * wird sie nicht, jedes Stück prüft den Platz erneut ([append]).
      */
     suspend fun begin(
         uploader: Principal,
@@ -178,9 +186,18 @@ class ChunkedUploads internal constructor(
             if (vault.closedForUploads()) return UploadAppend.Rejected(RejectReason.SpaceDeleting)
             if (offset != partial.written) return UploadAppend.WrongOffset(partial.written)
             require(length in 1..min(CHUNK_BYTES, partial.size - offset)) { "Stück außerhalb der Grenzen." }
-            if (probe.usableBytes() - limits.minDeviceReserveBytes < length) {
-                return UploadAppend.Rejected(RejectReason.DeviceStorageLow)
-            }
+            // Prüfen und Belegen in einem Zug, damit gleichzeitige Stücke denselben Platz nicht zweimal bekommen.
+            val refused =
+                gate.withLock {
+                    val budget = vault.budgetWith(reservationLocked())
+                    if (length > budget.bytes) {
+                        budget.reason
+                    } else {
+                        running[id] = offset + length
+                        null
+                    }
+                }
+            if (refused != null) return UploadAppend.Rejected(refused)
             val buffer = ByteArray(BUFFER_BYTES)
             var filled = 0
             if (offset == 0L) {
@@ -210,7 +227,7 @@ class ChunkedUploads internal constructor(
 
     /**
      * Schließt den Upload ab: Vollständigkeit, CRC32 des Gastes, dann die Prüfkette des Uploads in einem Stück. Lehnt sie
-     * nur den Standort ab, bleibt der Teilstand, und der Abschluss mit Einwilligung braucht kein zweites Senden.
+     * nur den Standort ab oder fehlt der Platz, bleibt der Teilstand, und ein neuer Abschluss braucht kein zweites Senden.
      */
     suspend fun complete(
         uploader: Principal,
@@ -226,13 +243,18 @@ class ChunkedUploads internal constructor(
             val partial = withContext(Dispatchers.IO) { owned(uploader, id) } ?: return UploadComplete.NotFound
             if (partial.written != partial.size) return UploadComplete.Incomplete(partial.written)
             val temp = part(id)
+            // Vor der Prüfkette, die die Datei beim Bereinigen ändern darf: Ohne Platz bleibt der Teilstand unberührt.
+            val fits = withReservation(temp) { vault.fitsSpace(partial.size, it) }
+            if (!fits) return UploadComplete.Done(IngestResult.Rejected(RejectReason.StorageFull))
             val (sha256, actualCrc, head) = withContext(Dispatchers.IO) { digest(temp) }
             if (actualCrc != crc32) {
                 withContext(Dispatchers.IO) { delete(id) }
                 return UploadComplete.ChecksumMismatch
             }
             val result = vault.finishUpload(uploader, partial.name, head, temp, partial.size, sha256, keepLocation)
-            val keep = result is IngestResult.Rejected && result.reason is RejectReason.LocationNotRemovable
+            val keep =
+                result is IngestResult.Rejected &&
+                    (result.reason is RejectReason.LocationNotRemovable || result.reason == RejectReason.StorageFull)
             if (!keep) withContext(Dispatchers.IO) { delete(id) }
             if (result is IngestResult.Created) {
                 gate.withLock {
@@ -275,10 +297,25 @@ class ChunkedUploads internal constructor(
 
     internal suspend fun reservation(): Reservation = gate.withLock { reservationLocked() }
 
-    private suspend fun reservationLocked(): Reservation =
+    /**
+     * Führt [block] mit der Belegung aller Teilstände außer [except] aus. So lange beginnt kein Stück und kein Upload, die
+     * Übernahme einer Datei kann also prüfen und buchen, ohne dass dazwischen Platz vergeben wird.
+     */
+    internal suspend fun <T> withReservation(
+        except: Path,
+        block: suspend (Reservation) -> T,
+    ): T = gate.withLock { block(reservationLocked(except)) }
+
+    private suspend fun reservationLocked(except: Path? = null): Reservation =
         withContext(Dispatchers.IO) {
-            val open = openPartials()
-            Reservation(open.sumOf { it.size }, open.sumOf { it.size - it.written })
+            var total = 0L
+            var unwritten = 0L
+            openPartials().filter { part(it.id) != except }.forEach {
+                val end = max(it.written, running[it.id] ?: 0)
+                total += end
+                unwritten += end - it.written
+            }
+            Reservation(total, unwritten)
         }
 
     /**
@@ -297,8 +334,14 @@ class ChunkedUploads internal constructor(
 
     private suspend fun lock(id: String): Boolean = gate.withLock { busy.add(id) }
 
+    /** Auch nach einem Abbruch der Anfrage, sonst bliebe der Upload belegt. */
     private suspend fun unlock(id: String) {
-        gate.withLock { busy.remove(id) }
+        withContext(NonCancellable) {
+            gate.withLock {
+                busy.remove(id)
+                running.remove(id)
+            }
+        }
     }
 
     private fun part(id: String): Path = storage.partialPath(id)
