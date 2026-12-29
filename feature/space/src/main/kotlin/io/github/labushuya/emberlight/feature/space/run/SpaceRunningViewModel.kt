@@ -223,9 +223,15 @@ class SpaceRunningViewModel
             controller.end()
         }
 
-        /** Bricht den wartenden Start ab. Ohne Bestätigung: Es ist dabei nichts gelaufen, und der Space wird nur Entwurf. */
-        fun cancelQueuedStart() {
-            controller.cancelQueuedStart()
+        /**
+         * Bricht den Hotspot-Start oder den wartenden Start ab. Ohne Bestätigung: Es ist dabei noch nichts gelaufen.
+         */
+        fun cancelStart() {
+            if (state.value.runState is RunState.Starting) {
+                controller.cancelHotspotStart()
+            } else {
+                controller.cancelQueuedStart()
+            }
         }
 
         /**
@@ -282,6 +288,10 @@ class SpaceRunningViewModel
 
         fun restartHotspot() {
             controller.restartHotspot()
+        }
+
+        fun switchToWifi() {
+            controller.switchToWifi()
         }
 
         /** Der Hinweis zur Pause ist gesehen. */
