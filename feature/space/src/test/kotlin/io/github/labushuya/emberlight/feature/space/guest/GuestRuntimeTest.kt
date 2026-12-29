@@ -1,9 +1,11 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
+import android.net.Uri
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.TransferStatus
 import io.github.labushuya.emberlight.share.client.UploadSource
 import io.github.labushuya.emberlight.share.client.WifiEvent
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -13,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /** Dienst und Zwischenspeicher folgen dem Aufenthalt (ADR 0033). */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +110,26 @@ class GuestRuntimeTest {
                 .status,
         )
         assertEquals(0, harness.links.content.transfers)
+    }
+
+    @Test
+    fun aSelectionStillBeingReadWhenTheGuestLeavesIsDropped() {
+        harness.runtime
+        harness.join()
+        val picked = File(harness.context.cacheDir, "auswahl.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        var unreadable: Int? = null
+
+        // Das Lesen läuft nebenher; fortgesetzt wird erst, wenn der Haupt-Thread wieder arbeitet.
+        harness.scope.launch { unreadable = harness.runtime.upload(listOf(Uri.fromFile(picked))) }
+        harness.session.leave()
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (unreadable == null && System.nanoTime() < deadline) harness.idle()
+
+        assertEquals(0, unreadable)
+        assertTrue(
+            harness.runtime.transfers.transfers.value
+                .isEmpty(),
+        )
     }
 
     @Test

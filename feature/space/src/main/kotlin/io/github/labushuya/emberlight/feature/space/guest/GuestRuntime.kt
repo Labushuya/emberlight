@@ -104,7 +104,11 @@ class GuestRuntime internal constructor(
 
     /** Nur was der Nutzer ausgewählt hat. Liefert die Zahl der Dateien, die sich nicht lesen ließen. */
     suspend fun upload(uris: List<Uri>): Int {
+        val selectedFor = session.spaceId
         val sources: List<UploadSource?> = withContext(Dispatchers.IO) { uris.map { uploadSourceOf(context, it) } }
+        // Während des Lesens verlassen, beendet oder woanders beigetreten: Die Auswahl verfällt.
+        val state = session.state.value
+        if (session.spaceId != selectedFor || state is GuestState.Idle || state is GuestState.Ended) return 0
         transfers.upload(sources.filterNotNull())
         return sources.count { it == null }
     }
