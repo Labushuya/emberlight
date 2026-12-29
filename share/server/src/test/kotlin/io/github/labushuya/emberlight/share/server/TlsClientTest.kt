@@ -14,6 +14,8 @@ import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
 import io.github.labushuya.emberlight.share.space.participants.Credential
 import io.github.labushuya.emberlight.share.space.participants.Secrets
+import io.github.labushuya.emberlight.share.space.preview.AndroidPreviewRenderer
+import io.github.labushuya.emberlight.share.space.preview.PreviewRenderer
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -50,6 +53,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.concurrent.thread
 
@@ -74,6 +79,9 @@ class TlsClientTest {
     private val guestToken = "tok-guest-tls-0123456789"
     private val guestId = ParticipantId.generate()
 
+    /** Hält den Abschluss eines Video-Uploads an, solange ein Test das will. */
+    private val renderer = HoldingRenderer()
+
     /** Im Test steht die normale Verbindung für das Netz des Gastgebers. */
     private val testNetwork = BoundNetwork { url -> url.openConnection(Proxy.NO_PROXY) }
 
@@ -89,6 +97,7 @@ class TlsClientTest {
                 LIMITS,
                 StorageProbe { Long.MAX_VALUE / 4 },
                 InviteSecretCipherFake(),
+                renderer,
             )
         runBlocking { vault.registerParticipant(guestId, "Gast", Role.GUEST, Secrets.hashHex(guestToken)) }
         access = testAccess(vault, spaceId, listOf(Credential(Secrets.hashHex(guestToken), guestId, Role.GUEST)))
@@ -136,7 +145,17 @@ class TlsClientTest {
         port: Int = tlsPort,
         fingerprint: String = identity.fingerprint,
         token: String = guestToken,
-    ) = SpaceClient(testNetwork, "127.0.0.1", port, fingerprint, token, retryDelayMillis = 20).also { clients.add(it) }
+        readTimeoutMillis: Int = 30_000,
+        retryDelayMillis: Long = 20,
+    ) = SpaceClient(
+        testNetwork,
+        "127.0.0.1",
+        port,
+        fingerprint,
+        token,
+        readTimeoutMillis = readTimeoutMillis,
+        retryDelayMillis = retryDelayMillis,
+    ).also { clients.add(it) }
 
     private fun failureOf(block: suspend () -> Unit): Throwable? =
         runCatching { runBlocking { withTimeout(TIMEOUT_MS) { block() } } }.exceptionOrNull()
@@ -281,6 +300,44 @@ class TlsClientTest {
             client().download(done.id, sink)
             assertArrayEquals(video.sha256(), sink.sha256())
         }
+
+    @Test
+    fun aCompletionSlowerThanTheReadTimeoutStillEndsInSuccess() =
+        completionHeld(holdMillis = 4_000, retryDelayMillis = 20)
+
+    @Test
+    fun aLostAnswerToTheCompletionDoesNotSendTheFileAgain() =
+        completionHeld(holdMillis = 1_500, retryDelayMillis = 2_000)
+
+    /**
+     * Der Abschluss dauert [holdMillis], länger als das Lesezeitlimit des Clients. Der Gastgeber arbeitet weiter; der
+     * Client wartet auf dessen Ergebnis, statt aufzugeben oder die Datei erneut zu senden.
+     */
+    private fun completionHeld(
+        holdMillis: Long,
+        retryDelayMillis: Long,
+    ) = runBlocking {
+        val video = SyntheticMp4(64L shl 10)
+        val release = CountDownLatch(1)
+        renderer.hold = release
+        val releaser =
+            launch(Dispatchers.IO) {
+                delay(holdMillis)
+                release.countDown()
+            }
+
+        val done =
+            client(readTimeoutMillis = 1_000, retryDelayMillis = retryDelayMillis)
+                .upload("v.mp4", video.size, FINGERPRINT) { video.open() }
+        releaser.join()
+
+        val sink = DigestSink()
+        client().download(done.id, sink)
+        assertArrayEquals(video.sha256(), sink.sha256())
+        val items = client().media().items
+        assertEquals(1, items.size)
+        assertEquals("Stücke erneut gesendet: $log", 1, log.count { it.startsWith("req method=PUT") })
+    }
 
     @Test
     fun aLargeFileGoesBothWaysWithoutBeingHeldInMemory() =
@@ -581,6 +638,22 @@ private class DigestSink(
     }
 
     fun sha256(): ByteArray = (digest.clone() as MessageDigest).digest()
+}
+
+private class HoldingRenderer(
+    private val delegate: PreviewRenderer = AndroidPreviewRenderer(),
+) : PreviewRenderer by delegate {
+    @Volatile
+    var hold: CountDownLatch? = null
+
+    override fun videoCodec(source: File): String? {
+        hold?.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS)
+        return delegate.videoCodec(source)
+    }
+
+    private companion object {
+        const val HOLD_LIMIT_SECONDS = 60L
+    }
 }
 
 /** Bricht nach [limit] Bytes ab, wie ein verlorenes Netz. */
