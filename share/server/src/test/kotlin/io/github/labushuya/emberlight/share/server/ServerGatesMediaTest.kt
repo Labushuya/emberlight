@@ -24,4 +24,18 @@ class ServerGatesMediaTest {
         assertTrue(gates.tryEnterRequest())
         assertFalse(gates.tryEnterRequest())
     }
+
+    @Test
+    fun inviteRequestsAreLimitedPerAddressAndInTotalAndFreedOnLeave() {
+        val gates = ServerGates()
+        repeat(ServerGates.INVITES_PER_ADDRESS) { assertTrue(gates.tryEnterInvite("a")) }
+        assertFalse(gates.tryEnterInvite("a"))
+        var others = ServerGates.INVITE_LIMIT - ServerGates.INVITES_PER_ADDRESS
+        while (others > 0) assertTrue(gates.tryEnterInvite("b${others--}"))
+        assertFalse(gates.tryEnterInvite("c"))
+
+        gates.leaveInvite("a")
+
+        assertTrue(gates.tryEnterInvite("c"))
+    }
 }

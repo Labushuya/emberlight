@@ -237,6 +237,9 @@ Die Browser-Tests decken Fortschritt, Warteschlange, Dublette, Vorabprüfung ohn
 - [ ] **7.13 Ende während des Uploads.** Handlung: Den Space beenden, während ein Upload wartet. Erwartet: Die Ende-Ansicht zeigt die Uhrzeit des Endes. Die Zeit stimmt mit der Stoppzeit auf dem Gastgeber-Handy überein, sofern der Gast das Ende über die Abfrage erfährt (ADR 0014, Nachtrag endedAt). *(seit 3.5b; die Abweichung beim manuellen Beenden ist durch den Nachlauf behoben, Gerät offen)*
 - [ ] **7.14 Seite offen lassen.** Handlung: Während eines Uploads den Browser in den Hintergrund schalten. Erwartet: Der Hinweis „Bitte die Seite offen lassen …“ ist sichtbar, nach dem Zurückkehren laufen die Uploads weiter oder melden einen Fehler. *(seit 3.5b, Verhalten des Browsers)*
 - [ ] **7.15 Eigene Uploads zurückziehen.** Handlung: Den eigenen Upload zurückziehen. Erwartet: Kurze Bestätigung, danach verschwindet der Upload. Fremde Uploads lassen sich nicht zurückziehen. *(seit 3.5a-3, Designentscheidung (e))*
+- [ ] **7.16 Endung folgt dem Inhalt.** Handlung: Ein JPEG-Foto in „test.exe“ umbenennen, am PC hochladen, wieder herunterladen und in die Galerie übernehmen. Erwartet: Beide Male heißt die Datei „test.jpg“. *(Server-Härtung 29.12.2026, `UploadFileNameTest`, `SpaceApiTest`, `SpaceExporterTest`; Gerät offen)*
+- [ ] **7.17 [Entwickler] Langsame und stillstehende Körper.** Handlung: `JoinBodySocketTest` und die Tests `slowButSteadyUploadIsStored` und `stalledUploadIsAbortedAsIdleAndLeavesNoFile` in `UploadSocketTest` ausführen. Erwartet: Alle grün. *(Server-Härtung 29.12.2026)*
+- [ ] **7.18 [Entwickler] Falsche Einladungen sperren keine fremden Gäste.** Handlung: `JoinLimiterTest` ausführen. Erwartet: Alle grün; nach 60 Fehlversuchen anderer Adressen bleibt eine Adresse ohne Fehlversuch frei, eine mit Fehlversuch ist gesperrt. *(Server-Härtung 29.12.2026)*
 
 ## 8 Gastgeber-Upload und Medien in der App (3.5c umgesetzt, Gerätetests offen)
 
@@ -416,7 +419,7 @@ Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControl
 - [ ] **15.3 Mobile Daten.** Handlung: Beim Hosten beim Gastgeber eine Internetseite öffnen. Erwartet: lädt über Mobilfunk.
 - [x] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
 - [ ] **15.5 Standort aus (bis Android 12).** Erwartet: Pflicht-Punkt „Standort eingeschaltet“ ist offen.
-- [ ] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
+- [x] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
 - [x] **15.7 WLAN am Gastgeber aus.** Geräteabhängig. Xperia 1 IV (Android 14): „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen. Note 20 Ultra (Android 10): Der Hotspot läuft weiter, der Gast erreicht den Space, es erscheint nur der Hinweis zum eigenen WLAN.
 - [x] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
 - [x] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
@@ -443,3 +446,11 @@ Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1
 - Vorhandenes WLAN (Regression): Start, Browser-Gast, Upload, Ende auf beiden Geräten. Chrome warnt beim Gast einmal vor der http-Adresse („Weiter zur Website“).
 - Bildschirm aus (nur Xperia 1 IV als Gastgeber, am Ladekabel): 10 Minuten, 40 von 40 Zugriffen erfolgreich. Akkubetrieb ohne Ladekabel ist nicht geprüft.
 - Behoben nach Paket 4.2 (siehe 4.31): Bei einem unterbrochenen Space (App-Prozess beendet) hatte „Space beenden“ keine Wirkung. Im Hotspot-Modus setzt die App nie von selbst fort, der Zustand tritt dort also eher auf.
+
+Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) als Gastgeber, Note 20 Ultra und Xperia 1 IV als Gäste (Einzelheiten: [MESSUNG-M4.md](MESSUNG-M4.md), Abschnitt 8):
+
+- 15.1, 15.4: wie erwartet. 15.2: Beitritt, Upload und Download auf beiden Gästen (ohne Kamera und Dateiauswahl).
+- 15.3: HTTPS-Anfragen über Mobilfunk 120 von 120 (per adb, keine Seite im Browser geöffnet).
+- 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund mit zwei Gästen je 120 von 120, gesperrtes Gerät 10 Minuten 40 von 40.
+- 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
+- 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.

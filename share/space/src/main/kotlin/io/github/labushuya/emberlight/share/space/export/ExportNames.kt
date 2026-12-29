@@ -1,5 +1,7 @@
 package io.github.labushuya.emberlight.share.space.export
 
+import io.github.labushuya.emberlight.share.space.UploadFileName
+
 /**
  * Namen für die Übernahme in die Galerie (Paket 3.7, ADR 0022). Reine Funktionen ohne Android.
  *
@@ -10,9 +12,7 @@ object ExportNames {
     const val ROOT_FOLDER = "Emberlight"
 
     private const val MAX_FOLDER_CHARS = 80
-    private const val MAX_FILE_CHARS = 120
     private const val FALLBACK_FOLDER = "Space"
-    private const val FALLBACK_FILE = "Medium"
 
     /** Zeichen, die auf Android-Dateisystemen (FAT, exFAT, Scoped Storage) nicht vorkommen dürfen. */
     private val FORBIDDEN = Regex("[/\\\\:*?\"<>|\\p{Cntrl}]")
@@ -36,26 +36,13 @@ object ExportNames {
     }
 
     /**
-     * Dateiname aus dem Originalnamen. Ohne Pfadanteile, ohne verbotene Zeichen, mit der Endung unverändert, wenn sie
-     * vorhanden ist. Ein leerer Name wird zu „Medium“ mit [extension] (ohne Punkt), falls angegeben.
+     * Dateiname aus dem Originalnamen: ohne Pfadanteile, bereinigt und mit der Endung des erkannten Typs [mime]
+     * (siehe [UploadFileName.forType]). Gilt auch für Namen aus älteren Uploads.
      */
     fun fileName(
         originalName: String,
-        extension: String?,
-    ): String {
-        val base = originalName.substringAfterLast('/').substringAfterLast('\\')
-        val cleaned =
-            base
-                .replace(WHITESPACE, " ")
-                .replace(FORBIDDEN, "_")
-                .trim(' ', '.')
-                .take(MAX_FILE_CHARS)
-                .trim(' ', '.')
-        if (cleaned.isEmpty()) {
-            return if (extension.isNullOrEmpty()) FALLBACK_FILE else "$FALLBACK_FILE.$extension"
-        }
-        return cleaned
-    }
+        mime: String,
+    ): String = UploadFileName.forType(originalName.substringAfterLast('/').substringAfterLast('\\'), mime)
 
     /**
      * Macht [base] eindeutig gegen [taken]. Ist der Name frei, bleibt er. Sonst wird „ (2)“, „ (3)“ usw. vor der Endung

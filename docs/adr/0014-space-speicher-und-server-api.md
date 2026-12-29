@@ -87,7 +87,8 @@ Jede Anfrage durchläuft zuerst die Prüfungen aus ADR 0013: Host, Netz, Authori
   - führende Punkte entfernen
   - auf 120 Zeichen kürzen
   - leer nach Bereinigung: `datei`
-  - Der bereinigte Name steht nur in `original_name` und in `Content-Disposition`.
+  - Der bereinigte Name steht nur in `original_name`, in `Content-Disposition` und als Name in der Galerie.
+  - Seit dem 29.12.2026 folgt die Endung dem erkannten Typ und die Bereinigung ist strenger (ADR 0013, Nachtrag).
 - `Content-Length` ist optional. Ist es größer als das Byte-Limit, kommt sofort `413`. In jedem Fall zählt der Server die gelesenen Bytes und bricht beim Limit ab (`413`, Teildatei gelöscht).
 - Antwort `201`: `{"id":"…","type":"image/jpeg","size":12345,"duplicate":false,"warning":null}`. Bei Dedupe `200` mit `duplicate: true` und der vorhandenen ID. Der Uploader ist der erste.
 - `warning`: `"storage_80"`, sobald der Space mindestens 80 % seines Limits belegt. Sonst `null`.
