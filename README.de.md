@@ -5,7 +5,7 @@
 **Eine private Foto- und Video-Galerie für Veranstaltungen. Dein Handy ist der Server, kein fremder Dienst.**
 
 <img alt="Status: Vorab-Version" src="https://img.shields.io/badge/Status-Vorab--Version-ff8a3d?style=flat-square">
-<img alt="Android 8 oder neuer" src="https://img.shields.io/badge/Android-8%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+<img alt="Android 10 oder neuer" src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
 <img alt="Keine Cloud" src="https://img.shields.io/badge/Cloud-keine-2a1410?style=flat-square">
 <img alt="Lizenz GPL-3.0-or-later" src="https://img.shields.io/badge/Lizenz-GPL--3.0--or--later-8b2635?style=flat-square">
 
@@ -131,7 +131,7 @@ flowchart LR
 3. Das Signaturzertifikat prüfen: `apksigner verify --print-certs emberlight-vX.Y.Z.apk` aus den Android-Build-Tools. Der SHA-256-Digest muss `633d1c795eb14f06d02b3e985baf4b0d0e8a34b1d2471928fa2e060e93bd1e36` sein.
 4. Auf dem Gerät öffnen. Android erlaubt die Installation aus unbekannten Quellen dafür einmalig.
 
-Voraussetzung ist Android 8.0 oder neuer.
+Voraussetzung ist Android 10 oder neuer.
 
 **Vorab-Versionen:** Die aktuelle ist `v0.3.0-alpha.2`. Bitte **`v0.3.0-alpha.1` nicht mehr verwenden**. Dort blieb bei manchen Kamerafotos (zum Beispiel von Honor-Handys) der Standort erhalten. Das ist in alpha.2 behoben. Ein Update von alpha.1 auf alpha.2 ist möglich, die Datenbank wird übernommen. Ein Rückschritt auf eine ältere Version geht nur per Deinstallation, dabei gehen die Space-Daten verloren.
 

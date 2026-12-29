@@ -33,7 +33,6 @@ feature/space/src/main/AndroidManifest.xml receiver android:exported=false andro
 feature/space/src/main/AndroidManifest.xml service android:foregroundServiceType=dataSync android:name=androidx.work.impl.foreground.SystemForegroundService tools:node=merge
 feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE
 feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE_DATA_SYNC
-share/export/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=28 android:name=android.permission.WRITE_EXTERNAL_STORAGE
 share/network/src/main/AndroidManifest.xml uses-feature android:name=android.hardware.wifi android:required=false
 share/network/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=32 android:name=android.permission.ACCESS_COARSE_LOCATION
 share/network/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=32 android:name=android.permission.ACCESS_FINE_LOCATION

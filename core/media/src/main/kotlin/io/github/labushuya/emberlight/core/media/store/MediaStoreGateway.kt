@@ -51,8 +51,8 @@ internal class ContentResolverMediaStoreGateway
             val cursor =
                 context.contentResolver.query(
                     collection,
-                    MediaStoreQuery.projection(type, sdkInt),
-                    MediaStoreQuery.selection(sdkInt),
+                    MediaStoreQuery.projection(type),
+                    MediaStoreQuery.selection(),
                     null,
                     null,
                 ) ?: return emptyList()
@@ -95,30 +95,12 @@ internal class ContentResolverMediaStoreGateway
                 awaitClose { resolver.unregisterContentObserver(observer) }
             }
 
-        /**
-         * Collection-URI je Typ. Ab API 29 über `VOLUME_EXTERNAL`, also alle externen Volumes. Davor
-         * `EXTERNAL_CONTENT_URI`.
-         */
-        private fun collectionUri(type: MediaType): Uri {
-            val allVolumes = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            return when (type) {
-                MediaType.IMAGE -> {
-                    if (allVolumes) {
-                        MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                    } else {
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    }
-                }
-
-                MediaType.VIDEO -> {
-                    if (allVolumes) {
-                        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                    } else {
-                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                    }
-                }
+        /** Collection-URI je Typ über `VOLUME_EXTERNAL`, also alle externen Volumes. */
+        private fun collectionUri(type: MediaType): Uri =
+            when (type) {
+                MediaType.IMAGE -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                MediaType.VIDEO -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
             }
-        }
     }
 
 /**

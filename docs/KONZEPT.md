@@ -142,7 +142,7 @@ Grundsätze; Details folgen als ADR in Meilenstein 3.
 
 ### Plattform und Sprache
 
-- Android 8 (API 26) oder neuer.
+- Android 10 (API 29) oder neuer ([ADR 0030](adr/0030-mindestens-android-10.md), 29.12.2026). Bis dahin galt Android 8.
 - iOS vielleicht später oder gar nicht. Die Gäste-Webseite deckt iPhones von Anfang an ab.
 - Texte Deutsch und Englisch.
 

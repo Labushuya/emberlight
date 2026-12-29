@@ -11,7 +11,6 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -59,9 +58,9 @@ interface PreviewRenderer {
 }
 
 /**
- * Umsetzung mit den Plattformdekodern. Ab API 28 [ImageDecoder] mit Zielgröße (dekodiert bereits subsampled und richtet
- * nach EXIF aus). Darunter [BitmapFactory] mit `inSampleSize` und Ausrichtung per [ExifInterface]. HEIC und HEIF brauchen
- * API 28, AVIF laut Plattform API 31. Darunter gibt es `failed` ohne Dekodierversuch.
+ * Umsetzung mit den Plattformdekodern. [ImageDecoder] mit Zielgröße (dekodiert bereits subsampled und richtet nach EXIF
+ * aus), als Rückfall [BitmapFactory] mit `inSampleSize` und Ausrichtung per [ExifInterface]. AVIF braucht laut Plattform
+ * API 31. Darunter gibt es `failed` ohne Dekodierversuch.
  */
 class AndroidPreviewRenderer : PreviewRenderer {
     override fun renderImage(
@@ -131,15 +130,10 @@ class AndroidPreviewRenderer : PreviewRenderer {
         }
     }
 
-    private fun platformCanDecode(mime: String): Boolean =
-        when (mime) {
-            "image/heic", "image/heif" -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-            "image/avif" -> Build.VERSION.SDK_INT >= AVIF_MIN_SDK
-            else -> true
-        }
+    private fun platformCanDecode(mime: String): Boolean = mime != "image/avif" || Build.VERSION.SDK_INT >= AVIF_MIN_SDK
 
     /**
-     * Dekodiert ein Bild. Ab API 28 zuerst [ImageDecoder]. Schlägt er fehl, versucht es [BitmapFactory] mit
+     * Dekodiert ein Bild. Zuerst [ImageDecoder]. Schlägt er fehl, versucht es [BitmapFactory] mit
      * `inSampleSize` und EXIF-Ausrichtung (Hotfix 2: Rückfall, wenn der Plattformdekoder ein Kamerafoto ablehnt).
      * Ein Pixellimit wird nie durch den Rückfall umgangen. Scheitern beide, liefert die Funktion [RenderFailure].
      */
@@ -147,19 +141,16 @@ class AndroidPreviewRenderer : PreviewRenderer {
         source: File,
         longEdge: Int,
     ): Bitmap {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                return decodeWithImageDecoder(source, longEdge) ?: throw RenderFailure("image_decoder_null")
-            } catch (limit: PixelLimitExceededException) {
-                throw RenderFailure("pixel_limit")
-            } catch (failure: Exception) {
-                logStage("image_decoder", failure)
-            }
+        try {
+            return decodeWithImageDecoder(source, longEdge) ?: throw RenderFailure("image_decoder_null")
+        } catch (limit: PixelLimitExceededException) {
+            throw RenderFailure("pixel_limit")
+        } catch (failure: Exception) {
+            logStage("image_decoder", failure)
         }
         return decodeWithBitmapFactory(source, longEdge) ?: throw RenderFailure("bitmap_factory_null")
     }
 
-    @RequiresApi(Build.VERSION_CODES.P)
     private fun decodeWithImageDecoder(
         source: File,
         longEdge: Int,
@@ -242,12 +233,7 @@ class AndroidPreviewRenderer : PreviewRenderer {
         seekMicros: Long,
         width: Int,
         height: Int,
-    ): Bitmap? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            retriever.getScaledFrameAtTime(seekMicros, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
-        } else {
-            retriever.getFrameAtTime(seekMicros, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        }
+    ): Bitmap? = retriever.getScaledFrameAtTime(seekMicros, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
 
     /** Dreht um die Gradzahl, wenn der Frame noch im Rohformat vorliegt. */
     private fun rotate(

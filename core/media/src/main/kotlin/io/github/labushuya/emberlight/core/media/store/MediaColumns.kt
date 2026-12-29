@@ -6,10 +6,9 @@ import io.github.labushuya.emberlight.core.media.model.MediaType
 /**
  * Spaltennamen für MediaStore (siehe ADR 0007).
  *
- * Die Namen `DATE_TAKEN`, `BUCKET_ID`, `BUCKET_DISPLAY_NAME`, `ORIENTATION`, `DURATION`, `IS_PENDING`,
- * `RELATIVE_PATH` und `VOLUME_NAME` sind in `MediaStore.MediaColumns` erst ab API 29 deklariert. Vor API 29 stehen
- * dieselben Namen in `ImageColumns` und `VideoColumns`. Eigene Strings mit identischen Werten vermeiden
- * NewApi-Warnungen bei minSdk 26. Die übrigen Namen kommen direkt aus MediaStore und sind ab API 26 verfügbar.
+ * `DATE_TAKEN`, `BUCKET_ID`, `BUCKET_DISPLAY_NAME`, `ORIENTATION`, `DURATION`, `IS_PENDING`, `RELATIVE_PATH` und
+ * `VOLUME_NAME` stehen als eigene Strings mit den Werten der gleichnamigen `MediaStore`-Spalten hier, der Rest kommt
+ * direkt aus MediaStore.
  */
 internal object MediaColumnNames {
     val ID: String = MediaStore.MediaColumns._ID
@@ -31,19 +30,10 @@ internal object MediaColumnNames {
     const val IS_PENDING = "is_pending"
 }
 
-/** Projektion und Selektion je Collection und SDK-Level. Reine Funktionen, damit sie ohne Gerät testbar sind. */
+/** Projektion und Selektion je Collection. Reine Funktionen, damit sie ohne Gerät testbar sind. */
 internal object MediaStoreQuery {
-    /** Ab API 29 gibt es `IS_PENDING`. Einträge, die gerade geschrieben werden, werden ausgeblendet. */
-    private const val API_SCOPED_COLUMNS = 29
-
-    /**
-     * Spalten für Bilder und Videos. Optionale Spalten gibt es nur ab bestimmten API-Levels (Video-Orientierung,
-     * relative Pfade, Volume). Der Cursor liest sie tolerant, siehe Gateway.
-     */
-    fun projection(
-        type: MediaType,
-        sdkInt: Int,
-    ): Array<String> =
+    /** Spalten für Bilder und Videos. Der Cursor liest optionale Spalten tolerant, siehe Gateway. */
+    fun projection(type: MediaType): Array<String> =
         buildList {
             add(MediaColumnNames.ID)
             add(MediaColumnNames.DISPLAY_NAME)
@@ -63,26 +53,17 @@ internal object MediaStoreQuery {
 
                 MediaType.VIDEO -> {
                     add(MediaColumnNames.DURATION)
-                    if (sdkInt >= API_SCOPED_COLUMNS) add(MediaColumnNames.ORIENTATION)
+                    add(MediaColumnNames.ORIENTATION)
                 }
             }
-            if (sdkInt >= API_SCOPED_COLUMNS) {
-                add(MediaColumnNames.RELATIVE_PATH)
-                add(MediaColumnNames.VOLUME_NAME)
-            }
+            add(MediaColumnNames.RELATIVE_PATH)
+            add(MediaColumnNames.VOLUME_NAME)
         }.toTypedArray()
 
     /**
-     * Selektion: ab API 29 ohne Einträge, die noch geschrieben werden (`IS_PENDING = 1`). Der Papierkorb ist ab
-     * API 30 standardmäßig ausgeblendet. Ohne `QUERY_ARG_MATCH_TRASHED` liefert MediaStore ihn nicht, deshalb setzt
-     * die App dafür keine eigene Bedingung.
+     * Selektion: ohne Einträge, die noch geschrieben werden (`IS_PENDING = 1`). Der Papierkorb ist ab API 30
+     * standardmäßig ausgeblendet. Ohne `QUERY_ARG_MATCH_TRASHED` liefert MediaStore ihn nicht, deshalb setzt die App
+     * dafür keine eigene Bedingung.
      */
-    fun selection(sdkInt: Int): String? =
-        if (sdkInt >=
-            API_SCOPED_COLUMNS
-        ) {
-            "${MediaColumnNames.IS_PENDING} = 0"
-        } else {
-            null
-        }
+    fun selection(): String = "${MediaColumnNames.IS_PENDING} = 0"
 }
