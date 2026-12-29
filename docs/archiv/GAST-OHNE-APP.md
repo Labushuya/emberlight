@@ -41,6 +41,8 @@ Voraussetzungen: JDK 17 (Gradle) und JDK 21 (Robolectric), Android SDK (`ANDROID
 
 Ohne Chrome oder Node überspringt `browserTest` lokal; mit `CI=true` schlägt er fehl. Ein grüner Lauf ohne `CI=true` belegt deshalb nur dann etwas, wenn die Testberichte keine übersprungenen Fälle zeigen.
 
+Beim Archivieren geprüft (29.12.2026, Windows, Commit `4d24788`, mit `CI=true`): `assembleDebug` baut, `:share:server:testDebugUnitTest` 322 von 322 und `browserTest` 19 von 19 grün, nichts übersprungen. Das volle `check` (Lint, Screenshots, Coverage, übrige Module) lief dabei nicht.
+
 ## Am Gerät geprüft
 
 Geräte: Galaxy Note 20 Ultra (Android 10), Xperia 1 IV (Android 14), Honor Magic V2 (Android 16). Gesteuert per adb und Chrome-DevTools, Testdateien in der Seite erzeugt, kein QR-Code mit einer Kamera gescannt.
