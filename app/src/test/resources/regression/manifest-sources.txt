@@ -1,0 +1,52 @@
+app/src/benchmark/AndroidManifest.xml application
+app/src/benchmark/AndroidManifest.xml profileable android:shell=true
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_START
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STATUS
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STOP
+app/src/devtools/AndroidManifest.xml application
+app/src/devtools/AndroidManifest.xml intent-filter
+app/src/devtools/AndroidManifest.xml receiver android:exported=true android:name=.debugserver.DebugServerReceiver android:permission=android.permission.DUMP tools:ignore=ExportedReceiver
+app/src/main/AndroidManifest.xml action android:name=android.intent.action.MAIN
+app/src/main/AndroidManifest.xml activity android:exported=true android:name=.MainActivity android:theme=@style/Theme.Emberlight.Starting
+app/src/main/AndroidManifest.xml application android:allowBackup=false android:dataExtractionRules=@xml/data_extraction_rules android:fullBackupContent=false android:icon=@mipmap/ic_launcher android:label=@string/app_name android:name=.EmberlightApplication android:roundIcon=@mipmap/ic_launcher_round android:supportsRtl=true android:theme=@style/Theme.Emberlight
+app/src/main/AndroidManifest.xml category android:name=android.intent.category.LAUNCHER
+app/src/main/AndroidManifest.xml intent-filter
+app/src/main/AndroidManifest.xml uses-permission android:name=android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+core/media/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=32 android:name=android.permission.READ_EXTERNAL_STORAGE
+core/media/src/main/AndroidManifest.xml uses-permission android:name=android.permission.READ_MEDIA_IMAGES
+core/media/src/main/AndroidManifest.xml uses-permission android:name=android.permission.READ_MEDIA_VIDEO
+core/media/src/main/AndroidManifest.xml uses-permission android:name=android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+feature/space/src/main/AndroidManifest.xml application
+feature/space/src/main/AndroidManifest.xml package android:name=com.asus.mobilemanager
+feature/space/src/main/AndroidManifest.xml package android:name=com.coloros.safecenter
+feature/space/src/main/AndroidManifest.xml package android:name=com.evenwell.powersaving.g3
+feature/space/src/main/AndroidManifest.xml package android:name=com.hihonor.systemmanager
+feature/space/src/main/AndroidManifest.xml package android:name=com.huawei.systemmanager
+feature/space/src/main/AndroidManifest.xml package android:name=com.iqoo.secure
+feature/space/src/main/AndroidManifest.xml package android:name=com.miui.securitycenter
+feature/space/src/main/AndroidManifest.xml package android:name=com.oneplus.security
+feature/space/src/main/AndroidManifest.xml package android:name=com.oppo.safe
+feature/space/src/main/AndroidManifest.xml package android:name=com.samsung.android.lool
+feature/space/src/main/AndroidManifest.xml package android:name=com.vivo.permissionmanager
+feature/space/src/main/AndroidManifest.xml queries
+feature/space/src/main/AndroidManifest.xml receiver android:exported=false android:name=io.github.labushuya.emberlight.feature.space.retention.RetentionReceiver
+feature/space/src/main/AndroidManifest.xml service android:foregroundServiceType=dataSync android:name=androidx.work.impl.foreground.SystemForegroundService tools:node=merge
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE_DATA_SYNC
+share/export/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=28 android:name=android.permission.WRITE_EXTERNAL_STORAGE
+share/network/src/main/AndroidManifest.xml uses-feature android:name=android.hardware.wifi android:required=false
+share/network/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=32 android:name=android.permission.ACCESS_COARSE_LOCATION
+share/network/src/main/AndroidManifest.xml uses-permission android:maxSdkVersion=32 android:name=android.permission.ACCESS_FINE_LOCATION
+share/network/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_NETWORK_STATE
+share/network/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_WIFI_STATE
+share/network/src/main/AndroidManifest.xml uses-permission android:name=android.permission.CHANGE_WIFI_STATE
+share/network/src/main/AndroidManifest.xml uses-permission android:name=android.permission.NEARBY_WIFI_DEVICES android:usesPermissionFlags=neverForLocation tools:ignore=UnusedAttribute
+share/server/src/main/AndroidManifest.xml application
+share/server/src/main/AndroidManifest.xml service android:exported=false android:foregroundServiceType=connectedDevice android:name=.SpaceServerService
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_LOCAL_NETWORK
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.CHANGE_NETWORK_STATE
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.INTERNET
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.POST_NOTIFICATIONS
+share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.WAKE_LOCK

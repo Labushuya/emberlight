@@ -1,0 +1,33 @@
+activity androidx.activity.ComponentActivity exported=true
+activity androidx.compose.ui.tooling.PreviewActivity exported=true
+activity io.github.labushuya.emberlight.MainActivity exported=true
+application allowBackup=false
+provider androidx.startup.InitializationProvider exported=false
+receiver androidx.profileinstaller.ProfileInstallReceiver exported=true
+receiver androidx.work.impl.background.systemalarm.RescheduleReceiver exported=false
+receiver androidx.work.impl.diagnostics.DiagnosticsReceiver exported=true
+receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=false
+receiver io.github.labushuya.emberlight.debugserver.DebugServerReceiver exported=true
+receiver io.github.labushuya.emberlight.feature.space.retention.RetentionReceiver exported=false
+service androidx.room.MultiInstanceInvalidationService exported=false
+service androidx.work.impl.background.systemjob.SystemJobService exported=true
+service androidx.work.impl.foreground.SystemForegroundService exported=false
+service io.github.labushuya.emberlight.share.server.SpaceServerService exported=false
+uses-permission android.permission.ACCESS_LOCAL_NETWORK
+uses-permission android.permission.ACCESS_NETWORK_STATE
+uses-permission android.permission.ACCESS_WIFI_STATE
+uses-permission android.permission.CHANGE_NETWORK_STATE
+uses-permission android.permission.CHANGE_WIFI_STATE
+uses-permission android.permission.FOREGROUND_SERVICE
+uses-permission android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+uses-permission android.permission.FOREGROUND_SERVICE_DATA_SYNC
+uses-permission android.permission.INTERNET
+uses-permission android.permission.NEARBY_WIFI_DEVICES
+uses-permission android.permission.POST_NOTIFICATIONS
+uses-permission android.permission.READ_MEDIA_IMAGES
+uses-permission android.permission.READ_MEDIA_VIDEO
+uses-permission android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+uses-permission android.permission.RECEIVE_BOOT_COMPLETED
+uses-permission android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+uses-permission android.permission.WAKE_LOCK
+uses-permission io.github.labushuya.emberlight.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
