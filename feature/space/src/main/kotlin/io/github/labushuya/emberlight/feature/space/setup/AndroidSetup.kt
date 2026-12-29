@@ -66,13 +66,10 @@ class AndroidSetupEnvironment(
     override val batteryIgnored: Boolean
         get() = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
-    // Ab API 28. Darunter ist die Frage nicht beantwortbar, der Punkt bleibt aus (ADR 0017, Restrisiken).
     override val backgroundRestricted: Boolean
-        get() =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-                context.getSystemService(ActivityManager::class.java).isBackgroundRestricted
+        get() = context.getSystemService(ActivityManager::class.java).isBackgroundRestricted
 
-    /** Standby-Stufe der App. Eingeschränkt heißt: Android drosselt sie stark (API 28 und neuer). */
+    /** Standby-Stufe der App. Eingeschränkt heißt: Android drosselt sie stark (ab API 30). */
     override val standbyRestricted: Boolean
         get() {
             // Die Konstante RESTRICTED gibt es erst ab API 30. Darunter erkennt die Prüfung die Stufe nicht (ADR 0017, Restrisiken).

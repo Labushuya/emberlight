@@ -44,6 +44,6 @@ class MissingMediaTypesTest {
     @Test
     fun beforeAndroid13NothingMissesEvenWithLegacyPermission() {
         assertEquals(emptySet<MediaType>(), missingMediaTypes(32, setOf(readExternal)))
-        assertEquals(emptySet<MediaType>(), missingMediaTypes(26, setOf(readExternal)))
+        assertEquals(emptySet<MediaType>(), missingMediaTypes(29, setOf(readExternal)))
     }
 }
