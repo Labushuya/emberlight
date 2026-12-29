@@ -6,6 +6,8 @@
 (function () {
   "use strict";
 
+  if (window.emberlightUnsupported) return;
+
   var STORAGE_PREFIX = "emberlight.guest:";
   var END_PREFIX = "emberlight.guest-end:";
   // Akzentfarbe aus der Vorschau. Nur ein Hex-Wert wird übernommen, kein freier CSS-Wert (ADR 0018).

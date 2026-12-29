@@ -6,6 +6,8 @@
 (function () {
   "use strict";
 
+  if (window.emberlightUnsupported) return;
+
   var core = window.emberlightGuest;
   var t = core.text;
 
@@ -284,8 +286,10 @@
   // Fehlerbehandlung
 
   function noteSuccess() {
+    var wasLost = state.failures > 0;
     state.failures = 0;
     el.lost.hidden = true;
+    if (wasLost && core.upload) core.upload.connectionBack();
   }
 
   /** Verbindung weg. Ist das Ende bekannt und vorbei, ist der Space beendet (ADR 0019, Abschnitt 6). */
@@ -1413,7 +1417,7 @@
     focusItem: function (id) {
       return focusItem(id);
     },
-    // Nur für Tests: sofort ein Abfragezyklus, wie der Timer ihn auslöst. Kein zusätzlicher Netzwerkzugriff.
+    // Sofort ein Abfragezyklus, wie der Timer ihn auslöst (nach einem Netzfehler beim Upload und in Tests).
     pollNow: function () {
       clearPollTimer();
       cycle();

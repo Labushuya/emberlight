@@ -12,8 +12,18 @@
       <p id="status" class="status"></p>
       <p id="live" class="sr-only" role="status" aria-live="polite"></p>
 
+      <div id="old-browser" class="lost" role="alert" hidden>
+        <p lang="de">Dieser Browser ist zu alt für diese Seite. Öffne den Link in einer aktuellen Version von Safari, Chrome oder Firefox.</p>
+        <p lang="en">This browser is too old for this page. Open the link in a current version of Safari, Chrome or Firefox.</p>
+      </div>
+      <noscript>
+        <p lang="de">Diese Seite braucht JavaScript.</p>
+        <p lang="en">This page needs JavaScript.</p>
+      </noscript>
+      <p id="embedded-hint" class="note" data-i18n="embeddedHint" hidden>This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome.</p>
+
       <div id="unreachable" hidden>
-        <p class="note" data-i18n="unreachableHint">Host not reachable. Are you on the same Wi-Fi? Is the host's app open?</p>
+        <p class="note" data-i18n="unreachableHint">Host not reachable. Are you on the same Wi-Fi? Is the host's app open? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</p>
         <button type="button" id="rejoin-button" class="secondary" data-i18n="rejoin">Join again</button>
       </div>
 
@@ -46,7 +56,7 @@
           <p id="extended-text"></p>
         </section>
 
-        <p id="lost" class="lost" hidden data-i18n="connectionLost">No connection to the space.</p>
+        <p id="lost" class="lost" hidden data-i18n="connectionLost">No connection to the space. It may have ended, or the host's phone is not reachable right now. Your downloads stay with you. We will try again automatically. If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</p>
 
         <div id="list-view">
           <div class="storage">
@@ -62,15 +72,17 @@
             <div id="drop-zone" class="drop">
               <button type="button" id="upload-pick" class="secondary" data-i18n="uploadPick" aria-describedby="drop-hint" disabled>Choose files</button>
               <p id="drop-hint" class="meta" data-i18n="uploadDropHint">On a PC you can also drop files here.</p>
+              <p class="meta" data-i18n="uploadScreenHint">While uploading, keep the screen on and this page open.</p>
             </div>
             <input id="file-input" class="sr-only" type="file" multiple accept="image/*,video/*" tabindex="-1" aria-hidden="true" disabled>
             <p id="upload-notice" class="warn"></p>
-            <p id="upload-keepopen" class="note" data-i18n="uploadKeepOpen" hidden>Please keep this page open until all uploads are done. Browsers pause background tabs.</p>
+            <p id="upload-keepopen" class="note" data-i18n="uploadKeepOpen" hidden>Keep the screen on and this page open until everything is done. Otherwise the browser stops the upload.</p>
             <div id="upload-total-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="uploadTotalLabel" aria-label="Upload progress" hidden>
               <i id="upload-total-fill"></i>
             </div>
             <p id="upload-total" class="meta"></p>
             <button type="button" id="upload-resume" class="secondary" data-i18n="uploadResume" hidden>Continue</button>
+            <button type="button" id="upload-retry-all" class="secondary" data-i18n="uploadRetryAll" hidden>Retry all failed</button>
             <ol id="upload-queue" class="q-list" tabindex="-1" data-i18n-aria="uploadQueueLabel" aria-label="Upload queue" hidden></ol>
           </section>
 
@@ -167,6 +179,7 @@
         </div>
       </div>
     </main>
+    <script src="/guest-check.js"></script>
     <script src="/guest-core.js"></script>
     <script src="/guest-space.js"></script>
     <script src="/guest-upload.js"></script>
