@@ -82,6 +82,15 @@ class SpaceHostActions
             return hostInvite.link(running, secret, hostName)
         }
 
+        /** Gäste, die sich seit einer Weile nicht gemeldet haben. Ohne laufenden Server keine Angabe. */
+        fun absentGuests(
+            spaceId: SpaceId,
+            participants: List<ParticipantInfo>,
+        ): Set<ParticipantId> =
+            runningFor(spaceId)
+                ?.absent(participants.filter { it.role == Role.GUEST }.map { it.id })
+                .orEmpty()
+
         suspend fun participants(spaceId: SpaceId): List<ParticipantInfo> = vaultFor(spaceId)?.participants().orEmpty()
 
         suspend fun removeGuest(

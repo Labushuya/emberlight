@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -385,7 +386,11 @@ internal fun SpaceRunningContent(
                         )
                     }
                     Spacer(Modifier.height(24.dp))
-                    ParticipantsSection(participants = state.participants, onRemove = onRemoveRequest)
+                    ParticipantsSection(
+                        participants = state.participants,
+                        absent = state.absent,
+                        onRemove = onRemoveRequest,
+                    )
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -502,7 +507,14 @@ private fun PauseBanner(
             )
             Spacer(Modifier.height(8.dp))
             Row {
-                OutlinedButton(onClick = onSetup) { Text(stringResource(R.string.space_running_pause_setup)) }
+                OutlinedButton(
+                    onClick = onSetup,
+                    colors =
+                        androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
+                ) { Text(stringResource(R.string.space_running_pause_setup)) }
                 Spacer(Modifier.height(0.dp))
                 TextButton(onClick = onAcknowledge) { Text(stringResource(R.string.space_running_pause_ack)) }
             }

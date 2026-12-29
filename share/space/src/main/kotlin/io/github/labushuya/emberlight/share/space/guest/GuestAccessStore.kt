@@ -23,6 +23,9 @@ class GuestAccess(
 private const val CLOCK_TOLERANCE_SECONDS = 300L
 private const val MILLIS = 1_000L
 
+/** So lange bleibt ein Zugang nach dem zuletzt bekannten Ende gemerkt, falls der Gastgeber verlängert hat. */
+private const val REMEMBER_SECONDS = 7L * 86_400
+
 private const val FINGERPRINT = "fingerprint"
 private const val SPACE_ID = "space-id"
 private const val SPACE_NAME = "space-name"
@@ -36,8 +39,10 @@ private val ACCESS_KEYS = listOf(FINGERPRINT, SPACE_ID, SPACE_NAME, TOKEN, TOKEN
 /**
  * Das Wenige, das ein Gast über das Ende der App hinaus behält: Fingerabdruck des Gastgebers, Space, Ende und der Token,
  * verschlüsselt mit einem Schlüssel aus dem Keystore. Netzname und Passwort des Hotspots und das Einladungsgeheimnis
- * werden nie gespeichert. Der Zugang fällt beim Verlassen, beim Entfernen, beim Ende und nach dem Ablauf weg. Die App
- * ist von Sicherungen ausgenommen (`allowBackup="false"`).
+ * werden nie gespeichert. Der Zugang fällt beim Verlassen, beim Entfernen und beim gemeldeten Ende weg. Nach dem
+ * zuletzt bekannten Ende macht er das Handy nicht mehr zum Gast ([spaceName], [load]), bleibt aber sieben Tage gemerkt
+ * ([remembered]): Hat der Gastgeber während einer Trennung verlängert, führt ein neuer Scan ohne neue Zulassung zurück.
+ * Die App ist von Sicherungen ausgenommen (`allowBackup="false"`).
  */
 class GuestAccessStore(
     private val preferences: SharedPreferences,
@@ -47,16 +52,21 @@ class GuestAccessStore(
     /** Name des Space, in dem dieses Handy Gast ist, sonst `null`. Entschlüsselt nichts. */
     fun spaceName(): String? {
         if (!preferences.contains(TOKEN)) return null
-        val endsAt = preferences.getLong(ENDS_AT, 0)
-        if (nowMillis() / MILLIS > endsAt + CLOCK_TOLERANCE_SECONDS) {
-            clear()
-            return null
-        }
+        if (secondsPastEnd() > CLOCK_TOLERANCE_SECONDS) return null
         return preferences.getString(SPACE_NAME, null)
     }
 
-    fun load(): GuestAccess? {
-        val spaceName = spaceName() ?: return null
+    /** Der Zugang, solange der Space nach der Uhr läuft. */
+    fun load(): GuestAccess? = if (spaceName() == null) null else remembered()
+
+    /** Der Zugang für die Rückkehr, auch kurz nach dem zuletzt bekannten Ende. */
+    fun remembered(): GuestAccess? {
+        if (!preferences.contains(TOKEN)) return null
+        if (secondsPastEnd() > REMEMBER_SECONDS) {
+            clear()
+            return null
+        }
+        val spaceName = preferences.getString(SPACE_NAME, null) ?: return null
         return try {
             val sealed =
                 SealedInvite(
@@ -101,6 +111,8 @@ class GuestAccessStore(
         ACCESS_KEYS.forEach { editor.remove(it) }
         editor.apply()
     }
+
+    private fun secondsPastEnd(): Long = nowMillis() / MILLIS - preferences.getLong(ENDS_AT, 0)
 
     /** Der zuletzt benutzte eigene Name, zum Vorbelegen. */
     var displayName: String

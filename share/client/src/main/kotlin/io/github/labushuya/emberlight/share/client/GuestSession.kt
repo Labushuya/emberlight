@@ -96,6 +96,11 @@ data class GuestTiming(
     val wifiTimeoutMillis: Int = 60_000,
     /** Abstand der Nachfrage, solange die Gast-Ansicht offen ist. */
     val heartbeatMillis: Long = 5_000,
+    /**
+     * Abstand der Nachfrage, solange sie verdeckt ist. Sie hält fest, ob der Space noch läuft, und zeigt dem Gastgeber,
+     * dass der Gast da ist. Medien werden dabei nicht übertragen.
+     */
+    val backgroundHeartbeatMillis: Long = 10_000,
     /** Pausen vor den Versuchen der Rückkehr ab Android 11. Android 10 bekommt nur die erste. */
     val reconnectPausesMillis: List<Long> = listOf(1_000, 5_000, 15_000, 30_000),
     val busyPauseMillis: Long = 6_000,
@@ -146,8 +151,31 @@ class GuestSession(
 
     val state: StateFlow<GuestState> = mutableState.asStateFlow()
 
+    private val mutableContent = MutableStateFlow<GuestContent?>(null)
+    private val mutableInfo = MutableStateFlow<SpaceInfo?>(null)
+
+    /** Der Inhalt des Space, nur solange die Verbindung steht. */
+    val content: StateFlow<GuestContent?> = mutableContent.asStateFlow()
+
+    /** Die letzte Auskunft des Gastgebers: Ende, Speicher, Grenzen und der Stand der Medienliste. */
+    val info: StateFlow<SpaceInfo?> = mutableInfo.asStateFlow()
+
+    /** Kennung des Space, in dem die Sitzung zuletzt war. */
+    var spaceId: String? = null
+        private set
+
+    /** Ob die App im Vordergrund ist, siehe [setForeground]. */
+    val inForeground: StateFlow<Boolean> get() = foreground
+
     /** Ob die Gast-Ansicht zu sehen ist. Nur dann fragt die Sitzung beim Gastgeber nach. */
-    fun setVisible(visible: Boolean) = screen.update { it.copy(visible = visible) }
+    fun setVisible(visible: Boolean) {
+        screen.update { it.copy(visible = visible) }
+        // War der Space inzwischen vorbei, sagt die Ansicht das statt „keine Verbindung“.
+        val failed = mutableState.value as? GuestState.Failed ?: return
+        if (visible && failed.admitted && vault.load() == null) {
+            mutableState.value = GuestState.Ended(failed.spaceName, GuestEnd.SPACE_ENDED)
+        }
+    }
 
     /** Ob die App im Vordergrund ist. Nur dann darf sie ein WLAN anfragen. */
     fun setForeground(inForeground: Boolean) {
@@ -163,6 +191,7 @@ class GuestSession(
         this.displayName = displayName
         attempt = 0
         admitted = false
+        mutableInfo.value = null
         start(target)
     }
 
@@ -354,10 +383,13 @@ class GuestSession(
         network: BoundNetwork,
         target: GuestTarget,
     ): Outcome? {
-        val stored = vault.load()?.takeIf { it.fingerprint == target.fingerprint } ?: return null
+        val stored = vault.remembered()?.takeIf { it.fingerprint == target.fingerprint } ?: return null
         links.open(network, target, stored.token).use { link ->
             try {
-                if (link.me().spaceId == stored.spaceId) return stay(link, target)
+                if (link.me().spaceId == stored.spaceId) {
+                    spaceId = stored.spaceId
+                    return stay(link, target)
+                }
                 vault.clear()
             } catch (refused: SpaceApiException) {
                 return when (refused.status) {
@@ -479,6 +511,7 @@ class GuestSession(
                     endsAtEpochSeconds = endsAt ?: (nowMillis() / MILLIS + FALLBACK_SECONDS),
                 ),
             )
+            spaceId = result.spaceId
             stay(link, target)
         }
 
@@ -490,9 +523,10 @@ class GuestSession(
         admitted = true
         inSpace = true
         try {
+            mutableContent.value = link.content
             mutableState.value = GuestState.Joined(target.spaceName)
             while (true) {
-                if (screen.first { it.visible || it.leaving }.leaving) {
+                if (screen.value.leaving) {
                     try {
                         link.leave()
                     } catch (lost: IOException) {
@@ -501,7 +535,9 @@ class GuestSession(
                     return Outcome.DONE
                 }
                 try {
-                    link.space().remainingSeconds?.let { vault.extend(nowMillis() / MILLIS + it) }
+                    val info = link.space()
+                    mutableInfo.value = info
+                    info.remainingSeconds?.let { vault.extend(nowMillis() / MILLIS + it) }
                 } catch (refused: SpaceApiException) {
                     if (screen.value.leaving) return Outcome.DONE
                     if (refused.status == HTTP_UNAUTHORIZED) {
@@ -515,10 +551,14 @@ class GuestSession(
                 } catch (lost: IOException) {
                     // Den Verlust des Netzes meldet das WLAN.
                 }
-                withTimeoutOrNull(timing.heartbeatMillis) { screen.first { !it.visible || it.leaving } }
+                val visible = screen.value.visible
+                val pause = if (visible) timing.heartbeatMillis else timing.backgroundHeartbeatMillis
+                withTimeoutOrNull(pause) { screen.first { it.visible != visible || it.leaving } }
             }
         } finally {
             inSpace = false
+            // Vor dem Schließen der Verbindung: Übertragungen sehen den Verlust und nicht einen Fehler.
+            mutableContent.value = null
         }
     }
 
@@ -526,7 +566,13 @@ class GuestSession(
         target: GuestTarget,
         problem: GuestProblem,
     ) {
-        mutableState.value = GuestState.Failed(target.spaceName, problem, admitted, canRetry = true)
+        mutableState.value =
+            if (admitted && vault.load() == null) {
+                // Nach der Uhr ist der Space vorbei. Der Zugang bleibt gemerkt, falls doch verlängert wurde.
+                GuestState.Ended(target.spaceName, GuestEnd.SPACE_ENDED)
+            } else {
+                GuestState.Failed(target.spaceName, problem, admitted, canRetry = true)
+            }
     }
 
     private fun end(

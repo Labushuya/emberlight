@@ -66,7 +66,8 @@ class SpaceClient(
     private val retryDelayMillis: Long = 500,
     /** So lange wartet ein Upload höchstens darauf, dass der Gastgeber den Abschluss fertig geprüft hat. */
     private val completionTimeoutMillis: Long = 600_000,
-) : Closeable {
+) : Closeable,
+    GuestContent {
     private val transport =
         Transport(network, host, port, hostFingerprint, token, connectTimeoutMillis, readTimeoutMillis)
 
@@ -91,9 +92,9 @@ class SpaceClient(
         transport.exchange("/api/v1/me", "DELETE") { it.expect(204) }
     }
 
-    suspend fun media(
-        cursor: String? = null,
-        limit: Int? = null,
+    override suspend fun media(
+        cursor: String?,
+        limit: Int?,
     ): MediaList {
         val query =
             listOfNotNull(
@@ -104,7 +105,7 @@ class SpaceClient(
     }
 
     /** Schreibt die JPEG-Vorschau nach [sink]. `404 preview_unavailable`, solange es keine gibt. */
-    suspend fun preview(
+    override suspend fun preview(
         id: String,
         sink: OutputStream,
     ) {
@@ -119,11 +120,11 @@ class SpaceClient(
      * Schreibt den Inhalt ab [offset] nach [sink], höchstens [length] Bytes, und liefert die Zahl der Bytes. Ein
      * Abbruch wirft [IOException]; der Aufrufer setzt mit neuem [offset] fort.
      */
-    suspend fun download(
+    override suspend fun download(
         id: String,
         sink: OutputStream,
-        offset: Long = 0,
-        length: Long? = null,
+        offset: Long,
+        length: Long?,
     ): Long {
         require(ID.matches(id)) { "Ungültige ID." }
         require(offset >= 0 && (length == null || length > 0)) { "Ungültiger Bereich." }
@@ -144,17 +145,32 @@ class SpaceClient(
         }
     }
 
+    override fun openStream(
+        id: String,
+        offset: Long,
+    ): MediaStream {
+        require(ID.matches(id)) { "Ungültige ID." }
+        require(offset >= 0) { "Ungültiger Bereich." }
+        return transport.stream("/api/v1/media/$id/content", offset)
+    }
+
+    override suspend fun cancelUpload(uploadId: String) {
+        require(ID.matches(uploadId)) { "Ungültige ID." }
+        transport.exchange("/api/v1/uploads/$uploadId", "DELETE") { it.expect(204) }
+    }
+
     /**
      * Sendet in Stücken (ADR 0026). [open] liefert die Datei jedes Mal von vorn; nach einem Abbruch liest der Client bis
      * zum Stand des Gastgebers nur für die Prüfsumme und sendet ab dort weiter. [fingerprint] erkennt die Datei beim
      * Fortsetzen wieder (acht Hex-Zeichen, Bindestrich, acht Hex-Zeichen), auch über neue Client-Instanzen hinweg.
      */
-    suspend fun upload(
+    override suspend fun upload(
         name: String,
         size: Long,
         fingerprint: String,
-        keepLocation: Boolean = false,
-        onProgress: (Long) -> Unit = {},
+        keepLocation: Boolean,
+        onStarted: (String) -> Unit,
+        onProgress: (Long) -> Unit,
         open: () -> InputStream,
     ): Uploaded {
         require(size > 0) { "Leere Datei." }
@@ -171,6 +187,8 @@ class SpaceClient(
                     reached = begin.offset
                     failures = 0
                 }
+                onStarted(begin.uploadId)
+                onProgress(begin.offset)
                 val crc = sendFrom(begin, size, onProgress, open)
                 val body = CompleteBody(crc.toString(16).padStart(8, '0'), keepLocation)
                 return complete(begin.uploadId, body)

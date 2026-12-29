@@ -95,6 +95,54 @@ internal class Transport(
         }
     }
 
+    private fun open(
+        path: String,
+        method: String,
+    ): HttpsURLConnection {
+        if (closed) throw IOException("Client geschlossen.")
+        val connection =
+            network.open(URL("https", host, port, path)) as? HttpsURLConnection
+                ?: throw IOException("Keine TLS-Verbindung.")
+        connection.sslSocketFactory = sockets
+        connection.hostnameVerifier = tls.hostnames
+        connection.instanceFollowRedirects = false
+        connection.useCaches = false
+        connection.connectTimeout = connectTimeoutMillis
+        connection.readTimeout = readTimeoutMillis
+        connection.requestMethod = method
+        token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        return connection
+    }
+
+    /**
+     * Ein Datenstrom ab [offset] für den Videoplayer, blockierend. Er zählt zu den laufenden Anfragen: [close] trennt ihn.
+     */
+    fun stream(
+        path: String,
+        offset: Long,
+    ): MediaStream {
+        val connection = open(path, "GET")
+        active.add(connection)
+        val release = {
+            active.remove(connection)
+            connection.disconnect()
+        }
+        var handedOut = false
+        try {
+            if (closed) throw IOException("Client geschlossen.")
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+            connection.expect(if (offset > 0) 206 else 200)
+            val length =
+                connection.getHeaderField("Content-Length")?.toLongOrNull()
+                    ?: throw IOException("Antwort ohne Länge.")
+            val stream = MediaStream(connection.inputStream, length, release)
+            handedOut = true
+            return stream
+        } finally {
+            if (!handedOut) release()
+        }
+    }
+
     /** Eine Anfrage. Ein Abbruch der Coroutine oder [close] trennt die Verbindung, auch mitten im Lesen. */
     suspend fun <T> exchange(
         path: String,
@@ -102,18 +150,7 @@ internal class Transport(
         block: (HttpsURLConnection) -> T,
     ): T =
         withContext(Dispatchers.IO) {
-            if (closed) throw IOException("Client geschlossen.")
-            val connection =
-                network.open(URL("https", host, port, path)) as? HttpsURLConnection
-                    ?: throw IOException("Keine TLS-Verbindung.")
-            connection.sslSocketFactory = sockets
-            connection.hostnameVerifier = tls.hostnames
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.connectTimeout = connectTimeoutMillis
-            connection.readTimeout = readTimeoutMillis
-            connection.requestMethod = method
-            token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            val connection = open(path, method)
             active.add(connection)
             val done = AtomicBoolean(false)
             try {

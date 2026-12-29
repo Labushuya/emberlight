@@ -72,6 +72,12 @@ class GuestAccessStoreTest {
 
         assertNull(store.spaceName())
         assertNull(store.load())
+        // Für einen neuen Scan bleibt der Zugang gemerkt: Der Gastgeber kann verlängert haben.
+        assertEquals("geheimer-token", store.remembered()?.token)
+
+        now += 7L * 86_400
+
+        assertNull(store.remembered())
         assertTrue(preferences.all.isEmpty())
     }
 

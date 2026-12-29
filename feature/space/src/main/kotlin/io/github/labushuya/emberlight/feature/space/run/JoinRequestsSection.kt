@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.run
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,6 +85,7 @@ internal fun JoinRequestsSection(
                                     ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
                                 modifier = Modifier.semantics { contentDescription = reject },
                             ) { Text(stringResource(R.string.space_request_reject)) }
                         }

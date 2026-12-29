@@ -82,6 +82,9 @@ class SpaceAccess internal constructor(
     }
 
     /** Restzeit in Sekunden bis zum Ende, ab 0. `null` ohne festes Ende. */
+    /** Gäste, die sich seit einer Weile nicht gemeldet haben, etwa nach „Verlassen“ ohne Verbindung. */
+    fun absent(ids: List<ParticipantId>): Set<ParticipantId> = live.absent(ids)
+
     fun remainingSeconds(): Long? = endsAtMillis?.let { ((it - clock()) / 1_000).coerceAtLeast(0) }
 
     /** Einladungsgeheimnis für den QR-Code. Nur im Speicher, in der Datenbank steht der Hash. */

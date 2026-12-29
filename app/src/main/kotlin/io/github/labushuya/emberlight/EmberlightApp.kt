@@ -60,6 +60,7 @@ import io.github.labushuya.emberlight.feature.gallery.galleryScreen
 import io.github.labushuya.emberlight.feature.gallery.navigateToGallery
 import io.github.labushuya.emberlight.feature.gallery.viewer.LocalViewerImageSources
 import io.github.labushuya.emberlight.feature.gallery.viewer.ViewerImageSourceContribution
+import io.github.labushuya.emberlight.feature.space.guest.GuestService
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceDetail
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceEdit
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceExport
@@ -244,6 +245,10 @@ private fun NavHostController.openLaunchRoute(
 
         SpaceServerService.ROUTE_OPEN_SPACE -> {
             navigateToSpaceRunning()
+        }
+
+        GuestService.ROUTE_OPEN_GUEST -> {
+            navigateToSpaceJoin()
         }
 
         else -> {

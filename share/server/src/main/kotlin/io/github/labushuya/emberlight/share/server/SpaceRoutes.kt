@@ -767,6 +767,8 @@ private fun SpaceAccess.mediaItemJson(
             "mine" to JsonPrimitive(entry.uploaderId == who.participantId),
             "type" to JsonPrimitive(entry.mime),
             "size" to JsonPrimitive(entry.sizeBytes),
+            // Für die Übernahme in die Galerie der Gast-App. Denselben Namen nennt schon der Download.
+            "name" to JsonPrimitive(UploadFileName.forType(entry.originalName, entry.mime)),
             "createdAt" to JsonPrimitive(entry.createdAt),
             "locationKept" to JsonPrimitive(entry.locationKept),
             // Die kürzeste Gültigkeit der Adressen. Die Stream-Adresse lebt länger (ADR 0019).

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.Role as ParticipantRole
 
@@ -96,6 +97,8 @@ internal fun ParticipantsSection(
     participants: List<ParticipantInfo>,
     onRemove: (ParticipantInfo) -> Unit,
     modifier: Modifier = Modifier,
+    /** Gäste, die sich seit einer Weile nicht gemeldet haben. */
+    absent: Set<ParticipantId> = emptySet(),
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -116,6 +119,13 @@ internal fun ParticipantsSection(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    if (participant.id in absent) {
+                        Text(
+                            text = stringResource(R.string.space_participant_absent),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (participant.role == ParticipantRole.HOST) {
                         Text(
                             text = stringResource(R.string.space_participant_host),

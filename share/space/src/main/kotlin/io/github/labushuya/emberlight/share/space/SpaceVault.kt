@@ -63,6 +63,8 @@ data class MediaListEntry(
     val viewState: String? = null,
     /** Video-Codec. Leer heißt: geprüft, nicht erkannt. Die Schnittstelle zeigt das als `null`. */
     val videoCodec: String? = null,
+    /** Name beim Hochladen, für die Übernahme in die Galerie. */
+    val originalName: String = "",
 )
 
 data class MediaPage(
@@ -361,6 +363,7 @@ class SpaceVault internal constructor(
                     it.previewState,
                     it.viewState,
                     it.videoCodec,
+                    it.originalName,
                 )
             }
         val next =
@@ -390,6 +393,7 @@ class SpaceVault internal constructor(
             row.previewState,
             row.viewState,
             row.videoCodec,
+            row.originalName,
         )
     }
 

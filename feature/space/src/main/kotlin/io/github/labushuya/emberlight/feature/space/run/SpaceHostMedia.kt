@@ -190,22 +190,48 @@ private fun HostMediaTile(
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             )
         }
-        Text(
-            text = uploader,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            // Ein langer Name endet mit „…“ statt abgeschnitten zu verschwinden (Hotfix 2, Golden „Christopher-Alexander“).
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+        UploaderCaption(
+            name = uploaderNameOrNull(item),
+            removed = item.uploaderRemoved,
+            label = uploader,
+            modifier = Modifier.align(Alignment.BottomStart),
         )
     }
+}
+
+/**
+ * Bildunterschrift einer Kachel. Ein langer Name endet mit „…“ (Hotfix 2), „(entfernt)“ steht in einer eigenen Zeile und
+ * wird deshalb nie mit abgeschnitten.
+ */
+@Composable
+internal fun UploaderCaption(
+    name: String?,
+    removed: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        CaptionLine(if (removed && name != null) name else label)
+        if (removed && name != null) CaptionLine(stringResource(R.string.space_media_uploader_removed_tag))
+    }
+}
+
+@Composable
+private fun CaptionLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        softWrap = false,
+    )
 }
 
 /**
@@ -450,7 +476,7 @@ internal fun MediaRemoveText() {
 
 /** Bild mit Zoom per Gesten. Das Bild wird auf die Breite der Ansicht verkleinert, nicht im Original dekodiert. */
 @Composable
-private fun ZoomableImage(
+internal fun ZoomableImage(
     file: File,
     description: String,
 ) {

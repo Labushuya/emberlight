@@ -57,6 +57,8 @@ data class SpaceRunningUiState(
     val requests: List<PendingJoin> = emptyList(),
     /** Das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
     val requestsFull: Boolean = false,
+    /** Gäste, die gerade nicht verbunden sind. */
+    val absent: Set<ParticipantId> = emptySet(),
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -176,6 +178,8 @@ class SpaceRunningViewModel
                                 ?.takeIf { it.spaceId == id }
                                 ?.let { hostActions.inviteLink(it, participants) },
                         hotspotFailure = failure,
+                        // Der Takt in `base` hält die Angabe aktuell.
+                        absent = hostActions.absentGuests(id, participants),
                     )
                 }
             return combine(session, hostActions.joinRequests(id), requestsFull) { state, requests, full ->

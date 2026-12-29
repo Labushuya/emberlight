@@ -321,13 +321,13 @@
     <string name="space_invite_rotate_text">The current QR code stops working. Guests who have already joined stay in the space.</string>
     <string name="space_invite_rotate_confirm">Renew</string>
     <string name="space_invite_address_changed">New address. Guests need the new QR code.</string>
-    <string name="space_invite_renewed">Invitation was renewed. Please share the new QR code.</string>
+    <string name="space_invite_renewed">Invitation was renewed. Please show the new code.</string>
     <string name="space_invite_renewed_ok">Got it</string>
     <string name="space_participants_title">Participants (%1$d)</string>
     <string name="space_participant_host">Host</string>
     <string name="space_participant_remove">Remove</string>
     <string name="space_participant_remove_title">Remove %1$s?</string>
-    <string name="space_participant_remove_text">Access ends at once and running uploads are cancelled. Uploads stay in the space and are marked as removed.</string>
+    <string name="space_participant_remove_text">Access ends at once and running uploads and downloads are cancelled. Uploads stay in the space and are marked as removed.</string>
     <string name="space_participant_remove_uploads">Also delete all uploads from %1$s</string>
     <string name="space_participant_remove_confirm">Remove</string>
     <string name="space_running_media_uploader_removed">%1$s (removed)</string>
@@ -395,7 +395,9 @@
     <string name="space_retention_purge_failed">The deletion was interrupted. It continues the next time the app starts.</string>
     <string name="space_retention_purging">Being deleted …</string>
     <string name="space_retention_notifications_off">Reminders are off. Allow notifications in the settings so the app can remind you in time.</string>
-    <string name="space_retention_media_hint">Here you see what is kept. Saving to your gallery comes later.</string>
+    <string name="space_retention_media_hint">Here you see what is kept. Use “Save to gallery” to keep media.</string>
+    <string name="space_media_uploader_removed_tag">(removed)</string>
+    <string name="space_participant_absent">Not connected right now</string>
     <string name="space_retention_list_until">Deleted on %1$s</string>
     <string name="space_running_extend">Extend</string>
     <string name="space_extend_title">Extend space</string>
@@ -531,4 +533,56 @@
     <string name="space_join_host_active">End your space first. Right after ending it, this takes up to a minute.</string>
     <string name="space_setup_error_guest">Leave the space you are a guest in first.</string>
     <string name="space_invite_unavailable">Secure access is not available, so there is no code. End the space and start it again.</string>
+    <string name="space_guest_channel">In someone else’s space</string>
+    <string name="space_guest_notice_title">In the space “%1$s”</string>
+    <string name="space_guest_notice_connected">Connected</string>
+    <string name="space_guest_notice_lost">Connection lost</string>
+    <plurals name="space_guest_notice_transfers">
+        <item quantity="one">%d transfer running</item>
+        <item quantity="other">%d transfers running</item>
+    </plurals>
+    <string name="space_guest_add">Add</string>
+    <string name="space_guest_empty">No photos or videos yet. Tap “Add” to share some.</string>
+    <string name="space_guest_select_hint">Touch and hold to select several.</string>
+    <string name="space_guest_select">Select</string>
+    <string name="space_guest_download">Download</string>
+    <string name="space_guest_download_count">Download %d</string>
+    <string name="space_guest_from_me">from you</string>
+    <string name="space_guest_leave_text">Running transfers are cancelled. To come back you need the code and a new approval.</string>
+    <plurals name="space_guest_remaining_days">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="space_guest_remaining_hours">%1$d h %2$d min left</string>
+    <string name="space_guest_remaining_minutes">%d min left</string>
+    <string name="space_guest_list_failed">The list cannot be loaded right now. emberlight tries again.</string>
+    <string name="space_guest_photo_failed">The photo cannot be loaded right now.</string>
+    <string name="space_guest_waiting_upload">Waiting to send</string>
+    <string name="space_guest_waiting_download">Waiting to download</string>
+    <string name="space_guest_uploading">Sending: %1$s of %2$s</string>
+    <string name="space_guest_downloading">Downloading: %1$s of %2$s</string>
+    <string name="space_guest_uploaded">In the space</string>
+    <string name="space_guest_duplicate">Was already in the space</string>
+    <string name="space_guest_saved">In your gallery</string>
+    <string name="space_guest_cancelled">Cancelled</string>
+    <string name="space_guest_cancel_transfer">Cancel %1$s</string>
+    <string name="space_guest_send_with_location">Send with location</string>
+    <string name="space_guest_transfers_clear">Clear list</string>
+    <string name="space_guest_problem_full">The space is full. The host can make room.</string>
+    <string name="space_guest_problem_host_full">The host’s phone is out of storage.</string>
+    <string name="space_guest_problem_large">The file is too large. Photos up to 50 MB, videos up to 2 GB.</string>
+    <string name="space_guest_problem_unsupported">This format is not supported.</string>
+    <string name="space_guest_problem_location">The location cannot be removed from the file. It was not shared.</string>
+    <string name="space_guest_problem_source">The file cannot be read. Select it again.</string>
+    <string name="space_guest_problem_write">Cannot save. Is there enough space on your phone?</string>
+    <string name="space_guest_problem_gone">This is no longer in the space.</string>
+    <string name="space_guest_problem_failed">The transfer failed.</string>
+    <plurals name="space_guest_unreadable">
+        <item quantity="one">%d file could not be read.</item>
+        <item quantity="other">%d files could not be read.</item>
+    </plurals>
+    <plurals name="space_guest_already_saved">
+        <item quantity="one">%d is already in your gallery.</item>
+        <item quantity="other">%d are already in your gallery.</item>
+    </plurals>
 </resources>

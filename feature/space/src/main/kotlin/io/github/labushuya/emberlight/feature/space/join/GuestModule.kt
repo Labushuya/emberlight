@@ -31,10 +31,12 @@ import javax.inject.Singleton
 internal class StoredGuestVault(
     private val store: GuestAccessStore,
 ) : GuestVault {
-    override fun load(): GuestMembership? =
-        store.load()?.let {
-            GuestMembership(it.fingerprint, it.spaceId, it.spaceName, it.token, it.endsAtEpochSeconds)
-        }
+    override fun load(): GuestMembership? = store.load()?.let(::membershipOf)
+
+    override fun remembered(): GuestMembership? = store.remembered()?.let(::membershipOf)
+
+    private fun membershipOf(access: GuestAccess) =
+        GuestMembership(access.fingerprint, access.spaceId, access.spaceName, access.token, access.endsAtEpochSeconds)
 
     override fun save(membership: GuestMembership) {
         try {

@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
+import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceScreen
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
@@ -90,7 +91,7 @@ internal fun JoinScreen(
 ) {
     val page by viewModel.page.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // Nur solange diese Ansicht zu sehen ist, fragt die Sitzung beim Gastgeber nach.
+    // Solange diese Ansicht zu sehen ist, fragt die Sitzung häufiger beim Gastgeber nach.
     LifecycleResumeEffect(Unit) {
         viewModel.setVisible(true)
         onPauseOrDispose { viewModel.setVisible(false) }
@@ -125,6 +126,11 @@ internal fun JoinScreen(
             onAcknowledge = viewModel::acknowledge,
             onBack = onBack,
         )
+    val joined = (page as? JoinPage.Session)?.state is GuestState.Joined
+    if (joined) {
+        GuestSpaceScreen(onBack = onBack, onLeave = viewModel::leave, onVisible = viewModel::setVisible)
+        return
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -365,12 +371,8 @@ private fun ColumnScope.SessionContent(
             Secondary(R.string.space_cancel, actions.onCancel)
         }
 
-        is GuestState.Joined -> {
-            Title(stringResource(R.string.space_join_joined, state.spaceName))
-            Message(stringResource(R.string.space_join_joined_hint))
-            Spacer(Modifier.height(24.dp))
-            Secondary(R.string.space_join_leave) { confirmLeave = true }
-        }
+        // Die Ansicht des Space ist ein eigener Bildschirm ([GuestSpaceScreen]).
+        is GuestState.Joined -> {}
 
         is GuestState.Reconnecting -> {
             Title(state.spaceName)

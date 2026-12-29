@@ -34,6 +34,12 @@ class GuestMembership(
 interface GuestVault {
     fun load(): GuestMembership?
 
+    /**
+     * Zugang für die Rückkehr mit neuem Scan, auch über das zuletzt bekannte Ende hinaus: Der Gastgeber kann verlängert
+     * haben, während der Gast getrennt war. Ob er noch gilt, entscheidet der Gastgeber.
+     */
+    fun remembered(): GuestMembership? = load()
+
     fun save(membership: GuestMembership)
 
     /** Der Space endet nach Angabe des Gastgebers erst zu diesem Zeitpunkt (Verlängern). */
@@ -64,6 +70,9 @@ interface GuestLink : Closeable {
     suspend fun space(): SpaceInfo
 
     suspend fun leave()
+
+    /** Der Inhalt des Space über diese Verbindung, `null` ohne Zugang. */
+    val content: GuestContent? get() = null
 }
 
 fun interface GuestLinks {
@@ -118,6 +127,8 @@ class PinnedGuestLinks(
                 override suspend fun space(): SpaceInfo = client.space()
 
                 override suspend fun leave() = client.leave()
+
+                override val content: GuestContent = client
 
                 override fun close() = client.close()
             }

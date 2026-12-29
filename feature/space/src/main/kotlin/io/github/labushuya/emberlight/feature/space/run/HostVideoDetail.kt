@@ -103,13 +103,23 @@ internal object HostVideoPlayback {
  *
  * Fehler erscheinen als Text und werden mit Code protokolliert (Tag, Fehlercode, ohne Pfad).
  */
+@Composable
+internal fun HostVideoDetail(file: File) =
+    VideoPlayerDetail(key = file) { setMediaItem(MediaItem.fromUri(Uri.fromFile(file))) }
+
+/**
+ * Die Wiedergabe selbst, auch für den Gast. [source] gibt dem Player sein Medium, beim Gast über das gebundene Netz.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun HostVideoDetail(file: File) {
+internal fun VideoPlayerDetail(
+    key: Any,
+    source: ExoPlayer.() -> Unit,
+) {
     val context = LocalContext.current
-    var state by remember(file) { mutableStateOf(HostVideoState()) }
+    var state by remember(key) { mutableStateOf(HostVideoState()) }
     val player =
-        remember(file) {
+        remember(key) {
             ExoPlayer
                 .Builder(context)
                 .setAudioAttributes(
@@ -123,7 +133,7 @@ internal fun HostVideoDetail(file: File) {
                 ).setHandleAudioBecomingNoisy(true)
                 .build()
                 .apply {
-                    setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                    source()
                     prepare()
                 }
         }

@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.join
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
@@ -64,6 +65,8 @@ class JoinViewModel
         private val inbox: GuestInbox,
         private val store: GuestAccessStore,
         runs: SpaceRunRepository,
+        // Mit dem Beitritt entstehen auch Übertragungen, Zwischenspeicher und Dienst.
+        @Suppress("unused") private val runtime: GuestRuntime,
     ) : ViewModel() {
         private val wantsScan = MutableStateFlow(false)
         private var lastInvitation: ScanResult.Invitation? = null

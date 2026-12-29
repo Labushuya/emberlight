@@ -46,6 +46,7 @@ data class MediaItem(
     val locationKept: Boolean = false,
     val previewState: String? = null,
     val videoCodec: String? = null,
+    val name: String? = null,
 )
 
 @Serializable
