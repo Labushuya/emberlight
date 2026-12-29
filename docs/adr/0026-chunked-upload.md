@@ -17,7 +17,9 @@ Ein Upload lief als ein `POST /api/v1/media`. Jeder Abbruch (Display aus, WLAN w
 
 - **Ablage:** `upload-<id>.part` (Länge = Stand) und `upload-<id>.meta` im Space-Ordner, keine Datenbank-Migration. Bei Verbindungsabbruch bleiben die empfangenen Bytes.
 - **Besitz:** nur der Teilnehmer, der angelegt hat. Für alle anderen `404`.
-- **Grenzen:** je Teilnehmer 8, gesamt 32 offene Uploads; angekündigte Bytes je Teilnehmer höchstens `max(Video-Grenze, halbes Space-Limit)`. An der Grenze weicht der älteste ruhende Teilstand desselben Teilnehmers. Die angekündigte Größe ist gegen Space und Gerät **reserviert**, auch für den Upload in einem Stück und den Gastgeber-Upload. Die zwei bzw. vier Upload-Plätze (ADR 0013) gelten für Stücke und Abschluss.
+- **Grenzen:** je Teilnehmer 8, gesamt 32 offene Uploads; angekündigte Bytes je Teilnehmer höchstens `max(Video-Grenze, halbes Space-Limit)`. An der Grenze weicht der älteste ruhende Teilstand desselben Teilnehmers. Die zwei bzw. vier Upload-Plätze (ADR 0013) gelten für Stücke und Abschluss.
+- **Speicher:** Ein offener Upload belegt nur die empfangenen Bytes und höchstens das gerade laufende Stück, gegenüber jedem Weg des Hochladens. Die angekündigte Größe wird nicht reserviert, sonst könnten wenige `begin` ohne ein Byte den Space sperren. `begin` lehnt ab, was im Moment nicht passt. Jedes Stück prüft und belegt seinen Platz in einem Zug; fehlt er, kommt `507`, der Teilstand bleibt, die Seite hält die Warteschlange an und versucht es nicht von selbst erneut. Die Obergrenze des Space gilt außerdem bei der Übernahme jeder Datei.
+- **Sperre:** Teilstände werden nur unter derselben Sperre angelegt, durchgesehen und verworfen. `begin` prüft darin, ob der Teilnehmer noch dabei ist.
 - **Lebensdauer:** 24 h ohne Änderung, Abmelden, Entfernen, Ende des Space. `recover()` behält gültige Teilstände nach einem Neustart der App.
 - **Prüfungen:** Format und Größe schon am ersten Stück, alles (Struktur, Standort, Dedupe) noch einmal an der fertigen Datei. Ist nur der Standort nicht entfernbar, bleibt der Teilstand für die Antwort des Gastes.
 - **Prüfsumme:** CRC32 über die ganze Datei, in eigenem JavaScript. Sie findet Fehler und die falsche Datei nach dem Neuladen, **nicht** absichtliche Fälschung (der Gast darf ohnehin senden, was er will). Der SHA-256 für Ablage und Dedupe entsteht wie bisher beim Gastgeber.
@@ -27,5 +29,6 @@ Ein Upload lief als ein `POST /api/v1/media`. Jeder Abbruch (Display aus, WLAN w
 
 ## Folgen
 
-- Ein nie fortgesetzter Upload belegt Speicher und Reservierung bis zu 24 h oder bis zum Ende des Space.
+- Ein nie fortgesetzter Upload belegt seine empfangenen Bytes bis zu 24 h oder bis zum Ende des Space.
+- Eine angenommene Datei kann unterwegs scheitern, wenn andere den Platz vorher füllen. Das Gesendete bleibt und lässt sich fortsetzen, sobald wieder Platz ist.
 - Die Wiederholung eines Abschlusses, dessen Antwort verloren ging, liefert nur im selben Prozess sofort das Medium. Nach einem Neustart der App sendet die Seite erneut und bekommt „bereits vorhanden“.
