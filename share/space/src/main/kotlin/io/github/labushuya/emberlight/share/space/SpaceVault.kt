@@ -189,6 +189,10 @@ class SpaceVault internal constructor(
     private val participants = database.participants()
     private val roster = ParticipantRoster(database, storage.spaceId, inviteCipher, nowMillis)
     private val commitLock = Mutex()
+
+    /** Senden in Stücken (ADR 0026). */
+    val chunked = ChunkedUploads(this, storage, limits, probe, nowMillis)
+
     private val previews =
         PreviewService(media, storage, limits, probe, commitLock, renderer, purging = {
             database.spaces().find(storage.spaceId.value)?.purging == true
@@ -240,17 +244,7 @@ class SpaceVault internal constructor(
             val (size, streamedSha256) = writeBody(temp, source, buffer, head, Limit(maxBytes, budget))
             // Eine Löschung kann während des Stroms begonnen haben. Dann wird die Teildatei nicht weiter verarbeitet.
             if (closedForUploads()) throw Rejection(RejectReason.SpaceDeleting)
-            if (!structureIsValid(format, temp, size)) throw Rejection(RejectReason.UnsupportedType)
-            val outcome = removeLocationOrKeep(temp, format, keepLocation, streamedSha256)
-            // Nach dem Abschneiden von Anhängen zählt die Länge auf dem Speicher, nicht die des Stroms (ADR 0015).
-            val storedSize = withContext(Dispatchers.IO) { Files.size(temp) }
-            // Codec aus dem Kopf, nur bei Videos (ADR 0019). Leer heißt: nicht erkannt.
-            val codec = if (PreviewRules.isVideo(format.mimeType)) previews.codecOf(temp) else null
-            val result =
-                commit(uploader, rawFileName, format, outcome.sha256, storedSize, temp, outcome.locationKept, codec)
-            // Die Vorschau entsteht im Hintergrund. Der Upload wartet nicht darauf (ADR 0019).
-            if (result is IngestResult.Created) previews.enqueue(result.record.id)
-            return result
+            return verifyAndCommit(uploader, rawFileName, format, temp, size, streamedSha256, keepLocation)
         } catch (rejection: Rejection) {
             Files.deleteIfExists(temp)
             return IngestResult.Rejected(rejection.reason)
@@ -258,6 +252,54 @@ class SpaceVault internal constructor(
             // Abbruch durch Timeout, Verbindungsende oder Ausnahme: die Teildatei verschwindet in jedem Fall.
             Files.deleteIfExists(temp)
             throw failure
+        }
+    }
+
+    /** Zweite Hälfte jedes Uploads, für die vollständige Datei in [temp]. Ablehnungen kommen als [Rejection]. */
+    private suspend fun verifyAndCommit(
+        uploader: Principal,
+        rawFileName: String,
+        format: DetectedFormat,
+        temp: Path,
+        size: Long,
+        streamedSha256: String,
+        keepLocation: Boolean,
+    ): IngestResult {
+        if (!structureIsValid(format, temp, size)) throw Rejection(RejectReason.UnsupportedType)
+        val outcome = removeLocationOrKeep(temp, format, keepLocation, streamedSha256)
+        // Nach dem Abschneiden von Anhängen zählt die Länge auf dem Speicher, nicht die des Stroms (ADR 0015).
+        val storedSize = withContext(Dispatchers.IO) { Files.size(temp) }
+        // Codec aus dem Kopf, nur bei Videos (ADR 0019). Leer heißt: nicht erkannt.
+        val codec = if (PreviewRules.isVideo(format.mimeType)) previews.codecOf(temp) else null
+        val result =
+            commit(uploader, rawFileName, format, outcome.sha256, storedSize, temp, outcome.locationKept, codec)
+        // Die Vorschau entsteht im Hintergrund. Der Upload wartet nicht darauf (ADR 0019).
+        if (result is IngestResult.Created) previews.enqueue(result.record.id)
+        return result
+    }
+
+    /**
+     * Abschluss eines Uploads in Stücken: dieselben Prüfungen wie in [ingest] auf der fertigen Datei [temp]. Löscht die
+     * Datei bei Ablehnung nicht, das entscheidet der Aufrufer.
+     */
+    internal suspend fun finishUpload(
+        uploader: Principal,
+        rawFileName: String,
+        head: ByteArray,
+        temp: Path,
+        size: Long,
+        sha256: String,
+        keepLocation: Boolean,
+    ): IngestResult {
+        if (closedForUploads()) return IngestResult.Rejected(RejectReason.SpaceDeleting)
+        val format =
+            ContentInspector.identify(head) ?: return IngestResult.Rejected(RejectReason.UnsupportedType)
+        val maxBytes = limits.maxBytesFor(format.kind)
+        if (size > maxBytes) return IngestResult.Rejected(RejectReason.TooLarge(maxBytes))
+        return try {
+            verifyAndCommit(uploader, rawFileName, format, temp, size, sha256, keepLocation)
+        } catch (rejection: Rejection) {
+            IngestResult.Rejected(rejection.reason)
         }
     }
 
@@ -426,7 +468,10 @@ class SpaceVault internal constructor(
                 media.deleteById(row.id)
             }
             val ready = rows.filter { it.state == STATE_READY }
-            val keep = ready.map { it.sha256 }.toSet()
+            // Gültige Teilstände überleben den Neustart, nach dem Ende des Space nicht (ADR 0026).
+            val owners =
+                if (acceptsPartials()) roster.activeCredentials().map { it.participantId.value }.toSet() else emptySet()
+            val keep = ready.map { it.sha256 }.toSet() + chunked.filesToKeep(owners)
             storage.deleteUnlisted(keep)
             // Vorschauen: offene Medien neu einreihen, Waisen löschen (ADR 0019).
             previews.reconcile(ready)
@@ -462,9 +507,17 @@ class SpaceVault internal constructor(
     ): RemoveOutcome =
         commitLock.withLock {
             val outcome = roster.revoke(id)
+            if (outcome == RemoveOutcome.Removed) chunked.discardOf(id)
             if (outcome == RemoveOutcome.Removed && deleteUploads) deleteMediaUploadedBy(id)
             outcome
         }
+
+    /**
+     * Token-Hash eines Teilnehmers dieses Space für den Nachweis des Gastgebers (ADR 0027), auch nach dem Entfernen: Die
+     * Seite soll den Gastgeber erkennen und dann erfahren, dass ihre Sitzung nicht mehr gilt.
+     */
+    suspend fun proofKey(id: ParticipantId): String? =
+        participants.findById(id.value)?.takeIf { it.spaceId == storage.spaceId.value }?.tokenHash
 
     /** Aktive Zugangsschlüssel für die Zugriffsprüfung. Entfernte fehlen. */
     suspend fun credentials(): List<Credential> = roster.activeCredentials()
@@ -596,7 +649,6 @@ class SpaceVault internal constructor(
             } else {
                 val id = freshMediaId()
                 val target = storage.contentPath(sha256)
-                withContext(Dispatchers.IO) { storage.moveAtomically(temp, target) }
                 val entity =
                     MediaEntity(
                         id = id.value,
@@ -614,11 +666,16 @@ class SpaceVault internal constructor(
                         viewState = if (PreviewRules.hasHeicView(format.mimeType)) PreviewState.PENDING else null,
                         videoCodec = codec,
                     )
-                try {
-                    media.insert(entity)
-                } catch (failure: Throwable) {
-                    Files.deleteIfExists(target)
-                    throw failure
+                // Die Obergrenze gilt hier endgültig: Zwischen Prüfung und Buchung wird kein Platz an Stücke vergeben.
+                chunked.withReservation(temp) { others ->
+                    if (!fitsSpace(size, others)) throw Rejection(RejectReason.StorageFull)
+                    withContext(Dispatchers.IO) { storage.moveAtomically(temp, target) }
+                    try {
+                        media.insert(entity)
+                    } catch (failure: Throwable) {
+                        Files.deleteIfExists(target)
+                        throw failure
+                    }
                 }
                 IngestResult.Created(entity.toRecord(), warningAfterUpload())
             }
@@ -633,16 +690,26 @@ class SpaceVault internal constructor(
         error("Keine freie Medien-ID gefunden.")
     }
 
-    private suspend fun currentBudget(): Budget {
+    /** Freier Platz ohne das, was offene Uploads in Stücken belegen. */
+    internal suspend fun currentBudget(): Budget = budgetWith(chunked.reservation())
+
+    /** Wie [currentBudget] mit schon gelesener Reservierung, für Aufrufer, die deren Sperre selbst halten. */
+    internal suspend fun budgetWith(reserved: Reservation): Budget {
         val used = media.usedBytes(storage.spaceId.value)
-        val spaceLeft = limits.storageLimitBytes - used
-        val deviceLeft = probe.usableBytes() - limits.minDeviceReserveBytes
+        val spaceLeft = limits.storageLimitBytes - used - reserved.total
+        val deviceLeft = probe.usableBytes() - limits.minDeviceReserveBytes - reserved.unwritten
         return if (spaceLeft <= deviceLeft) {
             Budget(spaceLeft, RejectReason.StorageFull)
         } else {
             Budget(deviceLeft, RejectReason.DeviceStorageLow)
         }
     }
+
+    /** Passen [size] weitere Bytes neben den Medien und [others] unter die Obergrenze des Space? */
+    internal suspend fun fitsSpace(
+        size: Long,
+        others: Reservation,
+    ): Boolean = media.usedBytes(storage.spaceId.value) + others.total + size <= limits.storageLimitBytes
 
     private suspend fun warningAfterUpload(): StorageWarning? =
         if (limits.isWarning(media.usedBytes(storage.spaceId.value))) StorageWarning.STORAGE_80 else null
@@ -656,7 +723,13 @@ class SpaceVault internal constructor(
      * Darf diese Vault keine Uploads mehr übernehmen? Nach [retire] oder während einer Löschung des Space ja (ADR 0021). Die
      * Prüfung läuft am Anfang, nach dem Strom und unter dem Commit-Lock, weil eine Löschung mitten im Strom beginnen kann.
      */
-    private suspend fun closedForUploads(): Boolean = retired || deletingNow()
+    internal suspend fun closedForUploads(): Boolean = retired || deletingNow()
+
+    /** Teilstände gibt es nur, solange der Space läuft oder unterbrochen ist. */
+    private suspend fun acceptsPartials(): Boolean {
+        val row = database.spaces().find(storage.spaceId.value) ?: return true
+        return !row.purging && row.status != SpaceStatus.ENDED.name && row.status != SpaceStatus.DELETED.name
+    }
 
     private suspend fun readyRow(id: MediaId): MediaEntity? =
         media.findById(id.value)?.takeIf { it.state == STATE_READY }
@@ -691,7 +764,7 @@ class SpaceVault internal constructor(
         }
     }
 
-    private class Budget(
+    internal class Budget(
         val bytes: Long,
         val reason: RejectReason,
     )

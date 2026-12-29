@@ -466,3 +466,34 @@ Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch
 - [ ] **16.5 Mobile Daten.** Handlung: Hotspot, Gast mit mobilen Daten, QR mit der Kamera scannen. Erwartet: Hinweis steht beim Gastgeber unter beiden QR-Codes; lädt die Seite nicht, hilft er.
 - [ ] **16.6 Alter Browser.** Handlung: Seite auf einem sehr alten Gerät öffnen. Erwartet: Klartext statt leerer Seite.
 - [ ] **16.7 QR-Scanner mit eingebetteter Ansicht.** Erwartet: Hinweis auf Safari bzw. Chrome. Festhalten, welche Scanner ihn zeigen und welche fälschlich nicht.
+
+## 17 Gäste ohne App: Senden in Stücken (Paket 4.7)
+
+Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`, `stall`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
+
+- [ ] **17.1 Display aus.** Handlung: großes Video senden, Display 5 Minuten aus, entsperren. Erwartet: Der Upload läuft weiter oder setzt ab dem Stand fort, nie bei null.
+- [ ] **17.2 WLAN aus.** Handlung: während des Sendens WLAN 2 Minuten aus. Erwartet: Fortsetzen ab dem Stand.
+- [ ] **17.3 Pause und Fortsetzen** je Datei und für alle, auch nach 30 Minuten.
+- [ ] **17.4 Neuladen.** Handlung: Seite bei etwa 50 % neu laden, dieselbe Datei wählen. Erwartet: „Wird fortgesetzt“. Auf dem iPhone festhalten, ob Fotos beim erneuten Wählen umgewandelt werden (dann beginnt es neu).
+- [ ] **17.5 App des Gastgebers neu gestartet.** Handlung: bei 50 % den App-Prozess beenden, Space fortsetzen. Erwartet: Fortsetzen.
+- [ ] **17.6 Abschluss großer Dateien.** Handlung: 2 GiB senden. Erwartet: Nach 100 % folgt „Fertig“; festhalten, wie lange die Prüfung dauert.
+- [ ] **17.7 Speicher.** Erwartet: Der Browser des Gastes und die App bleiben bedienbar, kein Neuladen durch Speichermangel.
+- [ ] **17.8 Ende während eines angehaltenen Uploads.** Erwartet: Ende-Ansicht; im Space-Speicher bleibt nichts Angefangenes.
+- [ ] **17.9 Angefangenes sperrt nicht.** Handlung: Space-Limit knapp über der Dateigröße. Gast A beginnt ein großes Video und pausiert früh, Gast B und der Gastgeber laden kleine Fotos. Erwartet: Beides gelingt.
+- [ ] **17.10 Speicher läuft unterwegs voll.** Handlung: Gast A pausiert bei etwa 50 %, der Gastgeber füllt den Space, Gast A setzt fort. Erwartet: „Der Space ist voll.“, kein selbsttätiger neuer Versuch. Nach dem Löschen von Medien „Erneut“: weiter ab dem Stand.
+- [ ] **17.11 [Entwickler] Viele offene Uploads anderer.** Automatisch: `ChunkedUploadsTest` (vier Teilnehmer an ihrer Grenze, ein fünfter beginnt trotzdem, fremde Teilstände bleiben). `GuestBrowserTest` (`chunked`): Verschwindet der Teilstand beim Gastgeber, in der Pause oder während des Sendens, beginnt die Seite von selbst neu.
+- [ ] **17.12 Hinweis bei stehendem Upload.** Handlung: Hotspot bzw. WLAN des Gastgebers, großes Video und in einem zweiten Lauf ein kleines Foto senden, das Handy des Gasts währenddessen in ein anderes WLAN wechseln, nichts antippen. Erwartet: Nach etwa 15 bis 20 s steht „Keine Verbindung zum Gastgeber. … Es geht danach von selbst weiter.“ Zurück im WLAN verschwindet der Hinweis und der Upload endet mit „Fertig“, ohne neue Auswahl. Festhalten: Dauer bis zum Hinweis und bis zum Weiterlaufen, auch nach mehr als 5 Minuten Abwesenheit.
+- [ ] **17.13 Langsame Verbindung.** Handlung: weit vom Gastgeber entfernt ein großes Video senden. Erwartet: Solange der Fortschritt steigt, kein Hinweis und kein Neubeginn.
+
+## 18 Gäste ohne App: Nachweis des Gastgebers (Paket 4.7)
+
+Beschreibung: [ADR 0027](adr/0027-guest-host-proof.md). Automatisch: `HostProofApiTest`, `GuestBrowserTest` (`proof`), `GuestSiteTest`.
+
+- [ ] **18.1 Anderer Space unter derselben Adresse.** Handlung: Gast-Seite offen lassen, Space beenden, neuen Space starten. Erwartet: Die Seite erklärt, dass sie nichts sendet; nach Scan des neuen Codes normaler Beitritt.
+- [ ] **18.2 Anderes WLAN mit gleicher Adresse.** Handlung: offene Seite, Gast wechselt das WLAN. Erwartet: nichts wird gesendet; zurück im alten WLAN läuft alles ohne neuen Scan weiter.
+- [ ] **18.3 Normalbetrieb.** Erwartet: Die Erklärung erscheint nie, auch nicht nach Display aus, WLAN kurz weg oder App-Neustart des Gastgebers.
+- [ ] **18.4 Entfernen und Ende.** Erwartet: wie bisher („Sitzung nicht mehr gültig“ bzw. Ende-Ansicht).
+- [ ] **18.5 Älteres iPhone und Android.** Erwartet: Seite und Upload funktionieren; keine spürbare Verzögerung.
+- [ ] **18.6 Über & Lizenzen** zeigt unter „Gäste-Webseite“ js-sha256 mit Lizenztext.
+- [ ] **18.7 Gedrosselter Beitritt.** Handlung: Gast tritt bei. Auf demselben Gerät im privaten Fenster einen alten QR-Code elfmal abschicken, bis „Zu viele Versuche“ erscheint. Erwartet: Die angemeldete Seite zeigt, lädt hoch und lädt herunter wie zuvor.
+- [ ] **18.8 [Entwickler] Hängende Anfragen.** Automatisch: `JoinBodySocketTest` (tröpfelnde Beitritts- und Nachweis-Körper). Erwartet: Der Nachweis antwortet weiter.

@@ -99,6 +99,7 @@
       core.space.showEnded(ended);
       return Promise.resolve(true);
     }
+    core.trust(stored);
     var run = { stored: stored, cancelled: false, clock: null };
     activeRun = run;
     run.clock = setTimeout(function () {
@@ -164,7 +165,15 @@
         // Alles andere ist unerwartet. Die Sitzung bleibt, die Seite prüft weiter.
         return retryStored(run, attempt, "generic");
       },
-      function () {
+      function (failure) {
+        if (failure && failure.unproven) {
+          // Mit neuer Einladung führt der Beitritt weiter. Die alte Sitzung bleibt, bis er gelingt. Gesendet wird sie nie.
+          if (failure.unproven === "unknown" && invite) {
+            document.getElementById("unproven").hidden = true;
+            return false;
+          }
+          showUnreachable();
+        }
         return retryStored(run, attempt, "connecting");
       }
     );
@@ -252,6 +261,10 @@
             accentColor: previewAccent,
             endsAt: null
           };
+          // Der Beitritt ersetzt ältere Sitzungen dieser Adresse, sonst bliebe nach dem Neuladen die alte vorn.
+          core.storedSessions().forEach(function (entry) {
+            core.forgetSession(entry.value.spaceId);
+          });
           core.saveSession(joined);
           hidePreview();
           core.space.open(joined);

@@ -37,6 +37,7 @@ class JoinBodySocketTest {
 
     private val token = "join-body-token-0123456789"
     private val spaceId = SpaceId.generate()
+    private val guestId = ParticipantId.generate()
     private lateinit var database: SpacesDatabase
     private lateinit var server: KtorLocalServer
     private var port = 0
@@ -54,7 +55,8 @@ class JoinBodySocketTest {
                 StorageProbe { Long.MAX_VALUE / 4 },
                 InviteSecretCipherFake(),
             )
-        val guest = Credential(Secrets.hashHex(token), ParticipantId.generate(), Role.GUEST)
+        val guest = Credential(Secrets.hashHex(token), guestId, Role.GUEST)
+        runBlocking { vault.registerParticipant(guestId, "Gast", Role.GUEST, Secrets.hashHex(token)) }
         val access = testAccess(vault, spaceId, listOf(guest))
         val gates = ServerGates()
         server = KtorLocalServer(routes = spaceRoutes(access, gates), authorizer = access.live, gates = gates)
@@ -65,6 +67,12 @@ class JoinBodySocketTest {
     fun stop() {
         runBlocking { server.stop() }
         database.close()
+    }
+
+    private fun proof(): RawResponse {
+        val body = """{"participantId":"${guestId.value}","nonce":"${"0".repeat(32)}"}"""
+        val headers = listOf("Host" to "127.0.0.1:$port", "Content-Type" to "application/json")
+        return RawHttp.send(port, RawHttp.request("POST", "/api/v1/host-proof", headers, body.toByteArray()))
     }
 
     private fun joinHead(path: String) =
@@ -133,5 +141,38 @@ class JoinBodySocketTest {
         } finally {
             sockets.forEach { it.close() }
         }
+    }
+
+    @Test
+    fun openJoinRequestsDoNotBlockTheProof() {
+        val sockets = List(ServerGates.INVITES_PER_ADDRESS) { open("/api/v1/join") }
+        try {
+            Thread.sleep(1_000)
+
+            assertEquals(200, proof().status)
+        } finally {
+            sockets.forEach { it.close() }
+        }
+    }
+
+    @Test
+    fun tricklingProofRequestsAreCappedPerAddressAndEndSoon() {
+        val sockets = List(PROOFS_PER_ADDRESS) { open("/api/v1/host-proof") }
+        try {
+            Thread.sleep(500)
+
+            assertEquals(503, proof().status)
+            val preview = RawHttp.get(port, "/health", "Host" to "127.0.0.1:$port", "Authorization" to "Bearer $token")
+            assertEquals(200, preview.status)
+            // Deutlich früher als beim Beitritt mit seinen 10 s.
+            val response = trickleUntilClosed(sockets.first(), limitMs = 8_000)
+            assertTrue("Antwort: $response", response != null && response.startsWith("HTTP/1.1 408"))
+        } finally {
+            sockets.forEach { it.close() }
+        }
+    }
+
+    private companion object {
+        const val PROOFS_PER_ADDRESS = 4
     }
 }

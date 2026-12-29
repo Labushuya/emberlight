@@ -120,6 +120,16 @@ internal class BrowserScene(
             port
         }
 
+    /**
+     * Der Gastgeber hat die angefangenen Uploads nicht mehr, wie nach ihrem Verfall. Wartet zuerst, bis höchstens ein
+     * Upload offen ist: Ein gleichzeitig laufendes Verwerfen derselben Dateien scheitert unter Windows.
+     */
+    fun dropPartials() {
+        val deadline = System.currentTimeMillis() + DROP_WAIT_MILLIS
+        while (partialFiles().size > 2 && System.currentTimeMillis() < deadline) Thread.sleep(DROP_POLL_MILLIS)
+        runBlocking { vault.chunked.discardAll() }
+    }
+
     /** Stoppt den Server, etwa für den Verbindungsverlust. Die Datenbank bleibt offen. */
     fun stopServer() =
         runBlocking {
@@ -241,6 +251,44 @@ internal class BrowserScene(
         return id
     }
 
+    private var impostor: ImpostorServer? = null
+
+    /** Anfragen, die bei falschen Gegenstellen ankamen. */
+    val impostorRequests = mutableListOf<String>()
+
+    /** Ersetzt den Server unter derselben Adresse durch eine falsche Gegenstelle. */
+    fun startImpostor() {
+        stopServer()
+        impostor = ImpostorServer(host, port)
+    }
+
+    /** Beendet die falsche Gegenstelle und startet den echten Server wieder. */
+    fun stopImpostor() {
+        impostor?.let {
+            it.close()
+            impostorRequests += it.requests
+        }
+        impostor = null
+        start()
+    }
+
+    /** Prüfsummen der gespeicherten Dateien aller Medien. */
+    fun storedHashes(): Set<String> =
+        runBlocking {
+            vault
+                .list(null, SpaceVault.MAX_PAGE)
+                .items
+                .mapNotNull { vault.find(it.id)?.sha256 }
+                .toSet()
+        }
+
+    /** Angefangene Uploads im Space-Ordner. */
+    fun partialFiles(): List<String> =
+        File(spacesDir, spaceId.value)
+            .list()
+            .orEmpty()
+            .filter { it.startsWith("upload-") }
+
     override fun close() {
         stopServer()
         database.close()
@@ -254,6 +302,9 @@ internal class BrowserScene(
     )
 
     companion object {
+        const val DROP_WAIT_MILLIS = 5_000L
+        const val DROP_POLL_MILLIS = 50L
+
         /** Gäste-Dateien im Modul, wie die App sie als Assets führt. */
         private val GUEST_DIR = File("src/main/assets/guest")
 
