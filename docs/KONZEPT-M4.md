@@ -55,6 +55,14 @@ Markierungen: **überholt** (die Aussage gilt nicht mehr), **präzisieren** (die
 
 ## 3. Netzwege
 
+### 3.0 Grundsatz „nur lokal“
+
+Verbindlich (Nutzer, 29.12.2026): „Emberlight soll private Medien ausschließlich untereinander versenden und kein ‚öffentliches‘ Netz jeglicher Art nutzen.“ Mobile Daten dürfen für andere Apps an bleiben, emberlight selbst sendet, empfängt und bietet darüber nichts an. Nachweis für den Gastgeber: MESSUNG-M4, Abschnitt 9.
+
+Pflicht für Paket 4.4: Die Gast-App bindet **alle** Verbindungen ausdrücklich an das Hotspot-Netz (`Network` aus der Netzanfrage). Ist dieses Netz nicht verfügbar, bricht sie ab. Kein Rückfall auf das Standardnetz.
+
+Offen: ob der Modus „vorhandenes WLAN“ in fremden Netzen zum Grundsatz passt, solange der Verkehr unverschlüsselt ist (Abschnitt 14).
+
 ### 3.1 Hotspot (Standard)
 
 - Android `WifiManager.startLocalOnlyHotspot()`. SSID und Passwort vergibt Android zufällig. Beide sind nicht anpassbar (KONZEPT.md Z. 25; die Vorgabe bestätigt das). Der Hotspot hat nichts mit dem Tethering aus den Einstellungen zu tun (KONZEPT.md Z. 24).
@@ -298,6 +306,8 @@ Entschieden am 25.10.2026, damit nicht mehr offen:
 Offen:
 
 - Ausgestaltung der Nachfolge-Erklärung bei Kontakten (Abschnitt 11)
+- Modus „vorhandenes WLAN“ in fremden oder offenen Netzen (Grundsatz 3.0): Warnung mit Bestätigung je Netz, Sperre offener Netze oder nur Hotspot. Entscheidung des Nutzers.
+- Browser-Gast: Die Seite prüft den Gastgeber nicht (MESSUNG-M4, 9.3).
 - Ursache für einzelne abgelehnte Beitritte (MESSUNG-M4, Abschnitt 3.1)
 - Messungen mit Honor als Partner, zwei Gästen, ausgeschaltetem Bildschirm und ganz offline (MESSUNG-M4, Abschnitt 5)
 - Gästezahl-Grenze je Netzweg (M4)

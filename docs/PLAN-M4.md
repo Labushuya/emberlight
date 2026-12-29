@@ -32,8 +32,9 @@ Stand 28.12.2026, Grundlage ist [MESSUNG-M4.md](MESSUNG-M4.md). Reihenfolge und 
 | 4.4 | Hinweis auf ein altes Netzwahlfenster. Die Anfrage nicht abbrechen, solange das Systemfenster offen ist. | gemessen | keine |
 | 4.4 | Keine lange Messung vor der Netzanfrage. Hotspot-Adresse mit Warten auslesen, Verlust anzeigen, Hinweis bei WLAN aus. | in Netlab belegt | keine |
 | 4.4 | Android 10 als Gast: `setWpa3Passphrase` für Übergangsnetze. | gemessen | keine |
+| 4.4 | **Pflicht:** alle Verbindungen ausdrücklich an das Hotspot-Netz binden, sonst abbrechen. | Grundsatz „nur lokal“ (KONZEPT-M4, 3.0) | keine |
 
-- **4.0:** noch nicht abgeschlossen. Am 29.12.2026 gemessen: Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus mit gesperrtem Gerät (MESSUNG-M4, Abschnitt 8). Offen: ganz offline mit Partner, M5, M7. *Entschieden (28.12.2026):* 4.1 startet parallel zu den Honor-Messungen.
+- **4.0:** noch nicht abgeschlossen. Am 29.12.2026 gemessen: Honor als Partner, zwei Gäste gleichzeitig, Honor als Gast mit parallelem Mobilfunk, Bildschirm aus mit gesperrtem Gerät, ganz offline mit Partner, Nachweis „nur lokal“ (MESSUNG-M4, Abschnitte 8 und 9). Offen: M5, M7, Akkubetrieb. *Entschieden (28.12.2026):* 4.1 startet parallel zu den Honor-Messungen.
 - **4.1:** *Entschieden (28.12.2026):* Die Verschlüsselungsart des Hotspots steht im QR-Code.
 - **4.2:** Die Dauertests belegen nicht, dass ein Foreground-Service unnötig ist (MESSUNG-M4, Abschnitt 6).
 
@@ -61,7 +62,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 | 16 | **neu:** Die Gäste-Seite liest nur `#i=`. Ein Gast ohne App, auch ein iPhone, kommt mit dem neuen Haupt-QR-Code nicht in den Space (gelesen). | 4.7 | offen | Gäste-Seite liest das Einladungsgeheimnis aus `#e2=`, spätestens mit dem ersten Release, das `#e2=` anzeigt. |
 | 17 | **neu:** Ktor CIO kann serverseitig kein HTTPS (Arbeitsstand 4.1, ADR 0023, nicht selbst geprüft). Das Format trägt außerdem nur einen Port, für Browser (HTTP) und App (TLS). | 4.3, vorab 4.1 | teilweise erledigt (gelesen) | Das Format trägt jetzt `tlsPort` (ADR 0023). Die TLS-Lösung wählt Paket 4.3. |
 | 18 | **neu:** Das Format verlangt den Namen des Gastgebers. Heute heißt er fest „Gastgeber“ (`ParticipantRoster.kt:235`), das Profil kommt erst mit 4.8. | 4.2 | offen | Quelle des Namens bis 4.8 festlegen. |
-| 19 | **neu:** Browser-Gast mit mobilen Daten: Am Honor lud die Gäste-Seite erst mit ausgeschalteten mobilen Daten (gemessen, WLAN per adb gespeichert). | 4.4, 4.7 | offen | Am Gerät über den Kamera-QR-Code nachmessen. Trifft es zu: Hinweis auf der Gastgeber-Seite und im Beitritt. |
+| 19 | **neu:** Browser-Gast mit mobilen Daten: Am Honor lud die Gäste-Seite erst mit ausgeschalteten mobilen Daten (gemessen, WLAN per adb gespeichert). | 4.4, 4.7 | offen. Nachgemessen (MESSUNG-M4, 9.3): Daten an 0 von 5, Daten aus 5 von 5; Rückwechsel ins bekannte WLAN. | Vom Nutzer mit in den Einstellungen gewähltem Netz prüfen, dann Hinweistext am WLAN-Code. |
 
 ## Pakete im Einzelnen
 
@@ -144,6 +145,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
   - Verbindungsaufbau in höchstens 30 Sekunden, in 9 von 10 Versuchen (M2).
   - Mobile Daten für fremde Apps aktiv (M2).
   - Ein fehlgeschlagener Echtheitscheck bricht den Beitritt ab (Test).
+  - Alle Verbindungen laufen über das Hotspot-Netz. Fehlt es, bricht die App ab, ohne Rückfall auf Mobilfunk oder ein anderes WLAN (Test und Messung mit mobilen Daten an).
 
 ### 4.5 Gast-Modus, Space
 

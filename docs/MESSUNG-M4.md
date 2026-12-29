@@ -13,7 +13,8 @@ Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermut
 - **Alte Beitrittsquoten sind ungültig** (Abschnitt 7).
 - **Honor als Gastgeber trägt den Kernfall (gemessen, 29.12.2026, Abschnitt 8):** 30 Minuten mit zwei Gästen, WLAN aus, mobile Daten an, 120 von 120 Zugriffen je Gast und 120 von 120 HTTPS-Anfragen über Mobilfunk. 10 Minuten mit gesperrtem Gerät: 40 von 40.
 - **Browser-Gast mit mobilen Daten (gemessen, nur Honor, Abschnitt 8.4):** Die Gäste-Seite lud nicht, mit ausgeschalteten mobilen Daten lud sie.
-- **Offen:** ganz offline mit Partner, M5, M7, Browser-Gast über den Weg eines Nutzers (QR-Code mit der Kamera).
+- **Nur lokal (gemessen, Honor, 29.12.2026, Abschnitt 9):** 220 MB hoch und 220 MB herunter im Hotspot und im vorhandenen WLAN, **0 Byte** der App über Mobilfunk. Kein Listener auf der Mobilfunk-Schnittstelle.
+- **Offen:** M5, M7, Browser-Gast über den Weg eines Nutzers (QR-Code mit der Kamera, Netz in den Einstellungen gewählt).
 
 ## 1. Geräte und Methode
 
@@ -139,8 +140,7 @@ Einschränkung: Verglichen wurde mit dem rohen Android-Aufruf, nicht mit der alt
 
 Die früher offenen Punkte zum Honor, zu zwei Gästen, zum parallelen Mobilfunk am Gast und zum Bildschirm aus sind in Abschnitt 8 gemessen. Offen:
 
-- ganz offline mit Partner (wegen der Gerätesperre nicht erreicht)
-- Browser-Gast mit mobilen Daten über den Weg eines Nutzers, Download im Browser auf dem Honor
+- Browser-Gast mit mobilen Daten über den Weg eines Nutzers (Netz in den WLAN-Einstellungen gewählt, Systemfrage bejaht)
 - iPhone (M3, M7), VPN (M5), 2 Stunden (M8), mehr als zwei Gäste (M4)
 - Akkubetrieb ohne Ladekabel
 
@@ -218,3 +218,50 @@ Beim Honor lief Mobilfunk in 31 von 31 Proben je Lauf parallel.
 ### 8.6 Fehlversuche der Automatik
 
 Nicht der App zugerechnet: Chromes http-Warnung am Note 20 nicht getippt (2), zweiter Gast mit gleichem Teilnehmernamen (2, die App lehnt doppelte Namen ab; Ursache erschlossen, danach mit eigenem Namen erfolgreich), Ende-Prüfung vor Ablauf des Nachlaufs, ein vom Zeitlimit des Skripts abgebrochener Browser-Lauf am Honor.
+
+## 9. Nachweis „nur lokal“ und Nachmessungen (29.12.2026, nachts)
+
+Grundsatz des Nutzers: „Emberlight soll private Medien ausschließlich untereinander versenden und kein ‚öffentliches‘ Netz jeglicher Art nutzen.“ Mobile Daten dürfen für andere Apps an bleiben.
+
+App: Debug-Build von `main` (`f0fe494`), Verbrauch und Sockets im Hotspot zusätzlich mit dem Stand aus PR #89 wiederholt (gleiches Ergebnis). Honor als Gerät unter Test, Gast Xperia, künstliche Daten.
+
+### 9.1 Verbrauch und Bindung (gemessen)
+
+Verbrauch je Netzart aus `dumpsys netstats` für die UID der App. Gegenprobe der Zählung: sechs kleine Mobilfunk-Zugriffe von Netlab erschienen mit 26.835 Byte.
+
+| Modus | Hoch / herunter | Mobilfunk | WLAN-Zähler |
+|---|---|---|---|
+| Hotspot, WLAN aus, Daten an (2 Läufe) | je 220.000.128 Byte | 0 Byte | 0 Byte (die Hotspot-Schnittstelle zählt Android nicht) |
+| Vorhandenes WLAN, Daten an | je 220.000.128 Byte | 0 Byte | +457.923.210 Byte |
+
+Seit der Installation der Debug-App steht für sie kein einziges Byte Mobilfunk in der Statistik.
+
+- **Sockets:** genau ein lauschender TCP-Socket, an der gewählten lokalen Adresse.
+- **Eigene Mobilfunkadresse mit dem Port des Space** (IPv4 und IPv6, im WLAN-Modus nur IPv6 vorhanden): Verbindung abgelehnt. Ein Testlistener auf allen Adressen war auf demselben Weg erreichbar, die Probe taugt also.
+- **Grenze:** Geprüft wurde vom Gerät selbst, nicht aus dem Mobilfunknetz von außen.
+
+### 9.2 Code (gelesen)
+
+- `KtorLocalServer` bindet an `ServerConfig.subnet.address`, nie an `0.0.0.0` oder `::`. Die Zugriffskette prüft Host-Header und Absender im Subnetz.
+- Hotspot: `HotspotAddressPicker` nimmt nur private IPv4-Adressen auf WLAN-artigen Schnittstellen ohne Internet-Netz.
+- Keine ausgehenden Verbindungen im App-Code, keine absoluten Ziele in der Gäste-Seite, kein Netzwerk-Client und keine Analyse- oder Absturzbibliothek im Release. Die beiden Links unter „Über & Lizenzen“ öffnen auf Tippen den Browser.
+- **Lücke, behoben in PR #89:** Ein VPN über WLAN trägt auch `TRANSPORT_WIFI`. Im Modus „vorhandenes WLAN“ konnte die VPN-Adresse gewählt werden. Nicht am Gerät nachgestellt.
+
+### 9.3 Honor als Browser-Gast (gemessen)
+
+| Variante (WLAN per adb gespeichert) | Seite geladen |
+|---|---|
+| Mobile Daten aus | 5 von 5 (dazu 2 von 2 aus früheren Läufen), Upload und Download mit gleicher Prüfsumme 2 von 2 |
+| Mobile Daten an | 0 von 5 (dazu 0 von 2 früher); ein weiterer Versuch wurde vom Zeitlimit des Skripts abgebrochen |
+
+- **Daten an:** Das Hotspot-WLAN gilt als nicht validiert. Rund 12 s nach dem Verbinden war Mobilfunk das Standardnetz, Aufrufe der Gastgeber-Adresse blieben ohne Antwort.
+- **Rückwechsel:** Das Honor verließ das Hotspot-WLAN nach 4 bis 8 s und ging in das bekannte WLAN mit Internet in Reichweite (Chrome: `ERR_NETWORK_CHANGED`). Auch mit Daten aus geschah das einmal nach rund 23 s. Ohne bekanntes WLAN in Reichweite ist das nicht gemessen.
+- **Nicht geprüft:** Netz in den WLAN-Einstellungen gewählt, Systemfrage „trotzdem verbunden bleiben“ bejaht. Im Bildschirmfoto war kein Dialog zu sehen, Benachrichtigungen wurden nicht gelesen.
+- **Was die Seite sendet:** nur Pfade derselben Adresse, keine Cookies, das Fragment `#` in keiner Anfrage. Die Sitzung liegt in `localStorage`, Anfragen tragen sie als `Authorization`-Header.
+- **Risiko (vermutet):** Verlässt ein beigetretener Gast das Hotspot-WLAN, richtet die offene Seite Anfragen samt Token und Uploads an dieselbe private Adresse im dann gültigen Netz. Dort müsste zufällig oder absichtlich ein HTTP-Server auf demselben Port antworten. Ohne TLS prüft die Seite den Gastgeber nicht.
+
+### 9.4 Offline und Akku
+
+- **Honor ganz offline als Gastgeber, 5 Minuten:** 20 von 20 Aufrufe. Das Gerät sperrte sich nach rund 180 s, der Server lief weiter.
+- **Nachgestellter Akkubetrieb:** nicht gemessen. Das Gerät blieb nach dem Offline-Lauf gesperrt und wurde nicht entsperrt.
+
