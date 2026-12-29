@@ -27,6 +27,10 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
     @get:Input
     abstract val rule: Property<String>
 
+    init {
+        rule.convention("Galerie-Trennung: $ISOLATION_ADR_REFERENCE. Nur lokal: CLAUDE.md (Harte Grenzen).")
+    }
+
     /** Alle zu prüfenden Dateien (Quelltext, Ressourcen, Manifest). */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)

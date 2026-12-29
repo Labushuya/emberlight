@@ -39,7 +39,7 @@ internal fun Project.registerSourceIsolationCheck(
     taskName: String,
     forbiddenTokens: List<String>,
     sources: String = "src",
-    rule: String = "Galerie-Trennung: $ISOLATION_ADR_REFERENCE. Nur lokal: CLAUDE.md (Harte Grenzen).",
+    rule: String? = null,
 ) {
     afterEvaluate {
         val check =
@@ -47,7 +47,7 @@ internal fun Project.registerSourceIsolationCheck(
                 group = "verification"
                 description = "Bricht ab, wenn der Quelltext von $path verbotene Zugriffe enthält."
                 this.forbiddenTokens.set(forbiddenTokens)
-                this.rule.set(rule)
+                rule?.let { this.rule.set(it) }
                 sourceFiles.from(fileTree(sources))
                 baseDirectory.set(layout.projectDirectory)
             }
