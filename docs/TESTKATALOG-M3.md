@@ -488,3 +488,5 @@ Beschreibung: [ADR 0027](adr/0027-guest-host-proof.md). Automatisch: `HostProofA
 - [ ] **18.4 Entfernen und Ende.** Erwartet: wie bisher („Sitzung nicht mehr gültig“ bzw. Ende-Ansicht).
 - [ ] **18.5 Älteres iPhone und Android.** Erwartet: Seite und Upload funktionieren; keine spürbare Verzögerung.
 - [ ] **18.6 Über & Lizenzen** zeigt unter „Gäste-Webseite“ js-sha256 mit Lizenztext.
+- [ ] **18.7 Gedrosselter Beitritt.** Handlung: Gast tritt bei. Auf demselben Gerät im privaten Fenster einen alten QR-Code elfmal abschicken, bis „Zu viele Versuche“ erscheint. Erwartet: Die angemeldete Seite zeigt, lädt hoch und lädt herunter wie zuvor.
+- [ ] **18.8 [Entwickler] Hängende Anfragen.** Automatisch: `JoinBodySocketTest` (tröpfelnde Beitritts- und Nachweis-Körper). Erwartet: Der Nachweis antwortet weiter.

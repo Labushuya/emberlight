@@ -14,7 +14,7 @@ Die Gäste-Seite spricht `http` mit einer privaten Adresse. Sitzungstoken liegen
 - **Verfahren:** kein eigenes. `sha256.js` ist js-sha256 0.11.1 (MIT), unverändert bis auf die Adresse im Kopfkommentar (ohne Schema), per Test festgeschrieben, mit den Vektoren aus RFC 4231 geprüft.
 - **Seite:** Jede Anfrage mit Token (API und Uploads) geht erst nach einem gelungenen Nachweis. Vor jedem Upload-Start wird neu gefragt, sonst gilt ein Nachweis 5 s. Netzfehler, `online`, `offline` und Wechsel der Sichtbarkeit heben ihn auf. Ohne Nachweis sendet die Seite nichts und erklärt es. Überlast und Netzfehler sind „nicht erreichbar“, nicht „falsch“.
 - Entfernte Teilnehmer und das Ende des Space: Der Nachweis bleibt möglich, damit die Seite den Gastgeber erkennt und dann `401` bzw. `410` erfährt.
-- Grenzen wie beim Beitritt: kleiner Körper mit Zeitlimit, je Adresse zwei gleichzeitige Anfragen ohne Schlüssel.
+- **Eigene Grenzen:** Der Nachweis hängt nicht an der Beitritts-Drossel und teilt sich keine Plätze mit Beitritt, Vorschau oder den übrigen Anfragen. Sonst verlören Beigetretene den Zugriff, weil andere Anfragen den Server beschäftigen. Eigener Vorrat: 4 gleichzeitige je Adresse, 32 gesamt, sonst `503` (die Seite wertet das als „nicht erreichbar“ und fragt erneut). Körper höchstens 256 Bytes, 3 s zum Lesen. Eine Seite fragt höchstens einmal zugleich; erst acht Adressen zusammen können den Vorrat füllen.
 
 ## Was es leistet und was nicht
 
