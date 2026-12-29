@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -78,6 +79,11 @@ internal fun JoinRequestsSection(
                             ) { Text(stringResource(R.string.space_request_admit)) }
                             OutlinedButton(
                                 onClick = { onReject(request) },
+                                // Auf dem farbigen Block wäre die Standardfarbe kaum lesbar und wirkte abgeschaltet.
+                                colors =
+                                    ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ),
                                 modifier = Modifier.semantics { contentDescription = reject },
                             ) { Text(stringResource(R.string.space_request_reject)) }
                         }

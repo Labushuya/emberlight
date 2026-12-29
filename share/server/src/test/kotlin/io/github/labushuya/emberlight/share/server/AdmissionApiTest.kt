@@ -11,6 +11,7 @@ import io.github.labushuya.emberlight.share.space.ChunkSource
 import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
+import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceLimits
 import io.github.labushuya.emberlight.share.space.SpaceVault
@@ -61,7 +62,11 @@ class AdmissionApiTest {
     private lateinit var mediaId: String
     private val identity = TlsTestIdentity.default
     private val spaceId = SpaceId.generate()
-    private val content = MediaFixtures.jpeg(32 shl 20)
+
+    // Groß genug, dass die Übertragung beim Entfernen sicher noch läuft. Ein Video, weil Bilder begrenzt sind.
+    private val content =
+        MediaFixtures.ftyp("isom") + MediaFixtures.box("moov", MediaFixtures.box("free", ByteArray(8))) +
+            MediaFixtures.box("mdat", ByteArray(32 shl 20))
     private var tlsPort = 0
     private var httpPort = 0
     private val network = BoundNetwork { url -> url.openConnection(Proxy.NO_PROXY) }
@@ -80,6 +85,22 @@ class AdmissionApiTest {
                 InviteSecretCipherFake(),
             )
         runBlocking {
+            // Ohne Zeile des Space gäbe es keine gespeicherte Einladung.
+            database.spaces().upsert(
+                SpaceEntity(
+                    id = spaceId.value,
+                    name = SPACE_NAME,
+                    colorIndex = 1,
+                    coverSha256 = null,
+                    lifetimePreset = null,
+                    lifetimeUntil = null,
+                    retentionDays = 7,
+                    storageLimitBytes = 4L shl 30,
+                    status = "ACTIVE",
+                    createdAt = 1L,
+                    updatedAt = 1L,
+                ),
+            )
             vault.ensureHost("0".repeat(64))
             val host = vault.participants().single()
             var position = 0
@@ -97,7 +118,7 @@ class AdmissionApiTest {
                         return count
                     }
                 }
-            val stored = vault.ingest(Principal(host.id, Role.HOST), "Strandbild.jpg", content.size.toLong(), source)
+            val stored = vault.ingest(Principal(host.id, Role.HOST), "Strandbild.mp4", content.size.toLong(), source)
             mediaId = (stored as IngestResult.Created).record.id.value
             val invite = vault.ensureInvite().secret
             access =
