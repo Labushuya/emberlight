@@ -45,6 +45,8 @@ sealed interface RunState {
         val hotspotRestarted: Boolean = false,
         /** Der Gastgeber hat beim Hosten im Hotspot sein eigenes WLAN verloren. Nur ein Hinweis. */
         val ownWifiLost: Boolean = false,
+        /** Nach dem Verlust des Hotspots ins vorhandene WLAN gewechselt: Alle Gäste müssen neu scannen. */
+        val switchedToWifi: Boolean = false,
     ) : RunState
 
     /**
@@ -59,6 +61,8 @@ sealed interface RunState {
         val pendingAddress: WifiAddress?,
         /** Der letzte Versuch, den Hotspot neu zu starten, ist gescheitert. */
         val hotspotFailure: HotspotFailure? = null,
+        /** Der Wechsel ins vorhandene WLAN ging nicht: keines verbunden. */
+        val wifiMissing: Boolean = false,
     ) : RunState
 }
 

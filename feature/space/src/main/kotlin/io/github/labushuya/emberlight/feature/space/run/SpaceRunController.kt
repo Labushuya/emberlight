@@ -38,6 +38,16 @@ class SpaceRunController
             context.startService(SpaceServerService.restartHotspotIntent(context))
         }
 
+        /** Führt den Space ohne Hotspot im vorhandenen WLAN weiter. */
+        fun switchToWifi() {
+            context.startService(SpaceServerService.switchToWifiIntent(context))
+        }
+
+        /** Bricht den laufenden Hotspot-Start ab. */
+        fun cancelHotspotStart() {
+            context.startService(SpaceServerService.cancelStartIntent(context))
+        }
+
         /** Bestätigt den Wechsel in ein neues WLAN. Der Server bindet dann an die neue Adresse. */
         fun confirmNetwork() {
             context.startService(SpaceServerService.confirmNetworkIntent(context))

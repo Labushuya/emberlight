@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.share.network
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +35,9 @@ class HotspotController(
     private var reservation: HotspotReservation? = null
     private var watch: Job? = null
 
+    /** Der letzte Auftrag an Android, erledigt mit dessen erster Antwort. Er lässt sich nicht zurückziehen. */
+    private var openRequest: CompletableDeferred<Unit>? = null
+
     override val state: StateFlow<HotspotState> = mutableState.asStateFlow()
 
     override suspend fun start(): HotspotState {
@@ -43,6 +47,9 @@ class HotspotController(
                 generation
             }
         try {
+            // Nach einem Abbruch ist der alte Auftrag noch offen. Android nimmt erst nach seiner Antwort einen neuen an.
+            synchronized(lock) { openRequest }?.let { withTimeoutOrNull(startTimeoutMillis) { it.await() } }
+            if (synchronized(lock) { own != generation }) return HotspotState.Failed(HotspotFailure.GENERIC)
             val before = interfaces.addresses().orEmpty()
             val failure =
                 withTimeoutOrNull(startTimeoutMillis) { Box(awaitReservation(own)) }
@@ -102,6 +109,8 @@ class HotspotController(
     /** `null` bei Erfolg, dann steht die Reservierung in [reservation]. */
     private suspend fun awaitReservation(own: Int): HotspotFailure? =
         suspendCancellableCoroutine { continuation ->
+            val answered = CompletableDeferred<Unit>()
+            synchronized(lock) { openRequest = answered }
             platform.start(
                 object : HotspotCallback {
                     override fun onStarted(reservation: HotspotReservation) {
@@ -115,15 +124,20 @@ class HotspotController(
                                 // Zu spät: abgebrochen, abgelaufen oder schon eine neue Sitzung.
                                 closeQuietly(reservation)
                             }
+                            answered.complete(Unit)
                         }
                     }
 
                     override fun onFailed(failure: HotspotFailure) {
-                        synchronized(lock) { if (continuation.isActive) continuation.resume(failure) }
+                        synchronized(lock) {
+                            answered.complete(Unit)
+                            if (continuation.isActive) continuation.resume(failure)
+                        }
                     }
 
                     override fun onStopped() {
                         synchronized(lock) {
+                            answered.complete(Unit)
                             if (own != generation) return
                             val wasRunning = mutableState.value is HotspotState.Running
                             release(if (wasRunning) HotspotState.Lost else HotspotState.Failed(HotspotFailure.GENERIC))

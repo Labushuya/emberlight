@@ -31,6 +31,14 @@ class SpacesListViewModel
                 .observeAll()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
+        /** Stand des Betriebs, damit die Liste keinen Server behauptet, den es nicht gibt. */
+        internal val live: StateFlow<LiveRun> =
+            LiveRun.updates().stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                LiveRun.current(),
+            )
+
         init {
             viewModelScope.launch { retention.checkNow(System.currentTimeMillis()) }
         }
