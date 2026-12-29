@@ -81,6 +81,10 @@ gradlePlugin {
             id = "emberlight.release.manifest"
             implementationClass = "io.github.labushuya.emberlight.buildlogic.ReleaseManifestConventionPlugin"
         }
+        register("networkIsolation") {
+            id = "emberlight.network.isolation"
+            implementationClass = "io.github.labushuya.emberlight.buildlogic.NetworkIsolationConventionPlugin"
+        }
         register("netlabIsolation") {
             id = "emberlight.netlab.isolation"
             implementationClass = "io.github.labushuya.emberlight.buildlogic.NetlabIsolationConventionPlugin"

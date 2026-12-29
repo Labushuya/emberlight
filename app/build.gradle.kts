@@ -5,6 +5,8 @@ plugins {
     id("emberlight.android.application")
     id("emberlight.android.application.compose")
     id("emberlight.release.manifest")
+    // Wächter „nur lokal“: keine ausgehenden Verbindungen aus App-Code, Gäste-Seite und Abhängigkeiten.
+    id("emberlight.network.isolation")
     id("emberlight.hilt")
     // Serialisierung für die typsichere Route „Über & Lizenzen“ (ADR 0002, ADR 0020). Die Features tragen es schon selbst.
     id("emberlight.serialization")
