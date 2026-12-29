@@ -15,12 +15,15 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Echter Socket auf 127.0.0.1 (ADR 0012, ADR 0013). Die Anfragen laufen roh, damit Host-Header und mehrere
  * Authorization-Header wirklich gesendet werden.
  */
 class KtorLocalServerTest {
+    private val latchSeconds = 30L
     private val localSubnet = Ipv4Subnet("127.0.0.1", 8)
     private val hostPrincipal = Principal(ParticipantId.generate(), Role.HOST)
     private val token = "testtoken-0123456789"
@@ -48,13 +51,26 @@ class KtorLocalServerTest {
     @Test
     fun aCancelledStartClosesThePortAndPassesTheCancellationOn() {
         val port = ServerSocket(0).use { it.localPort }
-        val server = KtorLocalServer(routes = {})
+        // Die Routen laufen während des Starts auf einem anderen Thread. Dort hält der Test den Start an, damit der
+        // Abbruch sicher in den laufenden Start fällt. Ohne die Sperre gewann gelegentlich der Start das Rennen.
+        val starting = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val server =
+            KtorLocalServer(
+                routes = {
+                    starting.countDown()
+                    check(cancelled.await(latchSeconds, TimeUnit.SECONDS))
+                },
+            )
         runBlocking {
             val start =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     server.start(ServerConfig(port = port, subnet = localSubnet))
                 }
-            start.cancelAndJoin()
+            assertTrue(starting.await(latchSeconds, TimeUnit.SECONDS))
+            start.cancel()
+            cancelled.countDown()
+            start.join()
 
             assertTrue(start.isCancelled)
             assertEquals(ServerState.Stopped, server.state.value)

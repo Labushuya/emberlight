@@ -44,10 +44,30 @@ class JoinLimiterTest {
     }
 
     @Test
-    fun globalLimitBlocksEveryAddress() {
-        repeat(JoinLimiter.GLOBAL) { index -> limiter.recordFailure("10.1.0.${index % 200}") }
+    fun globalLimitLeavesAnAddressWithoutFailuresFree() {
+        repeat(JoinLimiter.GLOBAL) { index -> limiter.recordFailure("10.1.0.${index % 6}") }
 
-        assertEquals(true, limiter.retryAfterSeconds("192.168.0.9") != null)
+        assertNull(limiter.retryAfterSeconds("192.168.0.9"))
+    }
+
+    @Test
+    fun globalLimitBlocksAnAddressWithASingleFailure() {
+        limiter.recordFailure("10.0.0.2")
+        repeat(JoinLimiter.GLOBAL - 1) { index -> limiter.recordFailure("10.1.0.${index % 6}") }
+
+        assertEquals(JoinLimiter.WINDOW_MILLIS / 1_000, limiter.retryAfterSeconds("10.0.0.2"))
+    }
+
+    @Test
+    fun retryAfterEndsWithTheOwnFailuresEvenWhileTheGlobalLimitHolds() {
+        limiter.recordFailure("10.0.0.2")
+        now = 60_000L
+        repeat(JoinLimiter.GLOBAL) { index -> limiter.recordFailure("10.1.0.${index % 6}") }
+
+        assertEquals(JoinLimiter.WINDOW_MILLIS / 1_000 - 60, limiter.retryAfterSeconds("10.0.0.2"))
+
+        now = JoinLimiter.WINDOW_MILLIS
+        assertNull(limiter.retryAfterSeconds("10.0.0.2"))
     }
 
     @Test

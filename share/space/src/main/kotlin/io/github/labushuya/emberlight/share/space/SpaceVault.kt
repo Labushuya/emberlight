@@ -604,7 +604,7 @@ class SpaceVault internal constructor(
                         sha256 = sha256,
                         mime = format.mimeType,
                         sizeBytes = size,
-                        originalName = UploadFileName.sanitize(rawFileName),
+                        originalName = UploadFileName.forType(rawFileName, format.mimeType),
                         uploaderId = uploader.participantId.value,
                         createdAt = nowMillis(),
                         state = STATE_READY,
