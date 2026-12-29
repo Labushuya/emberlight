@@ -120,6 +120,9 @@ internal class BrowserScene(
             port
         }
 
+    /** Der Gastgeber hat die angefangenen Uploads nicht mehr, wie nach ihrem Verfall. */
+    fun dropPartials() = runBlocking { vault.chunked.discardAll() }
+
     /** Stoppt den Server, etwa für den Verbindungsverlust. Die Datenbank bleibt offen. */
     fun stopServer() =
         runBlocking {

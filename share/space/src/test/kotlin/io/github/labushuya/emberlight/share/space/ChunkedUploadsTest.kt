@@ -415,6 +415,33 @@ class ChunkedUploadsTest {
         }
 
     @Test
+    fun openUploadsOfOthersNeverBlockAGuest() =
+        runBlocking {
+            val vault = vault()
+            val small = MediaFixtures.jpeg(100)
+            val crowd = listOf(guest, other, newGuest("Dritter", "2"), newGuest("Vierter", "3"))
+            // Jeder füllt seine Grenze, teils ohne ein Byte, teils mit wenigen Bytes.
+            val begun =
+                crowd.flatMapIndexed { who, participant ->
+                    (1..ChunkedUploads.MAX_OPEN_PER_PARTICIPANT).map {
+                        val id = vault.begin(small, participant, "%08x-%08x".format(who, it)).id
+                        if (it % 2 == 0) vault.send(id, small, 0, 3, participant)
+                        participant to id
+                    }
+                }
+            val late = newGuest("Fünfter", "4")
+
+            val begin = vault.chunked.begin(late, "bild.jpg", 100, "00000000-000000ff")
+
+            assertTrue("Ausgesperrt von fremden Teilständen: $begin", begin is UploadBegin.Ready)
+            // Fremde Teilstände bleiben dabei unberührt, die leeren wie die angefangenen.
+            begun.forEachIndexed { index, (owner, id) ->
+                val at = if (index % 2 == 1) 3 else 0
+                assertEquals(UploadAppend.Stored(100), vault.send(id, small, at, 100, owner))
+            }
+        }
+
+    @Test
     fun leavingAndTheEndOfTheSpaceDiscardPartials() =
         runBlocking {
             val vault = vault()

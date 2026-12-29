@@ -148,12 +148,12 @@ class ChunkedUploads internal constructor(
                 .firstOrNull { it.owner == owner && it.size == size && it.fingerprint == fingerprint }
                 ?.let { return@withLock UploadBegin.Ready(UploadState(it.id, it.written, it.size)) }
             val byteCap = max(limits.videoMaxBytes, limits.storageLimitBytes / 2)
-            // Eigene, ruhende Teilstände weichen zuerst. Sonst blockierten verlassene Uploads einen Tag lang.
+            // Eigene, ruhende Teilstände weichen. Sonst blockierten verlassene Uploads einen Tag lang. Keine Grenze über
+            // alle Teilnehmer: Sie ließe die Teilstände der einen die anderen aussperren (ADR 0026).
             while (true) {
                 val own = open.filter { it.owner == owner }
                 val fits =
                     own.size < MAX_OPEN_PER_PARTICIPANT &&
-                        open.size < MAX_OPEN_TOTAL &&
                         own.sumOf { it.size } + size <= byteCap
                 if (fits) break
                 val oldest =
@@ -467,7 +467,6 @@ class ChunkedUploads internal constructor(
         const val TTL_MILLIS = 24L * 60 * 60 * 1000
 
         const val MAX_OPEN_PER_PARTICIPANT = 8
-        const val MAX_OPEN_TOTAL = 32
 
         /** Wiedererkennung vom Gast: Prüfsummen von Anfang und Ende. */
         val FINGERPRINT = Regex("[0-9a-f]{8}-[0-9a-f]{8}")

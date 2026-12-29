@@ -582,6 +582,7 @@ internal class NodeBrowserRun(
                     "stop-server" -> scene.stopServer()
                     "start-server" -> scene.start()
                     "add-photo" -> scene.addPhoto()
+                    "drop-partials" -> scene.dropPartials()
                     else -> error("unbekannte Steuerung: $name")
                 }
             }

@@ -106,7 +106,15 @@ test("Alle pausieren und fortsetzen, Abbrechen verwirft den Teilstand beim Gastg
 
     assert.equal(await clickItemButton(page, "drittes.mp4", "Cancel"), true);
     await waitForItem(page, "drittes.mp4", "aborted");
+    // Der Teilstand verschwindet beim Gastgeber, erst in der Pause, dann während des Sendens. Beides beginnt neu.
+    await control("drop-partials");
+    page.networkLog.length = 0;
     await page.eval("document.getElementById('upload-pause-all').click()");
+    await until(() => offsets(page).some((offset) => offset >= CHUNK), "zweites Stück läuft");
+    assert.equal(offsets(page)[0], 0, "nach der Pause von vorn");
+    await control("drop-partials");
+    page.networkLog.length = 0;
+    await until(() => offsets(page).includes(0), "nach dem Verlust von selbst von vorn");
     await waitForItem(page, "zweites.mp4", "done", 60000);
     assert.equal(await page.eval("document.getElementById('upload-pause-all').hidden"), true);
     expectNoProblems(page, "Alle pausieren");
