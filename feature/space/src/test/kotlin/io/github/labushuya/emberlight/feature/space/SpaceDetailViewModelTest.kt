@@ -40,6 +40,8 @@ import java.util.concurrent.TimeUnit
 /** Detail-ViewModel (Paket 3.2): Auswahl aus der Route oder der Liste, Löschen samt Speicher. */
 @RunWith(RobolectricTestRunner::class)
 class SpaceDetailViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -70,6 +72,7 @@ class SpaceDetailViewModelTest {
     @After
     fun tearDown() {
         collector?.cancel()
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -78,7 +81,7 @@ class SpaceDetailViewModelTest {
     fun selectingASpaceLoadsItAndClearingTheSelectionHidesIt() {
         val id = SpaceId.parse(ID)!!
         runBlocking { repository.create(id, SpaceDefaults.settings().copy(name = "Lena"), null) }
-        val vm = observed(SpaceDetailViewModel(SavedStateHandle(), repository, retention()))
+        val vm = observed(viewModels.add(SpaceDetailViewModel(SavedStateHandle(), repository, retention())))
 
         vm.select(ID)
         assertEquals("Lena", awaitValue(vm.state) { it.record != null }.record?.settings?.name)
@@ -95,7 +98,8 @@ class SpaceDetailViewModelTest {
     fun deletingRemovesTheSpaceAndReportsBack() {
         val id = SpaceId.parse(ID)!!
         runBlocking { repository.create(id, SpaceDefaults.settings().copy(name = "Weg"), null) }
-        val vm = observed(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention()))
+        val model = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention())
+        val vm = observed(viewModels.add(model))
         awaitValue(vm.state) { it.record != null }
         val backCalled = CountDownLatch(1)
 

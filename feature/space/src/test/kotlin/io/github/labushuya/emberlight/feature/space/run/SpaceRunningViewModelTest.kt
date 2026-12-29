@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.TestViewModels
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -51,6 +52,8 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 class SpaceRunningViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -74,6 +77,7 @@ class SpaceRunningViewModelTest {
     @After
     fun tearDown() {
         collector.cancel()
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -180,14 +184,17 @@ class SpaceRunningViewModelTest {
 
     private fun viewModel(): SpaceRunningViewModel {
         val vm =
-            SpaceRunningViewModel(
-                savedStateHandle = SavedStateHandle(mapOf("id" to id.value)),
-                spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
-                runs = runs,
-                controller = SpaceRunController(context),
-                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
-                clock = clock,
-                hostActions = SpaceHostActions(SpaceVaults.create(database, spacesDir), FakeInviteSecretCipher()),
+            viewModels.add(
+                SpaceRunningViewModel(
+                    savedStateHandle = SavedStateHandle(mapOf("id" to id.value)),
+                    spaces =
+                        SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
+                    runs = runs,
+                    controller = SpaceRunController(context),
+                    starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
+                    clock = clock,
+                    hostActions = SpaceHostActions(SpaceVaults.create(database, spacesDir), FakeInviteSecretCipher()),
+                ),
             )
         collector = CoroutineScope(Dispatchers.Unconfined).launch { vm.state.collect { latest = it } }
         return vm
