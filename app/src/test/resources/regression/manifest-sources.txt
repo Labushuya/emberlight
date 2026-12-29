@@ -1,6 +1,7 @@
 app/src/benchmark/AndroidManifest.xml application
 app/src/benchmark/AndroidManifest.xml profileable android:shell=true
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_START
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STATUS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STOP
 app/src/devtools/AndroidManifest.xml application
 app/src/devtools/AndroidManifest.xml intent-filter
@@ -43,7 +44,6 @@ share/network/src/main/AndroidManifest.xml uses-permission android:name=android.
 share/server/src/main/AndroidManifest.xml application
 share/server/src/main/AndroidManifest.xml service android:exported=false android:foregroundServiceType=connectedDevice android:name=.SpaceServerService
 share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_LOCAL_NETWORK
-share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_NETWORK_STATE
 share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.CHANGE_NETWORK_STATE
 share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE
 share/server/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
