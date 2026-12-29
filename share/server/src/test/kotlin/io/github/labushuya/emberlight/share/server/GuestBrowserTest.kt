@@ -316,6 +316,30 @@ class GuestBrowserTest {
     }
 
     @Test
+    fun stalledUploadsAreExplainedAndSlowOnesAreLeftAlone() {
+        val files = folder.newFolder("stall-files")
+        val video = File(files, "video.mp4").also { writeVideo(it, 9, seed = 1) }
+        val slow = BrowserScene.photo(1, 1600, 1200)
+        runScenario(
+            file = "stall.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+        ) { scene ->
+            mapOf(
+                "session" to session(scene, scene.join("Lena")),
+                // Rund 30 s für die eine Datei: länger als die Schwelle für den Hinweis, über der Mindestrate des Servers.
+                "slowBytesPerSecond" to JsonPrimitive(slow.size / 30),
+                "fixtures" to
+                    JsonObject(
+                        fixtures(files, mapOf("klein" to BrowserScene.jpeg(0x225588), "langsam" to slow)) +
+                            ("video" to JsonPrimitive(video.absolutePath)),
+                    ),
+            )
+        }
+    }
+
+    @Test
     fun largeFilesGoInChunksAndContinueAfterPauseOutageAndReload() {
         val files = folder.newFolder("chunk-files")
         // Für einen Lauf mit großer Datei: EMBERLIGHT_BROWSER_BIG_MIB=500. Die CI nimmt 24 MiB.

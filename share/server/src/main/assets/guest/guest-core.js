@@ -83,6 +83,8 @@
       });
   };
 
+  var GET_TIMEOUT_MS = 30000;
+
   /**
    * Eine Anfrage an die API. Liefert Status, Daten und Retry-After, nie Text als HTML. Ist der Körper kein gültiges JSON,
    * ist `unreadable` gesetzt und `data` leer. Die Aufrufer dürfen dann nicht daraus auf den Inhalt schließen.
@@ -91,7 +93,18 @@
     var headers = {};
     if (token) headers["Authorization"] = "Bearer " + token;
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    return fetch(path, {
+    // Ohne Grenze hinge eine Abfrage nach einem Netzwechsel minutenlang und die Seite bemerkte den Verlust nicht.
+    var controller = method === "GET" && window.AbortController ? new AbortController() : null;
+    var timer = controller
+      ? setTimeout(function () {
+          controller.abort();
+        }, GET_TIMEOUT_MS)
+      : null;
+    function settle() {
+      if (timer !== null) clearTimeout(timer);
+    }
+    var answer = fetch(path, {
+      signal: controller ? controller.signal : undefined,
       method: method,
       headers: headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -113,6 +126,8 @@
         }
       );
     });
+    answer.then(settle, settle);
+    return answer;
   };
 
   /** Zeigt nur den gewünschten Hauptbereich: "join", "space", "ended" oder "none" (nur Statuszeile). */

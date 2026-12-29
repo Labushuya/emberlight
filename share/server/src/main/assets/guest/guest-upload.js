@@ -25,8 +25,12 @@
   var HEAD_BYTES = 32;
   // Senden in Stücken (ADR 0026): Dateien über einem Stück lassen sich pausieren und nach Abbruch fortsetzen.
   var CHUNK_BYTES = 4 * 1024 * 1024;
-  // Ein Stück, das so lange nicht durchkommt, gilt als abgebrochen. Sonst hinge der Upload nach einem Netzwechsel.
-  var CHUNK_TIMEOUT_MS = 120000;
+  // Ohne Byte-Fortschritt oder Antwort erscheint nach dieser Zeit der Hinweis. Abgebrochen wird dadurch nichts.
+  var STALL_HINT_MS = 15000;
+  // So lange darf das Senden ganz stehen, dann neuer Versuch. Wer langsam, aber stetig sendet, wird nie abgebrochen.
+  var SEND_IDLE_MS = 45000;
+  // Alles ist gesendet, die Antwort fehlt. Sonst hinge der Upload nach einem Netzwechsel.
+  var REPLY_TIMEOUT_MS = 120000;
   var REQUEST_TIMEOUT_MS = 30000;
   // Der Abschluss prüft die ganze Datei auf dem Handy des Gastgebers.
   var COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -96,6 +100,7 @@
     retryAll: byId("upload-retry-all"),
     pauseAll: byId("upload-pause-all"),
     queue: byId("upload-queue"),
+    stalled: byId("upload-stalled"),
     locationScrim: byId("location-scrim"),
     locationDialog: byId("location-dialog"),
     locationName: byId("location-name"),
@@ -113,6 +118,9 @@
   var dialogItem = null;
   var releaseTrap = null;
   var guarding = false;
+  // Zuletzt ein Byte gesendet oder eine Antwort bekommen, gleich für welche Datei.
+  var lastContact = 0;
+  var stallTimer = null;
 
   // Regeln für die Signaturprüfung. Ohne sie wird nichts gesendet (fail closed).
   var rulesReady = fetch("/formats.json", { cache: "no-store", credentials: "omit" })
@@ -358,6 +366,8 @@
         busyWaits: 0,
         timer: null,
         xhr: null,
+        // Seit wann eine Anfrage dieser Datei ohne Fortschritt und Antwort ist. `null`: nichts zu überwachen.
+        quietSince: null,
         // Senden in Stücken: Kennung beim Gastgeber, bestätigter Stand und Prüfsumme bis `crcAt`.
         fingerprint: null,
         uploadId: null,
@@ -447,8 +457,10 @@
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Emberlight-Filename", encodeURIComponent(item.name));
     if (item.keepLocation) xhr.setRequestHeader("X-Emberlight-Keep-Location", "1");
+    var sending = watch(item, xhr, item.size, item.size <= CHUNK_BYTES);
     xhr.upload.onprogress = function (event) {
       if (item.xhr !== xhr || !event.lengthComputable) return;
+      sending(event.loaded);
       item.sent = event.loaded;
       updateProgress(item);
       updateTotals();
@@ -456,6 +468,7 @@
     xhr.onload = function () {
       if (item.xhr !== xhr) return;
       item.xhr = null;
+      noteContact(item);
       onResponse(item, xhr);
     };
     xhr.onerror = function () {
@@ -473,6 +486,67 @@
     }
   }
 
+  // Stehende Uploads (ADR 0026)
+
+  function noteContact(item) {
+    lastContact = Date.now();
+    item.quietSince = null;
+  }
+
+  /**
+   * Überwacht eine sendende Anfrage. Liefert die Funktion für `upload.onprogress`. Steht das Senden [SEND_IDLE_MS], gilt
+   * die Anfrage als Netzfehler. Ist alles gesendet, wartet `boundedReply` noch [REPLY_TIMEOUT_MS] auf die Antwort.
+   */
+  function watch(item, xhr, total, boundedReply) {
+    var timer = null;
+    var sent = 0;
+    if (item.quietSince === null) item.quietSince = Date.now();
+    function arm(ms) {
+      timer = setTimeout(function () {
+        if (item.xhr !== xhr) return;
+        item.xhr = null;
+        xhr.abort();
+        onNetworkFailure(item);
+      }, ms);
+    }
+    arm(SEND_IDLE_MS);
+    xhr.onloadend = function () {
+      clearTimeout(timer);
+    };
+    return function (loaded) {
+      if (loaded <= sent) return;
+      sent = loaded;
+      lastContact = Date.now();
+      item.quietSince = lastContact;
+      clearTimeout(timer);
+      if (loaded < total) arm(SEND_IDLE_MS);
+      else if (boundedReply) arm(REPLY_TIMEOUT_MS);
+      updateStall();
+    };
+  }
+
+  /** Zeigt den Hinweis, solange eine Datei sendet oder neu versucht und seit [STALL_HINT_MS] nichts durchkommt. */
+  function updateStall() {
+    var busy = items.filter(function (item) {
+      return item.state === ST.UPLOADING || item.state === ST.RETRYING;
+    });
+    var now = Date.now();
+    var stalled =
+      now - lastContact >= STALL_HINT_MS &&
+      busy.some(function (item) {
+        return !item.verifying && item.quietSince !== null && now - item.quietSince >= STALL_HINT_MS;
+      });
+    if (busy.length > 0 && stallTimer === null) stallTimer = setInterval(updateStall, 1000);
+    if (busy.length === 0 && stallTimer !== null) {
+      clearInterval(stallTimer);
+      stallTimer = null;
+    }
+    if (stalled !== el.stalled.hidden) return;
+    el.stalled.hidden = !stalled;
+    space.renderLost();
+    if (stalled) core.announce(el.stalled.textContent.replace(/\s+/g, " ").trim());
+  }
+
   // Senden in Stücken (ADR 0026)
 
   /**
@@ -483,13 +557,23 @@
     item.xhr = xhr;
     xhr.open(options.method, options.url, true);
     xhr.responseType = "text";
-    xhr.timeout = options.timeout;
+    if (options.timeout) xhr.timeout = options.timeout;
+    var sending = options.bytes ? watch(item, xhr, options.bytes, true) : null;
+    if (options.quiet) item.quietSince = null;
+    else if (item.quietSince === null) item.quietSince = Date.now();
     xhr.setRequestHeader("Authorization", "Bearer " + run.token);
     xhr.setRequestHeader("Content-Type", options.type);
-    if (options.onprogress) xhr.upload.onprogress = options.onprogress;
+    if (options.onprogress) {
+      xhr.upload.onprogress = function (event) {
+        if (item.run !== run || item.xhr !== xhr || !event.lengthComputable) return;
+        sending(event.loaded);
+        options.onprogress(event);
+      };
+    }
     xhr.onload = function () {
       if (item.run !== run) return;
       item.xhr = null;
+      noteContact(item);
       onload(xhr, parseJson(xhr.responseText));
     };
     xhr.onerror = xhr.ontimeout = function () {
@@ -578,9 +662,8 @@
       url: "/api/v1/uploads/" + item.uploadId + "?offset=" + from,
       type: "application/octet-stream",
       body: item.file.slice(from, Math.min(item.size, from + CHUNK_BYTES)),
-      timeout: CHUNK_TIMEOUT_MS,
+      bytes: Math.min(item.size, from + CHUNK_BYTES) - from,
       onprogress: function (event) {
-        if (item.run !== run || !event.lengthComputable) return;
         item.sent = from + event.loaded;
         updateProgress(item);
         renderStatus(item);
@@ -606,7 +689,9 @@
       url: "/api/v1/uploads/" + item.uploadId + "/complete",
       type: "application/json",
       body: JSON.stringify({ crc32: hex32(item.crc), keepLocation: item.keepLocation }),
-      timeout: COMPLETE_TIMEOUT_MS
+      timeout: COMPLETE_TIMEOUT_MS,
+      // Hier prüft der Gastgeber die ganze Datei. Stille ist dabei kein Zeichen für eine verlorene Verbindung.
+      quiet: true
     };
     request(item, run, options, function (xhr, data) {
       if (xhr.status === 200 || xhr.status === 201) finish(item, data, xhr.status === 200 && data.duplicate === true);
@@ -841,6 +926,7 @@
     item.xhr = null;
     item.run = null;
     item.verifying = false;
+    item.quietSince = null;
     if (xhr) {
       try {
         xhr.abort();
@@ -943,6 +1029,7 @@
   /** Setzt eine fehlgeschlagene Datei zurück in die Warteschlange. Die Auswahl bleibt erhalten, nichts wird neu gewählt. */
   function requeue(item) {
     var unchecked = item.state === ST.REJECTED;
+    item.quietSince = null;
     item.networkRetries = 0;
     item.busyWaits = 0;
     item.sent = item.offset;
@@ -1169,6 +1256,7 @@
     el.queue.hidden = items.length === 0;
     el.retryAll.hidden = halted === "closed" || !space.session() || items.filter(canRetry).length < 2;
     updateUnloadGuard();
+    updateStall();
   }
 
   function updateAvailability() {
@@ -1247,6 +1335,9 @@
     },
     identify: identify,
     cancelAll: cancelAll,
-    connectionBack: connectionBack
+    connectionBack: connectionBack,
+    stalled: function () {
+      return !el.stalled.hidden;
+    }
   };
 })();

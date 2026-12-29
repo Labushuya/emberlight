@@ -25,6 +25,7 @@ Ein Upload lief als ein `POST /api/v1/media`. Jeder Abbruch (Display aus, WLAN w
 - **Prüfsumme:** CRC32 über die ganze Datei, in eigenem JavaScript. Sie findet Fehler und die falsche Datei nach dem Neuladen, **nicht** absichtliche Fälschung (der Gast darf ohnehin senden, was er will). Der SHA-256 für Ablage und Dedupe entsteht wie bisher beim Gastgeber.
 - **Wiedererkennen:** Größe plus CRC32 der ersten und letzten 64 KiB. Name und Zeit zählen nicht.
 - **Seite:** Dateien über 4 MiB gehen in Stücken, kleinere wie bisher in einem. Fehlt die Route (`404`), ebenfalls in einem Stück. Gelesen wird immer nur ein Stück.
+- **Stehender Upload:** Kommt 15 s lang weder ein Byte durch noch eine Antwort, zeigt die Seite „Keine Verbindung zum Gastgeber … Es geht danach von selbst weiter.“ Abgebrochen wird dadurch nichts. Steht das Senden 45 s ganz, gilt die Anfrage als Netzfehler und wird wiederholt; ist alles gesendet, wartet die Seite 120 s auf die Antwort. Eine Gesamtdauer je Stück gibt es nicht mehr, langsames, aber stetiges Senden wird nie abgebrochen (die Mindestrate prüft der Gastgeber). Abfragen (`GET`) brechen nach 30 s ab, damit die Seite den Verlust bemerkt.
 - **Kein Fortsetzen über einen Adresswechsel:** neue Adresse heißt neue Sitzung.
 
 ## Folgen

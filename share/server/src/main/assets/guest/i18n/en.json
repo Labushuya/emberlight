@@ -108,6 +108,7 @@
   "uploadHalted": "Paused",
   "uploadRunning": "Uploading, {percent} %",
   "uploadRetrying": "Waits briefly, then tries again",
+  "uploadStalled": "It will continue by itself after that.",
   "uploadLocation": "Location question",
   "uploadDone": "Done",
   "uploadDoneLocation": "Done, location included",
