@@ -139,6 +139,7 @@ internal class FakeLinks(
 ) : GuestLinks {
     var heartbeats = 0
     var left = 0
+    var spaceId = "space"
 
     override fun open(
         network: BoundNetwork,
@@ -151,9 +152,9 @@ internal class FakeLinks(
                 displayName: String,
                 onWaiting: () -> Unit,
                 onFull: (Boolean) -> Unit,
-            ): JoinResult = JoinResult.Admitted("token", "p", displayName, "space")
+            ): JoinResult = JoinResult.Admitted("token", "p", displayName, spaceId)
 
-            override suspend fun me(): Member = Member("space", "p", "Anna", "guest")
+            override suspend fun me(): Member = Member(spaceId, "p", "Anna", "guest")
 
             override suspend fun space(): SpaceInfo {
                 heartbeats++

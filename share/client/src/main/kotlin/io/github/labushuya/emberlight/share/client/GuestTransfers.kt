@@ -128,6 +128,9 @@ private class Work(
 ) {
     var keepLocation = false
 
+    /** Der Space, für den ausgewählt wurde. */
+    var owner: String? = null
+
     @Volatile
     var uploadId: String? = null
     var output: CountingOutput? = null
@@ -140,14 +143,16 @@ private val BUSY = setOf("service_busy", "too_many_uploads", "upload_busy", "too
 
 /**
  * Warteschlange für Hoch- und Herunterladen des Gasts. Je Richtung läuft eine Übertragung. Sie läuft nur, solange
- * [content] da ist: Geht die Verbindung verloren, wartet sie und setzt danach fort. Alle Aufrufe kommen von dem Thread,
- * auf dem [scope] läuft.
+ * [content] da ist: Geht die Verbindung verloren, wartet sie und setzt danach fort. Sie gilt nur für den Space, für den
+ * sie ausgewählt wurde ([space]): In einem anderen wird sie abgebrochen. Alle Aufrufe kommen von dem Thread, auf dem
+ * [scope] läuft.
  */
 class GuestTransfers(
     private val scope: CoroutineScope,
     private val content: StateFlow<GuestContent?>,
     private val retryPauseMillis: Long = 2_000,
     private val nanos: () -> Long = System::nanoTime,
+    private val space: () -> String? = { null },
 ) {
     private val mutable = MutableStateFlow<List<Transfer>>(emptyList())
     val transfers: StateFlow<List<Transfer>> = mutable.asStateFlow()
@@ -216,6 +221,7 @@ class GuestTransfers(
         work: Work,
     ) {
         val id = ++nextId
+        work.owner = space()
         works[id] = work
         mutable.update { it + Transfer(id, kind, name, total, mediaId = mediaId) }
     }
@@ -255,6 +261,8 @@ class GuestTransfers(
         client: GuestContent,
     ) {
         val work = works[id] ?: return
+        // Nie in einen anderen Space, als ausgewählt wurde.
+        if (work.owner != space()) return cancel(id)
         change(id) { it.copy(status = TransferStatus.RUNNING) }
         val job = scope.launch { execute(id, work, client) }
         running[id] = job

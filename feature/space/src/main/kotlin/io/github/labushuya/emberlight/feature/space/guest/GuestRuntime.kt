@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,12 +74,20 @@ class GuestRuntime internal constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     )
 
-    val transfers = GuestTransfers(scope, session.content)
+    val transfers = GuestTransfers(scope, session.content, space = { session.spaceId })
 
     init {
         // Aus einem früheren Prozess gibt es nichts mehr zu zeigen.
         cache.clear()
         scope.launch { withContext(Dispatchers.IO) { downloads.removeAbandoned() } }
+        scope.launch {
+            // Ein neuer Scan kann in einen anderen Space führen: Nichts vom vorigen bleibt liegen.
+            var space: String? = null
+            session.content.filterNotNull().collect {
+                if (space != null && space != session.spaceId) cache.clear()
+                space = session.spaceId
+            }
+        }
         scope.launch {
             session.state.collect { state ->
                 if (state is GuestState.Ended || state is GuestState.Idle) {

@@ -1,6 +1,8 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.TransferStatus
+import io.github.labushuya.emberlight.share.client.UploadSource
 import io.github.labushuya.emberlight.share.client.WifiEvent
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -79,6 +81,32 @@ class GuestRuntimeTest {
 
         assertTrue(file!!.exists())
         assertNull(harness.session.content.value)
+    }
+
+    @Test
+    fun aSelectionNeverReachesAnotherSpace() {
+        harness.runtime
+        harness.join()
+        harness.wifi.enabled.value = false
+        harness.wifi.emit(WifiEvent.Lost)
+        harness.idle()
+        harness.runtime.transfers.upload(listOf(UploadSource("a.jpg", 1, "0000000a-0000000b") { error("nie") }))
+        harness.session.cancel()
+        harness.idle()
+
+        // Neuer Scan, anderer Space.
+        harness.wifi.enabled.value = true
+        harness.links.spaceId = "other"
+        harness.join()
+
+        assertEquals(GuestState.Joined("Grillabend"), harness.session.state.value)
+        assertEquals(
+            TransferStatus.CANCELLED,
+            harness.runtime.transfers.transfers.value
+                .single()
+                .status,
+        )
+        assertEquals(0, harness.links.content.transfers)
     }
 
     @Test
