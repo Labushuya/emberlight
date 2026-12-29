@@ -11,9 +11,12 @@ import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.management.SpaceAccentPalette
 import io.github.labushuya.emberlight.share.space.participants.JoinOutcome
 import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Sitzung eines laufenden Space: Vault, Zugriffsprüfung, laufende Uploads und die Einladung im Speicher (ADR 0018).
@@ -39,6 +42,8 @@ class SpaceAccess internal constructor(
     val limits: SpaceLimits = SpaceLimits(),
     /** Uhr in Millisekunden seit der Epoche. Tests ersetzen sie. */
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Offene Beitrittsanfragen über TLS, nur im Speicher (ADR 0031). */
+    val joinRequests: JoinRequests = JoinRequests(),
 ) {
     /** Prüfung signierter Medien-URLs. Entfernte Teilnehmer sind sofort ungültig (ADR 0019). */
     val mediaAccess: SignedMediaAuthorizer = SignedMediaAuthorizer(mediaSigner, live::principalOf)
@@ -96,6 +101,7 @@ class SpaceAccess internal constructor(
         if (target.role == Role.HOST) return RemoveOutcome.HostCannotBeRemoved
         live.revoke(id)
         uploads.cancelOf(id)
+        joinRequests.forget(id)
         val outcome = vault.removeParticipant(id, deleteUploads)
         live.replace(vault.credentials())
         bumpRevision()
@@ -118,6 +124,46 @@ class SpaceAccess internal constructor(
     }
 
     /**
+     * Der Gastgeber lässt eine Anfrage zu (ADR 0031). Erst hier entsteht der Teilnehmer, die Höchstzahl gilt also hier.
+     * Ist der Space voll, bleibt die Anfrage offen.
+     */
+    suspend fun admit(key: String): AdmitResult {
+        val name = joinRequests.claim(key) ?: return AdmitResult.GONE
+        val outcome =
+            try {
+                vault.admit(name)
+            } catch (failure: Throwable) {
+                joinRequests.release(key)
+                throw failure
+            }
+        if (outcome !is JoinOutcome.Joined) {
+            joinRequests.release(key)
+            return AdmitResult.FULL
+        }
+        live.replace(vault.credentials())
+        bumpRevision()
+        val answer = JoinStatus.Admitted(outcome.participantId, outcome.displayName, outcome.token)
+        if (!joinRequests.admitted(key, answer)) {
+            // Inzwischen zurückgezogen oder verworfen: Niemand holt diesen Zugang ab.
+            removeGuest(outcome.participantId, deleteUploads = false)
+            return AdmitResult.GONE
+        }
+        return AdmitResult.ADMITTED
+    }
+
+    internal fun joinStatus(secret: String): JoinStatus = joinRequests.status(secret)
+
+    /** Der Gast zieht seine Anfrage zurück, auch wenn er gerade zugelassen wurde. */
+    internal suspend fun cancelJoin(secret: String) {
+        joinRequests.cancel(secret)?.let { removeGuest(it, deleteUploads = false) }
+    }
+
+    /** Verfallene Anfragen und nie abgeholte Zulassungen wegräumen. Der Dienst ruft das im Sekundentakt. */
+    suspend fun tidyJoinRequests() {
+        joinRequests.prune().forEach { removeGuest(it, deleteUploads = false) }
+    }
+
+    /**
      * Löscht ein Medium für den Gastgeber aus der App. Läuft über die Sitzung, damit die Revision steigt und die Gäste-Seite
      * die Liste neu lädt (ADR 0019, Paket 3.5c).
      */
@@ -133,10 +179,11 @@ class SpaceAccess internal constructor(
     /** Prüft ein Einladungsgeheimnis für die Vorschau. Ändert nichts. */
     suspend fun invitePreview(inviteSecret: String): Boolean = vault.inviteMatches(inviteSecret)
 
-    /** Erneuert die Einladung. Der alte QR-Code ist sofort ungültig, Beigetretene bleiben. */
+    /** Erneuert die Einladung. Der alte QR-Code ist sofort ungültig, offene Anfragen verfallen, Beigetretene bleiben. */
     suspend fun rotateInvite(): String {
         val fresh = vault.rotateInvite()
         inviteSecret = fresh
+        joinRequests.discardOpen()
         bumpRevision()
         return fresh
     }
@@ -147,20 +194,34 @@ class SpaceAccess internal constructor(
     }
 }
 
+/** Ausgang von „Zulassen“. */
+enum class AdmitResult {
+    ADMITTED,
+
+    /** Höchstzahl erreicht, die Anfrage bleibt offen. */
+    FULL,
+
+    /** Die Anfrage gibt es nicht mehr. */
+    GONE,
+}
+
 /**
  * Der laufende Space dieses Prozesses. Die Oberfläche des Gastgebers spricht über ihn mit dem Server (ADR 0018). Der
  * Server setzt ihn beim Öffnen und löscht ihn beim Schließen.
  */
 object ActiveSpaces {
-    private val current = AtomicReference<SpaceAccess?>(null)
+    private val current = MutableStateFlow<SpaceAccess?>(null)
 
-    fun current(): SpaceAccess? = current.get()
+    /** Wechsel der Sitzung, damit die Oberfläche den Anfragen folgt. */
+    val sessions: StateFlow<SpaceAccess?> = current.asStateFlow()
+
+    fun current(): SpaceAccess? = current.value
 
     internal fun publish(access: SpaceAccess) {
-        current.set(access)
+        current.value = access
     }
 
     internal fun clear(spaceId: SpaceId) {
-        current.updateAndGet { if (it?.spaceId == spaceId) null else it }
+        current.update { if (it?.spaceId == spaceId) null else it }
     }
 }

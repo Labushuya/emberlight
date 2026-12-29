@@ -186,10 +186,11 @@ internal fun ParticipantsSection(
 @Composable
 internal fun RemoveParticipantDialog(
     participant: ParticipantInfo,
-    onConfirm: (deleteUploads: Boolean) -> Unit,
+    onConfirm: (deleteUploads: Boolean, newInvite: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var deleteUploads by remember { mutableStateOf(false) }
+    var newInvite by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.space_participant_remove_title, participant.displayName)) },
@@ -198,10 +199,12 @@ internal fun RemoveParticipantDialog(
                 name = participant.displayName,
                 deleteUploads = deleteUploads,
                 onDeleteUploadsChange = { deleteUploads = it },
+                newInvite = newInvite,
+                onNewInviteChange = { newInvite = it },
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(deleteUploads) }) {
+            TextButton(onClick = { onConfirm(deleteUploads, newInvite) }) {
                 Text(stringResource(R.string.space_participant_remove_confirm))
             }
         },
@@ -217,6 +220,8 @@ internal fun RemoveParticipantText(
     name: String,
     deleteUploads: Boolean,
     onDeleteUploadsChange: (Boolean) -> Unit,
+    newInvite: Boolean = false,
+    onNewInviteChange: (Boolean) -> Unit = {},
 ) {
     Column {
         Text(stringResource(R.string.space_participant_remove_text))
@@ -231,6 +236,17 @@ internal fun RemoveParticipantText(
             Checkbox(checked = deleteUploads, onCheckedChange = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.space_participant_remove_uploads, name))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = newInvite, role = Role.Checkbox, onValueChange = onNewInviteChange),
+        ) {
+            Checkbox(checked = newInvite, onCheckedChange = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.space_participant_remove_new_invite))
         }
     }
 }

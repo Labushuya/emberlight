@@ -25,4 +25,10 @@
     <string name="space_server_ended_text">Space ‚%1$s‘ has ended – kept until %2$s</string>
     <string name="space_server_hotspot_failed">The hotspot could not be started. Open the space in emberlight.</string>
     <string name="space_server_hotspot_lost">The hotspot is off. Guests cannot reach the space. Open emberlight to restart it.</string>
+    <string name="space_server_join_channel_name">Join requests</string>
+    <string name="space_server_join_title">Someone wants to join</string>
+    <plurals name="space_server_join_text">
+        <item quantity="one">%d request is waiting. Tap to view.</item>
+        <item quantity="other">%d requests are waiting. Tap to view.</item>
+    </plurals>
 </resources>

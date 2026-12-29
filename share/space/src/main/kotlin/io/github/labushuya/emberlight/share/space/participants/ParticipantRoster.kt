@@ -188,22 +188,56 @@ class ParticipantRoster internal constructor(
                     ParticipantName.suggestAlternative(name.display) { key -> key in taken },
                 )
             } else {
-                val id = ParticipantId.generate()
-                val token = Secrets.generate()
-                dao.insert(
-                    ParticipantEntity(
-                        id = id.value,
-                        spaceId = spaceId.value,
-                        displayName = name.display,
-                        nameKey = name.key,
-                        role = Role.GUEST.name,
-                        tokenHash = Secrets.hashHex(token),
-                        createdAt = nowMillis(),
-                    ),
-                )
-                JoinOutcome.Joined(id, name.display, Role.GUEST, token)
+                addGuest(name.display, name.key)
             }
         }
+    }
+
+    /**
+     * Legt einen Gast an, den der Gastgeber zugelassen hat (ADR 0031). Ohne Einladung: Die hat der Aufrufer bei der Anfrage
+     * geprüft. Ein vergebener Name bekommt eine Nummer („Anna 2“), denn der Gast wartet schon.
+     */
+    suspend fun admit(rawName: String): JoinOutcome {
+        val name =
+            when (val result = ParticipantName.normalize(rawName)) {
+                is ParticipantName.Result.Invalid -> return JoinOutcome.NameInvalid(result.reason)
+                is ParticipantName.Result.Valid -> result
+            }
+        return database.withTransaction {
+            if (dao.countActive(spaceId.value) >= MAX_PARTICIPANTS) {
+                JoinOutcome.SpaceFull
+            } else {
+                val taken = dao.activeOf(spaceId.value).map { it.nameKey }.toSet()
+                val display =
+                    if (name.key in taken) {
+                        ParticipantName.suggestAlternative(name.display) { it in taken }
+                    } else {
+                        name.display
+                    }
+                addGuest(display, ParticipantName.keyOf(display))
+            }
+        }
+    }
+
+    /** Nur innerhalb einer Transaktion aufrufen. */
+    private suspend fun addGuest(
+        display: String,
+        key: String,
+    ): JoinOutcome.Joined {
+        val id = ParticipantId.generate()
+        val token = Secrets.generate()
+        dao.insert(
+            ParticipantEntity(
+                id = id.value,
+                spaceId = spaceId.value,
+                displayName = display,
+                nameKey = key,
+                role = Role.GUEST.name,
+                tokenHash = Secrets.hashHex(token),
+                createdAt = nowMillis(),
+            ),
+        )
+        return JoinOutcome.Joined(id, display, Role.GUEST, token)
     }
 
     /** Zieht einen Teilnehmer zurück. Der Name wird frei, der Eintrag bleibt für die Anzeige seiner Uploads. */

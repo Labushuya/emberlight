@@ -497,6 +497,9 @@ class SpaceVault internal constructor(
         rawName: String,
     ): JoinOutcome = commitLock.withLock { roster.join(inviteSecret, rawName) }
 
+    /** Legt einen vom Gastgeber zugelassenen Gast an (ADR 0031). */
+    suspend fun admit(rawName: String): JoinOutcome = commitLock.withLock { roster.admit(rawName) }
+
     /**
      * Entfernt einen Gast. Der Gastgeber ist nicht entfernbar. Mit [deleteUploads] verschwinden auch seine Medien.
      * Ohne das bleiben sie und zeigen „entfernt“ (ADR 0018).

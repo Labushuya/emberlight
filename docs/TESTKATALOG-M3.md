@@ -542,3 +542,24 @@ Ohne Oberfläche, für Nutzer ändert sich nichts Sichtbares.
 - [ ] **A10.1 Update.** Handlung: Die neue APK mit `install -r` über die vorhandene Installation auf Note 20, Xperia und Honor. Erwartet: Installation gelingt, Spaces, Einstellungen und Zeitleisten-Stufe bleiben.
 - [ ] **A10.2 Galerie am Note 20.** Handlung: Zeitleiste scrollen, ein Album und ein Video öffnen. Erwartet: Vorschaubilder und Videobilder erscheinen wie vorher.
 - [ ] **A10.3 Space am Note 20.** Handlung: Space starten, ein Foto (auch HEIC) und ein Video als Gastgeber hinzufügen, beenden, in die Galerie übernehmen. Erwartet: Vorschauen entstehen, Benachrichtigungen des Space und der Übernahme erscheinen, die Kopien liegen in der Galerie.
+
+## 21 Zulassen (ADR 0031)
+
+### 21a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **21.1 Zustände und Grenzen.** `JoinRequestsTest`.
+- [ ] **21.2 Kein Zugang ohne Zulassung.** `AdmissionApiTest`: alle angemeldeten Routen über TLS, Ablehnen, Entfernen mitten im Download, Pause, neuer Code, voller Space, Ende.
+- [ ] **21.3 Meldung und Oberfläche.** `SpaceServerServiceTest`, `SpaceJoinRequestsTest`, Goldens `SpaceJoinRequests_phone_de` und `_en`.
+- [ ] **21.4 Debug-Einstieg nicht im Release.** `DebugServerReleaseBoundaryTest`.
+
+### 21b Gerätetests (offen)
+
+Ein Gast per App gibt es erst mit Paket 3. Bis dahin lassen sich 21.5 bis 21.9 nur mit einem Testclient im Hotspot prüfen.
+
+- [ ] **21.5 Anfrage bei App vorn.** Note 20, Xperia, Honor als Gastgeber: Anfrage steht oben in der Laufansicht, „Zulassen“ und „Ablehnen“ wirken, mehrere untereinander.
+- [ ] **21.6 Anfrage im Hintergrund.** Xperia und Honor: App im Hintergrund, Meldung erscheint mit Ton, Antippen öffnet die Anfragen. Note 20 ebenso.
+- [ ] **21.7 Gesperrtes Gerät.** Meldung auf dem Sperrbildschirm ohne Namen und Space. Honor mit Akku-Sparen 10 Minuten gesperrt: kommt die Meldung noch.
+- [ ] **21.8 Hotspot aus und neu.** Offene Anfrage verschwindet, zugelassener Gast kommt nach neuem Scan ohne neue Zustimmung zurück.
+- [ ] **21.9 Entfernen beim Download.** Großes Video laden, Gast entfernen: Übertragung bricht ab.
+- [ ] **21.10 Entfernen-Dialog.** Note 20, Xperia, Honor: Häkchen „Neuen Code erzeugen“ erneuert den Code.
+- [ ] **21.11 Browser-Weg unverändert.** Space starten, Gast per Browser: Beitritt, Hochladen, Ansehen, Beenden wie bisher.

@@ -48,6 +48,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
 import java.time.Instant
 
 /** Uhr, Grenzen und Abfragezyklus des Uploads. Im Test ersetzbar, in der Produktion die Standardwerte. */
@@ -100,6 +101,7 @@ fun spaceRoutes(
         val vault = access.vault
         route("/api/v1") {
             chunkedUploadRoutes(access, gates, tuning)
+            admissionRoutes(access)
 
             get("/space") {
                 call.routeTemplate("/api/v1/space")
@@ -138,7 +140,8 @@ fun spaceRoutes(
 
             post("/join") {
                 call.routeTemplate(JOIN_PATH)
-                call.handleJoin(access)
+                // Über TLS nur mit Zulassung. Der zweite Weg gehört zum Browser-Gast und entfällt mit ihm (ADR 0031).
+                if (call.viaTls) call.handleJoinRequest(access) else call.handleJoin(access)
             }
 
             post("/join/preview") {
@@ -280,13 +283,13 @@ fun spaceRoutes(
 
             get("/media/{id}/content") {
                 call.routeTemplate("/api/v1/media/{id}/content")
-                call.respondMedia(vault, gates, call.parameters["id"], inline = false)
+                call.respondMedia(access, gates, call.parameters["id"], inline = false)
             }
 
             // Ansicht im Browser: Original inline. Bei HEIC und HEIF die 1600-px-JPEG-Ansicht (ADR 0019).
             get("/media/{id}/view") {
                 call.routeTemplate("/api/v1/media/{id}/view")
-                call.respondView(vault, gates, call.parameters["id"])
+                call.respondView(access, gates, call.parameters["id"])
             }
 
             // Vorschau mit 320 px, für Bilder und Videos. Zählt nicht gegen das Medien-Gate (ADR 0019).
@@ -298,7 +301,7 @@ fun spaceRoutes(
             // Video mit Range (ADR 0019). Nur Videos, sonst 404.
             get("/media/{id}/stream") {
                 call.routeTemplate("/api/v1/media/{id}/stream")
-                call.respondMedia(vault, gates, call.parameters["id"], inline = true, onlyVideo = true)
+                call.respondMedia(access, gates, call.parameters["id"], inline = true, onlyVideo = true)
             }
 
             delete("/media/{id}") {
@@ -331,14 +334,14 @@ fun spaceRoutes(
  * ist es kein Video bei [onlyVideo] oder ist die Datei weg, antwortet die Route mit `404`. Mehrere Bereiche ergeben `416`.
  */
 private suspend fun ApplicationCall.respondMedia(
-    vault: SpaceVault,
+    access: SpaceAccess,
     gates: ServerGates,
     rawId: String?,
     inline: Boolean,
     onlyVideo: Boolean = false,
 ) {
     val id = rawId?.let { MediaId.parse(it) }
-    val file = id?.let { vault.contentOf(it) }
+    val file = id?.let { access.vault.contentOf(it) }
     if (file == null || (onlyVideo && !file.record.mime.startsWith("video/"))) {
         respondError(HttpStatusCode.NotFound, "not_found")
         return
@@ -354,11 +357,14 @@ private suspend fun ApplicationCall.respondMedia(
         return
     }
     try {
-        respondContent(
-            file = file.path.toFile(),
-            contentType = ContentType.parse(file.record.mime),
-            disposition = if (inline) "inline" else downloadDisposition(file.record),
-        )
+        // Eingetragen wie ein Upload: Wird der Teilnehmer entfernt, bricht auch die laufende Übertragung ab.
+        runTracked(access, principal()) {
+            respondContent(
+                file = file.path.toFile(),
+                contentType = ContentType.parse(file.record.mime),
+                disposition = if (inline) "inline" else downloadDisposition(file.record),
+            )
+        }
     } finally {
         gates.leaveMedia()
     }
@@ -373,21 +379,21 @@ private fun downloadDisposition(record: MediaRecord): String =
  * `preview_unavailable`. Alle anderen Medien kommen unverändert als Original (ADR 0019).
  */
 private suspend fun ApplicationCall.respondView(
-    vault: SpaceVault,
+    access: SpaceAccess,
     gates: ServerGates,
     rawId: String?,
 ) {
     val id = rawId?.let { MediaId.parse(it) }
-    val record = id?.let { vault.find(it) }
+    val record = id?.let { access.vault.find(it) }
     if (id == null || record == null) {
         respondError(HttpStatusCode.NotFound, "not_found")
         return
     }
     if (!PreviewRules.hasHeicView(record.mime)) {
-        respondMedia(vault, gates, rawId, inline = true)
+        respondMedia(access, gates, rawId, inline = true)
         return
     }
-    respondRendered(vault.viewOf(id))
+    respondRendered(access.vault.viewOf(id))
 }
 
 /** Vorschau (`/preview`): 320-px-JPEG für Bilder und Videos. Ohne Medien-Gate (ADR 0019). */
@@ -508,6 +514,11 @@ private suspend fun ApplicationCall.handleJoinPreview(access: SpaceAccess) {
             respondError(HttpStatusCode.BadRequest, "bad_request")
             return
         }
+    // Name und Farbe des Space gibt es über TLS erst nach der Zulassung (ADR 0031).
+    if (viaTls) {
+        respondError(HttpStatusCode.NotFound, "not_found")
+        return
+    }
     if (!access.invitePreview(body.inviteSecret)) {
         attributes.put(JoinFailedKey, true)
         refuseEarly(HttpStatusCode.Forbidden, "invite_invalid")
@@ -563,7 +574,7 @@ private suspend fun ApplicationCall.receiveBoundedText(limit: Long): String? {
 }
 
 /**
- * Upload mit Abbruchmöglichkeit (ADR 0018). Die Arbeit läuft als Kind-Auftrag und ist im Verzeichnis [ActiveUploads]
+ * Übertragung mit Abbruchmöglichkeit (ADR 0018), in beide Richtungen. Die Arbeit läuft als Kind-Auftrag und ist im Verzeichnis [ActiveUploads]
  * eingetragen. Wird der Teilnehmer entfernt, bricht der Auftrag ab, die Vault räumt die Teildatei weg, und der Client
  * bekommt `401`.
  */
@@ -585,6 +596,8 @@ internal suspend fun ApplicationCall.runTracked(
             work.await()
         } catch (cancelled: CancellationException) {
             if (!currentCoroutineContext().isActive) throw cancelled
+            // Läuft die Antwort schon, lässt sich kein Status mehr senden: Der Fehler trennt die Verbindung.
+            if (response.isCommitted) throw IOException("Teilnehmer entfernt.")
             refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
         } finally {
             access.uploads.remove(principal.participantId, work)

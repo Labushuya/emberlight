@@ -5,7 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 
 /**
- * Laufende Uploads je Teilnehmer (ADR 0018). Wird ein Teilnehmer entfernt oder widerrufen, bricht [cancelOf] seine
+ * Laufende Uploads und Downloads je Teilnehmer (ADR 0018, ADR 0031). Wird ein Teilnehmer entfernt oder widerrufen, bricht [cancelOf] seine
  * Uploads ab. Die Teildateien räumt die Vault weg.
  */
 class ActiveUploads {
