@@ -69,7 +69,7 @@ internal class TlsFront(
         SSLContext.getInstance("TLS").apply { init(arrayOf(FixedKeyManager(identity)), null, null) }
 
     init {
-        // Android 8 und 9 kennen kein TLS 1.3. Dort gibt es keine Front, statt still auf 1.2 zu fallen (ADR 0029).
+        // Fehlt TLS 1.3 (ab Android 10 vorhanden), gibt es keine Front, statt still auf 1.2 zu fallen (ADR 0029).
         require(
             context.supportedSSLParameters.protocols
                 .toList()

@@ -1,0 +1,501 @@
+package io.github.labushuya.emberlight.share.server
+
+import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.client.BoundNetwork
+import io.github.labushuya.emberlight.share.client.JoinClient
+import io.github.labushuya.emberlight.share.client.JoinResult
+import io.github.labushuya.emberlight.share.client.SpaceApiException
+import io.github.labushuya.emberlight.share.client.SpaceClient
+import io.github.labushuya.emberlight.share.server.TlsTestIdentity.fingerprint
+import io.github.labushuya.emberlight.share.space.ChunkSource
+import io.github.labushuya.emberlight.share.space.IngestResult
+import io.github.labushuya.emberlight.share.space.Principal
+import io.github.labushuya.emberlight.share.space.Role
+import io.github.labushuya.emberlight.share.space.SpaceId
+import io.github.labushuya.emberlight.share.space.SpaceLimits
+import io.github.labushuya.emberlight.share.space.SpaceVault
+import io.github.labushuya.emberlight.share.space.SpacesDatabase
+import io.github.labushuya.emberlight.share.space.StorageProbe
+import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.routing.RoutingNode
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.net.Proxy
+
+/**
+ * Beitritt über TLS mit Zulassung durch den Gastgeber (ADR 0031), Ende zu Ende mit dem Client der Gast-App. Der wichtigste
+ * Fall geht alle Routen des Servers durch: Ohne Zulassung gibt es über TLS keinen Weg an Inhalte.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AdmissionApiTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var database: SpacesDatabase
+    private lateinit var vault: SpaceVault
+    private lateinit var access: SpaceAccess
+    private lateinit var server: KtorLocalServer
+    private lateinit var mediaId: String
+    private val identity = TlsTestIdentity.default
+    private val spaceId = SpaceId.generate()
+    private val content = MediaFixtures.jpeg(32 shl 20)
+    private var tlsPort = 0
+    private var httpPort = 0
+    private val network = BoundNetwork { url -> url.openConnection(Proxy.NO_PROXY) }
+
+    @Before
+    fun start() {
+        val spacesDir = folder.newFolder("spaces")
+        database = SpacesDatabase.open(ApplicationProvider.getApplicationContext(), spacesDir)
+        vault =
+            SpaceVault.open(
+                database,
+                spacesDir,
+                spaceId,
+                SpaceLimits(minDeviceReserveBytes = 0),
+                StorageProbe { Long.MAX_VALUE / 4 },
+                InviteSecretCipherFake(),
+            )
+        runBlocking {
+            vault.ensureHost("0".repeat(64))
+            val host = vault.participants().single()
+            var position = 0
+            val source =
+                object : ChunkSource {
+                    override suspend fun read(
+                        buffer: ByteArray,
+                        offset: Int,
+                        length: Int,
+                    ): Int {
+                        if (position >= content.size) return -1
+                        val count = minOf(length, content.size - position)
+                        content.copyInto(buffer, offset, position, position + count)
+                        position += count
+                        return count
+                    }
+                }
+            val stored = vault.ingest(Principal(host.id, Role.HOST), "Strandbild.jpg", content.size.toLong(), source)
+            mediaId = (stored as IngestResult.Created).record.id.value
+            val invite = vault.ensureInvite().secret
+            access =
+                SpaceAccess(
+                    vault = vault,
+                    spaceId = spaceId,
+                    spaceName = SPACE_NAME,
+                    live = LiveAuthorizer(vault.credentials()),
+                    uploads = ActiveUploads(),
+                    invite = invite,
+                    hostToken = null,
+                )
+        }
+        server = newServer()
+        startServer()
+    }
+
+    private fun newServer(): KtorLocalServer {
+        val gates = ServerGates()
+        return KtorLocalServer(
+            routes = spaceRoutes(access, gates),
+            authorizer = access.live,
+            gates = gates,
+            signedMedia = access.mediaAccess,
+            tlsIdentity = { identity },
+            onStop = { access.joinRequests.discardOpen() },
+        )
+    }
+
+    private fun startServer() {
+        runBlocking { httpPort = server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        tlsPort = checkNotNull((server.state.value as ServerState.Running).tlsPort)
+    }
+
+    @After
+    fun stop() {
+        runBlocking { server.stop() }
+        database.close()
+    }
+
+    private fun joinClient() = JoinClient(network, "127.0.0.1", tlsPort, identity.fingerprint, pollMillis = 20)
+
+    private fun client(token: String) = SpaceClient(network, "127.0.0.1", tlsPort, identity.fingerprint, token)
+
+    private fun test(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+        runBlocking { withTimeout(TIMEOUT_MS) { block() } }
+    }
+
+    /** Startet einen Beitritt und wartet, bis die Anfrage beim Gastgeber liegt. */
+    private suspend fun kotlinx.coroutines.CoroutineScope.asking(
+        name: String,
+        client: JoinClient = joinClient(),
+    ): Deferred<JoinResult> {
+        val waiting = CompletableDeferred<Unit>()
+        val result = async(Dispatchers.IO) { client.join(access.inviteSecret, name) { waiting.complete(Unit) } }
+        waiting.await()
+        return result
+    }
+
+    private fun requestOf(name: String): PendingJoin =
+        access.joinRequests.pending.value
+            .single { it.name == name }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.admitted(name: String): JoinResult.Admitted {
+        val result = asking(name)
+        assertEquals(AdmitResult.ADMITTED, access.admit(requestOf(name).key))
+        return result.await() as JoinResult.Admitted
+    }
+
+    private suspend fun guests(): List<ParticipantInfo> = vault.participants().filter { it.role == Role.GUEST }
+
+    @Test
+    fun aGuestIsNobodyUntilTheHostAdmits() =
+        test {
+            val result = asking("Anna")
+
+            assertTrue(guests().isEmpty())
+            assertEquals(AdmitResult.ADMITTED, access.admit(requestOf("Anna").key))
+            val admitted = result.await() as JoinResult.Admitted
+
+            assertEquals("Anna", admitted.displayName)
+            assertEquals(SPACE_NAME, client(admitted.token).space().name)
+            assertEquals(listOf("Anna"), guests().map { it.displayName })
+        }
+
+    @Test
+    fun noRouteOverTlsGivesContentWithoutAdmission() {
+        // Außerhalb von runBlocking: testApplication bringt seinen eigenen Lauf mit.
+        val routes = registeredRoutes() + "GET /health"
+        test {
+            // Ein zugelassener Gast liefert echte Kennungen und signierte Adressen, ein zweiter wartet.
+            val anna = admitted("Anna")
+            val signedUrls = mutableListOf<String>()
+            val list = raw("GET", "/api/v1/media", bearer = anna.token)
+            Regex("\"(/api/v1/media/[^\"]+sig=[^\"]+)\"").findAll(list.body).forEach { signedUrls += it.groupValues[1] }
+            assertTrue(list.body, signedUrls.isNotEmpty())
+            val waiting = raw("POST", "/api/v1/join", json = joinBody("Ben"), from = "127.0.0.2")
+            assertEquals(202, waiting.status)
+            val ticket = Regex("\"requestId\":\"([^\"]+)\"").find(waiting.body)!!.groupValues[1]
+            assertEquals("""{"requestId":"$ticket"}""", waiting.body)
+
+            assertTrue(routes.toString(), "GET /api/v1/media/{id}/content" in routes)
+            assertTrue(routes.toString(), "PUT /api/v1/uploads/{id}" in routes)
+            val secrets = listOf(SPACE_NAME, "Anna", "Strandbild", mediaId, anna.token, access.inviteSecret)
+            val bodies =
+                mapOf(
+                    "POST /api/v1/join/preview" to """{"inviteSecret":"${access.inviteSecret}"}""",
+                    "POST /api/v1/join/status" to """{"requestId":"$ticket"}""",
+                    "POST /api/v1/host-proof" to
+                        """{"participantId":"$mediaId","nonce":"${"0".repeat(32)}"}""",
+                )
+            for (route in routes - "POST /api/v1/join" - "POST /api/v1/join/cancel") {
+                val (method, template) = route.split(" ")
+                val path = template.replace("{id}", mediaId)
+                // Ohne Token, mit dem Geheimnis der Anfrage, mit der Einladung: nichts davon ist ein Zugang.
+                for (bearer in listOf(null, ticket, access.inviteSecret)) {
+                    val response = raw(method, path, bearer, bodies[route], from = "127.0.0.3")
+                    secrets.forEach { assertTrue("$route: ${response.body}", it !in response.body) }
+                    // Die Dateien der Gäste-Seite sind ohne Zugang lesbar, sie enthalten nichts vom Space.
+                    if (template != "/health" && !template.startsWith("/api/")) continue
+                    if (route == "POST /api/v1/join/status") {
+                        assertEquals("""{"status":"pending"}""", response.body)
+                    } else {
+                        assertTrue("$route -> ${response.status} ${response.body}", response.status >= 400)
+                    }
+                }
+            }
+            for (url in signedUrls) {
+                assertEquals(url, 401, raw("GET", url, from = "127.0.0.3").status)
+            }
+        }
+    }
+
+    @Test
+    fun anAskingGuestLearnsNothingAboutNamesOrTheRoom() =
+        test {
+            admitted("Anna")
+
+            val sameName = raw("POST", "/api/v1/join", json = joinBody("Anna"), from = "127.0.0.2")
+
+            assertEquals(202, sameName.status)
+            assertEquals(AdmitResult.ADMITTED, access.admit(requestOf("Anna").key))
+            assertEquals(listOf("Anna", "Anna 2"), guests().map { it.displayName }.sorted())
+        }
+
+    @Test
+    fun aWrongInviteIsRefusedAndLeavesNoRequest() =
+        test {
+            val failure =
+                runCatching { joinClient().join("A".repeat(43), "Anna") }.exceptionOrNull() as SpaceApiException
+
+            assertEquals("invite_invalid", failure.code)
+            assertTrue(
+                access.joinRequests.pending.value
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun aRejectionReachesTheGuestAndBlocksOnlyThatSender() =
+        test {
+            val result = asking("Anna")
+            access.joinRequests.reject(requestOf("Anna").key)
+
+            assertEquals(JoinResult.Rejected, result.await())
+            assertEquals(JoinResult.Rejected, joinClient().join(access.inviteSecret, "Anna"))
+            assertEquals(202, raw("POST", "/api/v1/join", json = joinBody("Ben"), from = "127.0.0.2").status)
+            assertTrue(guests().isEmpty())
+        }
+
+    @Test
+    fun aRemovedGuestLosesARunningDownloadAndNeedsANewAdmission() =
+        test {
+            val anna = admitted("Anna")
+            val client = client(anna.token)
+            val id = guests().single().id
+            val received = ByteArrayOutputStream()
+            var removed = false
+            // Der erste Block ist da, dann entfernt der Gastgeber. Der Rest darf nicht mehr ankommen.
+            val sink =
+                object : OutputStream() {
+                    override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+
+                    override fun write(
+                        buffer: ByteArray,
+                        offset: Int,
+                        length: Int,
+                    ) {
+                        received.write(buffer, offset, length)
+                        if (!removed) {
+                            removed = true
+                            runBlocking { access.removeGuest(id, deleteUploads = false) }
+                            Thread.sleep(300)
+                        }
+                    }
+                }
+
+            val failure = runCatching { client.download(mediaId, sink) }.exceptionOrNull()
+
+            assertTrue("$failure nach ${received.size()} Bytes", failure is IOException)
+            assertTrue(received.size() < content.size)
+            val after = runCatching { client.space() }.exceptionOrNull() as SpaceApiException
+            assertEquals(401, after.status)
+            // Dieselbe Einladung führt nur wieder zu einer Anfrage.
+            val again = asking("Anna")
+            assertTrue(guests().isEmpty())
+            assertNotNull(requestOf("Anna"))
+            again.cancelAndJoin()
+        }
+
+    @Test
+    fun anAdmittedGuestReturnsAfterAPauseWithoutAskingAndOpenRequestsAreDropped() =
+        test {
+            val anna = admitted("Anna")
+            val ben = asking("Ben")
+
+            server.stop()
+
+            assertTrue(
+                access.joinRequests.pending.value
+                    .isEmpty(),
+            )
+            val outcome = ben.await()
+            assertTrue("$outcome", outcome == JoinResult.ConnectionLost || outcome == JoinResult.Withdrawn)
+            server = newServer()
+            startServer()
+            assertEquals("Anna", client(anna.token).me().displayName)
+            assertTrue(
+                access.joinRequests.pending.value
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun aNewInviteDropsOpenRequestsAndKeepsAdmittedGuests() =
+        test {
+            val anna = admitted("Anna")
+            val ben = asking("Ben")
+
+            access.rotateInvite()
+
+            assertEquals(JoinResult.Withdrawn, ben.await())
+            assertEquals("Anna", client(anna.token).me().displayName)
+        }
+
+    @Test
+    fun aWithdrawnOrCancelledRequestDisappearsAtTheHost() =
+        test {
+            val client = joinClient()
+            val anna = asking("Anna", client)
+            client.withdraw()
+            assertEquals(JoinResult.Withdrawn, anna.await())
+            assertTrue(
+                access.joinRequests.pending.value
+                    .isEmpty(),
+            )
+
+            val again = asking("Anna")
+            again.cancelAndJoin()
+            access.joinRequests.pending.first { it.isEmpty() }
+        }
+
+    @Test
+    fun aFullSpaceRefusesOnlyAtTheAdmission() =
+        test {
+            repeat(49) { vault.admit("Gast $it") }
+            val result = asking("Anna")
+
+            assertEquals(AdmitResult.FULL, access.admit(requestOf("Anna").key))
+            assertEquals(1, access.joinRequests.pending.value.size)
+            access.removeGuest(guests().first().id, deleteUploads = false)
+            assertEquals(AdmitResult.ADMITTED, access.admit(requestOf("Anna").key))
+            assertTrue(result.await() is JoinResult.Admitted)
+        }
+
+    @Test
+    fun aGuestWhoseSpaceEndedLearnsThat() =
+        test {
+            server.stop()
+            val gates = ServerGates()
+            val ended =
+                object : SpaceClosure {
+                    override fun isClosed() = true
+
+                    override fun onClosedRequest() = Unit
+
+                    override fun endedAtMillis() = 1_000L
+                }
+            server =
+                KtorLocalServer(
+                    routes = spaceRoutes(access, gates),
+                    authorizer = access.live,
+                    gates = gates,
+                    closure = ended,
+                    tlsIdentity = { identity },
+                )
+            startServer()
+
+            assertEquals(JoinResult.SpaceEnded, joinClient().join(access.inviteSecret, "Anna"))
+            val answer = raw("POST", "/api/v1/join", json = joinBody("Anna"))
+            assertTrue(answer.body, "endedAt" !in answer.body)
+        }
+
+    @Test
+    fun theBrowserJoinOverHttpIsUnchangedAndKnowsNoRequests() =
+        test {
+            val joined = raw("POST", "/api/v1/join", json = joinBody("Browser"), port = httpPort)
+            val status = raw("POST", "/api/v1/join/status", json = """{"requestId":"x"}""", port = httpPort)
+
+            assertEquals(201, joined.status)
+            assertTrue(joined.body, "token" in joined.body)
+            assertEquals(401, status.status)
+        }
+
+    private fun joinBody(name: String) = """{"inviteSecret":"${access.inviteSecret}","displayName":"$name"}"""
+
+    /** Rohe Anfrage, ohne [port] über TLS. */
+    private fun raw(
+        method: String,
+        path: String,
+        bearer: String? = null,
+        json: String? = null,
+        from: String = "127.0.0.1",
+        port: Int = tlsPort,
+    ): RawReply {
+        val socket =
+            if (port == tlsPort) {
+                TlsWire.tls(port, identity, from)
+            } else {
+                java.net.Socket("127.0.0.1", port)
+            }
+        return socket.use {
+            val body = json?.toByteArray() ?: ByteArray(0)
+            val headers =
+                buildList {
+                    add("Host" to "127.0.0.1:$port")
+                    add("Connection" to "close")
+                    if (json != null) add("Content-Type" to "application/json")
+                    bearer?.let { token -> add("Authorization" to "Bearer $token") }
+                }
+            it.soTimeout = TIMEOUT_MS.toInt()
+            it.getOutputStream().write(RawHttp.request(method, path, headers, body))
+            it.getOutputStream().flush()
+            val reader = it.getInputStream().bufferedReader()
+            val status = reader.readLine().split(" ")[1].toInt()
+            var length = 0
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                if (line.startsWith("Content-Length", ignoreCase = true)) {
+                    length =
+                        line.substringAfter(':').trim().toInt()
+                }
+            }
+            val text = CharArray(length)
+            var read = 0
+            while (read < length) {
+                val count = reader.read(text, read, length - read)
+                if (count < 0) break
+                read += count
+            }
+            RawReply(status, String(text, 0, read))
+        }
+    }
+
+    private class RawReply(
+        val status: Int,
+        val body: String,
+    )
+
+    /** Alle Routen, die der Server wirklich anmeldet, als „METHODE /pfad“. Eine neue Route fällt hier von selbst hinein. */
+    private fun registeredRoutes(): Set<String> {
+        val found = mutableSetOf<String>()
+        testApplication {
+            application {
+                val root = routing { serverRoutes(access, { null }, ServerGates())() }
+                collect(root, found)
+            }
+            startApplication()
+        }
+        return found
+    }
+
+    private fun collect(
+        node: RoutingNode,
+        found: MutableSet<String>,
+    ) {
+        if (node.children.isEmpty()) {
+            val text = node.toString()
+            val method = Regex("\\(method:([A-Z]+)\\)").find(text)?.groupValues?.get(1) ?: return
+            val path = text.replace(Regex("\\([^)]*\\)"), "").replace(Regex("/+"), "/").removeSuffix("/")
+            found += "$method $path"
+        }
+        node.children.forEach { collect(it, found) }
+    }
+
+    private companion object {
+        const val SPACE_NAME = "Geheimraum-4711"
+        const val TIMEOUT_MS = 30_000L
+    }
+}

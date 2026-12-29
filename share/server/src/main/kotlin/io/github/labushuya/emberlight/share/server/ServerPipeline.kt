@@ -43,6 +43,11 @@ internal val DrainLimitKey = AttributeKey<Long>("emberlight.drain-limit")
 /** Echter Absender der Anfrage. Hinter der TLS-Front ist das der Gast, nicht der Loopback (ADR 0029). */
 private val SenderKey = AttributeKey<String>("emberlight.sender")
 
+/** Gesetzt, wenn die Anfrage über die TLS-Front kam. Dort gilt der Beitritt nur mit Zulassung (ADR 0031). */
+private val ViaTlsKey = AttributeKey<Boolean>("emberlight.via-tls")
+
+internal val ApplicationCall.viaTls: Boolean get() = attributes.getOrNull(ViaTlsKey) == true
+
 private const val UNMATCHED_ROUTE = "(keine Route)"
 
 /** Pfad des Beitritts. Er braucht keine Zugriffsprüfung, aber eine Drosselung (ADR 0018). */
@@ -50,6 +55,10 @@ internal const val JOIN_PATH = "/api/v1/join"
 
 /** Vorschau vor dem Beitritt (Paket 3.4, ADR 0018). Wie der Beitritt: ohne Zugriffsprüfung, mit derselben Drosselung. */
 internal const val JOIN_PREVIEW_PATH = "/api/v1/join/preview"
+
+/** Stand und Zurückziehen einer Beitrittsanfrage, nur über TLS (ADR 0031). */
+internal const val JOIN_STATUS_PATH = "/api/v1/join/status"
+internal const val JOIN_CANCEL_PATH = "/api/v1/join/cancel"
 
 /** Header, der Browser am MIME-Sniffing hindert (ADR 0013, Downloads). */
 private const val NOSNIFF_HEADER = "X-Content-Type-Options"
@@ -96,6 +105,7 @@ internal class ServerEnvironment(
 internal class Arrival(
     val expectedHost: String,
     val sender: String,
+    val viaTls: Boolean = false,
 )
 
 /** Echter Absender. Vor der Zuordnung (abgewiesene Anfragen) die Adresse der Verbindung. */
@@ -110,6 +120,7 @@ internal fun ApplicationCall.senderAddress(): String = attributes.getOrNull(Send
  * 3. Absender muss im Subnetz der WLAN-Schnittstelle liegen, sonst `403`
  * 4. Drosselung nur für den Beitritt, sonst `429`. Nicht für den Nachweis des Gastgebers (ADR 0027).
  * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt, den Nachweis und die Gäste-Seite.
+ *    Über TLS gelten keine signierten Medien-URLs: Dort zählt nur der Token im Header (ADR 0031).
  * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`). Entfällt für die Gäste-Seite.
  * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`. Der Nachweis
  *    hat einen eigenen Vorrat und belegt keinen Anfrage-Platz.
@@ -151,6 +162,7 @@ internal fun Application.installEmberlightModule(
             finish()
         } else {
             context.attributes.put(SenderKey, arrival.sender)
+            context.attributes.put(ViaTlsKey, arrival.viaTls)
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
@@ -172,7 +184,7 @@ internal fun Application.installEmberlightModule(
     intercept(ApplicationCallPipeline.Setup) {
         if (!context.isPublicSite() && !context.isKeyless()) {
             // Signierte Medien-URL (ADR 0019): nur GET der Medienrouten, nur mit Signatur-Parametern in der Anfrage.
-            when (val signed = context.signedMediaAccess(env.signedMedia)) {
+            when (val signed = context.signedMediaAccess(env.signedMedia.takeUnless { context.viaTls })) {
                 is SignedMediaAccess.Granted -> {
                     context.attributes.put(PrincipalKey, signed.principal)
                 }
@@ -206,8 +218,13 @@ internal fun Application.installEmberlightModule(
         if (!context.isPublicSite() && !context.isProofRequest() && env.closure.isClosed()) {
             env.closure.onClosedRequest()
             val endedAt = env.closure.endedAtMillis()
+            // Über TLS erfährt ohne Zugang niemand mehr als das Ende selbst (ADR 0031).
+            val anonymous = context.viaTls && context.attributes.getOrNull(PrincipalKey) == null
             val extra =
-                endedAt?.let { mapOf("endedAt" to JsonPrimitive(Instant.ofEpochMilli(it).toString())) }.orEmpty()
+                endedAt
+                    ?.takeUnless { anonymous }
+                    ?.let { mapOf("endedAt" to JsonPrimitive(Instant.ofEpochMilli(it).toString())) }
+                    .orEmpty()
             context.refuseEarly(HttpStatusCode.Gone, "space_closed", extra)
             finish()
         }
@@ -280,11 +297,16 @@ private suspend fun ApplicationCall.refuseBusy() {
     refuseEarly(HttpStatusCode.ServiceUnavailable, "service_busy")
 }
 
-/** Beitritts-Anfrage? `POST /api/v1/join` und die Vorschau `POST /api/v1/join/preview` (ADR 0018). */
+/**
+ * Beitritts-Anfrage? `POST /api/v1/join` und die Vorschau `POST /api/v1/join/preview` (ADR 0018), über TLS auch Stand und
+ * Zurückziehen der eigenen Anfrage (ADR 0031).
+ */
 internal fun ApplicationCall.isInviteRequest(): Boolean =
-    request.local.method == HttpMethod.Post && request.path() in INVITE_PATHS
+    request.local.method == HttpMethod.Post && request.path() in (if (viaTls) TLS_INVITE_PATHS else INVITE_PATHS)
 
 private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_PREVIEW_PATH)
+
+private val TLS_INVITE_PATHS = INVITE_PATHS + JOIN_STATUS_PATH + JOIN_CANCEL_PATH
 
 /**
  * Nachweis des Gastgebers (ADR 0027). Ohne Schlüssel, aber nicht an der Beitritts-Drossel: Er prüft kein Geheimnis, und

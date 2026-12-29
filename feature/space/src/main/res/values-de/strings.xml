@@ -485,4 +485,12 @@
     <string name="space_hotspot_error_already_active">Ein Hotspot-Auftrag läuft noch. Versuche es in einem Moment erneut.</string>
     <string name="space_hotspot_error_unsupported">Spaces gehen auf diesem Handy nicht: Es kann keinen eigenen Hotspot öffnen.</string>
     <string name="space_hotspot_error_generic">Der Hotspot ließ sich nicht starten. Prüfe, ob das WLAN eingeschaltet ist, schalte den normalen Handy-Hotspot aus und versuche es erneut.</string>
+    <string name="space_request_title">%1$s möchte beitreten</string>
+    <string name="space_request_admit">Zulassen</string>
+    <string name="space_request_reject">Ablehnen</string>
+    <string name="space_request_admit_description">%1$s zulassen</string>
+    <string name="space_request_reject_description">%1$s ablehnen</string>
+    <string name="space_request_hint">Den Namen hat die Person selbst eingegeben. Frag nach, bevor du zulässt.</string>
+    <string name="space_request_full">Der Space ist voll. Entferne erst jemanden, dann kannst du zulassen.</string>
+    <string name="space_participant_remove_new_invite">Neuen Code erzeugen (alte Codes gelten dann nicht mehr)</string>
 </resources>

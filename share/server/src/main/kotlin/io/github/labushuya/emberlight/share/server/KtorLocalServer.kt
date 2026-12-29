@@ -55,6 +55,8 @@ class KtorLocalServer(
     private val signedMedia: SignedMediaAuthorizer? = null,
     private val tlsIdentity: (() -> TlsIdentity)? = null,
     private val tlsFailed: (Exception) -> Unit = {},
+    /** Läuft bei jedem Stopp, auch bei einer Pause. Offene Beitrittsanfragen verfallen damit (ADR 0031). */
+    private val onStop: () -> Unit = {},
 ) : LocalServer {
     private val lock = Mutex()
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Stopped)
@@ -148,6 +150,7 @@ class KtorLocalServer(
     override suspend fun stop() {
         lock.withLock {
             val server = running ?: return
+            onStop()
             front?.let { withContext(Dispatchers.IO) { it.close() } }
             front = null
             innerPort = null
@@ -203,7 +206,7 @@ class KtorLocalServer(
         }
         if (origin.remoteAddress != TlsFront.LOOPBACK) return null
         val sender = endpoints.front?.senderOf(origin.remotePort) ?: return null
-        return Arrival(checkNotNull(endpoints.tlsHost), sender)
+        return Arrival(checkNotNull(endpoints.tlsHost), sender, viaTls = true)
     }
 
     companion object {

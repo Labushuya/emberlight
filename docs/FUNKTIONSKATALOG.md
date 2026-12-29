@@ -76,6 +76,7 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S24 | Jetzt bzw. automatisch löschen, Eintrag "Gelöscht", aus der Liste entfernen | `SpacePurge`, `OrphanSpaceDirectories` | `SpacePurgeTest`, `OrphanSpaceDirectoriesTest`, `UploadAcrossPurgeTest`, **neu** `GallerySurvivesSpaceCleanupTest` | nein | grenzt an |
 | S25 | Ausgewählte Medien in die Galerie übernehmen, mit Fortschritt | `SpaceExportScreen`, `SpaceExportWorker`, `SpaceExporter`, `MediaStoreExportSink` | `SpaceExporterTest`, `ExportSelectionTest`, `ExportNamesTest`, `SpaceExportViewModelTest`, `SpaceExportWorkerTest`, `MediaStoreExport*Test`, `ExportPurgeInteractionTest` | Gerät (echter Medienspeicher) | grenzt an |
 | S26 | QR-Code anzeigen hält den Bildschirm an | `InviteQr` | keiner | ja, niedrig: Fensterflag | unberührt |
+| S27 | Beitritt per App zulassen oder ablehnen (ADR 0031): Anfragen oben in der Laufansicht, Meldung, Entfernen mit neuem Code | `JoinRequests`, `AdmissionRoutes`, `JoinRequestsSection`, `SpaceServerService`, `share:client` `JoinClient` | `JoinRequestsTest`, `AdmissionApiTest`, `SpaceJoinRequestsTest`, `SpaceJoinRequests*ScreenshotTest`, `SpaceServerServiceTest` | Gerät (Meldung, Sperrbildschirm) | neu |
 
 ## 4 Entfällt planmäßig
 

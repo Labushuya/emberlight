@@ -1,6 +1,8 @@
 package io.github.labushuya.emberlight.share.server
 
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -105,6 +108,33 @@ class SpaceServerServiceTest {
             // Der Nachlauf hält die Sperren, bis er vorbei ist (ADR 0017, Nachtrag 21.10.2026).
             awaitLocksReleased()
             assertTrue(!locks.cpuHeld && !locks.wifiHeld)
+        }
+
+    @Test
+    fun aWaitingGuestIsAnnouncedWithoutNameAndWithoutActions() =
+        runBlocking {
+            Shadows
+                .shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+            val requests = checkNotNull(ActiveSpaces.current()).joinRequests
+            val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+
+            requests.open("10.0.0.2", "Vertraulich")
+            awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) != null }
+
+            val posted = notifications.getNotification(JOIN_NOTIFICATION_ID)
+            val shown =
+                listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT).joinToString { key ->
+                    posted.extras.getCharSequence(key).toString()
+                }
+            assertTrue(shown, "Vertraulich" !in shown && "Test" !in shown)
+            assertNull(posted.actions)
+
+            requests.discardOpen()
+            awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) == null }
         }
 
     @Test
@@ -357,6 +387,7 @@ class SpaceServerServiceTest {
         const val HOTSPOT_IP = "192.168.43.1"
         const val TIMEOUT_MS = 5_000L
         const val POLL_MS = 10L
+        const val JOIN_NOTIFICATION_ID = 4_717
         const val SHORT_GRACE_MILLIS = 50L
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE

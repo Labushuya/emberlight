@@ -39,15 +39,18 @@ import io.github.labushuya.emberlight.share.space.run.PrefsRunBeatStore
 import io.github.labushuya.emberlight.share.space.run.RunBeatStore
 import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
 import io.github.labushuya.emberlight.share.space.run.SystemRunClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 
@@ -229,10 +232,14 @@ class SpaceServerService : Service() {
         ): OpenedServer {
             val runtime = SpaceRuntime.open(applicationContext, setup, inviteCipherFactory())
             ActiveSpaces.publish(runtime.access)
+            val requests = watchJoinRequests(runtime.access)
             return OpenedServer(
                 serverFactory(runtime, setup, closure),
                 // Die Vault bleibt offen: Der Vorschau-Worker und ein Upload aus der App laufen weiter (Paket 3.5c).
-                release = { ActiveSpaces.clear(setup.spaceId) },
+                release = {
+                    requests.cancel()
+                    ActiveSpaces.clear(setup.spaceId)
+                },
                 inviteRenewed = runtime.access.inviteRenewed,
             )
         }
@@ -380,6 +387,7 @@ class SpaceServerService : Service() {
         override fun queuedStart(): SpaceId? = queuedStarts.queued()
 
         override fun onClosing() {
+            ActiveSpaces.current()?.joinRequests?.discardOpen()
             // Der Server läuft noch für den Nachlauf. Die Dauermeldung sagt das, „Beenden“ entfällt.
             updateOngoing(getString(R.string.space_server_closing_text), ending = true)
         }
@@ -419,6 +427,55 @@ class SpaceServerService : Service() {
             ServiceCompat.stopForeground(this@SpaceServerService, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf(lastStartId)
         }
+    }
+
+    /**
+     * Hält die Meldung zu offenen Beitrittsanfragen aktuell und räumt Verfallenes weg (ADR 0031). Endet mit dem Abbruch
+     * des Auftrags, die Meldung fällt dann weg.
+     */
+    private fun watchJoinRequests(access: SpaceAccess): Job {
+        val job =
+            scope.launch {
+                launch {
+                    while (true) {
+                        delay(JOIN_TIDY_MILLIS)
+                        try {
+                            access.tidyJoinRequests()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            Log.w(TAG, "Beitrittsanfragen nicht aufgeräumt: ${failure.javaClass.simpleName}")
+                        }
+                    }
+                }
+                access.joinRequests.pending.collect { showJoinRequests(it.size) }
+            }
+        job.invokeOnCompletion { NotificationManagerCompat.from(this).cancel(JOIN_NOTIFICATION_ID) }
+        return job
+    }
+
+    /**
+     * Meldet wartende Anfragen. Ohne Namen und ohne Space, also unbedenklich auf dem Sperrbildschirm. Kein Zulassen aus
+     * der Meldung: Antippen öffnet die Anfragen in der App.
+     */
+    @SuppressLint("MissingPermission")
+    private fun showJoinRequests(count: Int) {
+        if (count == 0) {
+            NotificationManagerCompat.from(this).cancel(JOIN_NOTIFICATION_ID)
+            return
+        }
+        if (!canPostNotifications()) return
+        val builder =
+            NotificationCompat
+                .Builder(this, JOIN_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_warning)
+                .setContentTitle(getString(R.string.space_server_join_title))
+                .setContentText(resources.getQuantityString(R.plurals.space_server_join_text, count, count))
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+        launchPendingIntent(ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let(builder::setContentIntent)
+        NotificationManagerCompat.from(this).notify(JOIN_NOTIFICATION_ID, builder.build())
     }
 
     /** Einrichtung eines gespeicherten, aktiven Space für den Server. */
@@ -633,6 +690,14 @@ class SpaceServerService : Service() {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
+        // Eigener Kanal mit hoher Wichtigkeit: Ein wartender Gast soll nicht übersehen werden.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                JOIN_CHANNEL_ID,
+                getString(R.string.space_server_join_channel_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
     }
 
     /** Ein Aufruf von `startForeground`. Eigener Typ, damit Tests den Fehlerpfad auslösen können. */
@@ -675,6 +740,9 @@ class SpaceServerService : Service() {
         private const val QUEUED_START_PREFS = "emberlight.queued-start"
         private const val QUEUED_NOTIFICATION_ID = 4715
         private const val HOTSPOT_NOTIFICATION_ID = 4716
+        private const val JOIN_CHANNEL_ID = "space_join_requests"
+        private const val JOIN_NOTIFICATION_ID = 4717
+        private const val JOIN_TIDY_MILLIS = 1_000L
         private const val REQUEST_OPEN_SPACE = 1
         private const val REQUEST_CONFIRM_END = 2
         private const val REQUEST_EXPIRY = 3
@@ -728,6 +796,7 @@ class SpaceServerService : Service() {
                         val key = AndroidKeyStoreHostKey()
                         TlsIdentity(key.keyPair().private, key.certificate())
                     },
+                    onStop = { runtime.access.joinRequests.discardOpen() },
                     tlsFailed = { failure ->
                         Log.w(TAG, "TLS-Zugang nicht verfügbar: ${failure.javaClass.simpleName}")
                     },

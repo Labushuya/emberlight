@@ -1,6 +1,8 @@
 package io.github.labushuya.emberlight.feature.space.run
 
 import io.github.labushuya.emberlight.share.server.ActiveSpaces
+import io.github.labushuya.emberlight.share.server.AdmitResult
+import io.github.labushuya.emberlight.share.server.PendingJoin
 import io.github.labushuya.emberlight.share.space.DeleteOutcome
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.ParticipantId
@@ -12,9 +14,13 @@ import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.participants.InviteSecretCipher
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,6 +40,29 @@ class SpaceHostActions
 
         /** Zählt jede Änderung an Teilnehmern oder Einladung. Die Anzeige lädt dann neu. */
         fun changes(): StateFlow<Int> = changes.asStateFlow()
+
+        /** Offene Beitrittsanfragen des Space (ADR 0031). Ohne laufenden Server gibt es keine. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun joinRequests(spaceId: SpaceId): Flow<List<PendingJoin>> =
+            ActiveSpaces.sessions.flatMapLatest { session ->
+                session?.takeIf { it.spaceId == spaceId }?.joinRequests?.pending ?: flowOf(emptyList())
+            }
+
+        suspend fun admit(
+            spaceId: SpaceId,
+            key: String,
+        ): AdmitResult {
+            val result = runningFor(spaceId)?.admit(key) ?: AdmitResult.GONE
+            if (result == AdmitResult.ADMITTED) changes.value += 1
+            return result
+        }
+
+        fun reject(
+            spaceId: SpaceId,
+            key: String,
+        ) {
+            runningFor(spaceId)?.joinRequests?.reject(key)
+        }
 
         /** Einladungsgeheimnis des laufenden Space, `null` wenn für diesen Space kein Server läuft. */
         fun currentInvite(spaceId: SpaceId): String? = runningFor(spaceId)?.inviteSecret

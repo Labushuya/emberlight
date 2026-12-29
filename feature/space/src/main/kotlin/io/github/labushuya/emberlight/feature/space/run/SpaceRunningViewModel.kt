@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
+import io.github.labushuya.emberlight.share.server.AdmitResult
+import io.github.labushuya.emberlight.share.server.PendingJoin
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -51,6 +53,10 @@ data class SpaceRunningUiState(
     val startQueued: Boolean = false,
     /** Der Hotspot ließ sich für diesen Space nicht öffnen. */
     val hotspotFailure: HotspotFailure? = null,
+    /** Wartende Beitrittsanfragen, älteste zuerst (ADR 0031). */
+    val requests: List<PendingJoin> = emptyList(),
+    /** Das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
+    val requestsFull: Boolean = false,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -107,6 +113,7 @@ class SpaceRunningViewModel
     ) : ViewModel() {
         private val spaceId: SpaceId? = savedStateHandle.get<String>(ARG_ID)?.let { SpaceId.parse(it) }
         private val resumeFailure = MutableStateFlow<StartOutcome?>(null)
+        private val requestsFull = MutableStateFlow(false)
 
         /**
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
@@ -155,17 +162,21 @@ class SpaceRunningViewModel
                 SpaceServerService.hotspotFailure.map { failure -> failure?.takeIf { it.spaceId == id }?.failure }
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
-            return combine(
-                base,
-                runs.observeParticipants(id),
-                hostActions.changes(),
-                failures,
-            ) { state, participants, _, failure ->
-                state.copy(
-                    participants = participants,
-                    invite = inviteFor(state.runState, id),
-                    hotspotFailure = failure,
-                )
+            val session =
+                combine(
+                    base,
+                    runs.observeParticipants(id),
+                    hostActions.changes(),
+                    failures,
+                ) { state, participants, _, failure ->
+                    state.copy(
+                        participants = participants,
+                        invite = inviteFor(state.runState, id),
+                        hotspotFailure = failure,
+                    )
+                }
+            return combine(session, hostActions.joinRequests(id), requestsFull) { state, requests, full ->
+                state.copy(requests = requests, requestsFull = full && requests.isNotEmpty())
             }
         }
 
@@ -178,13 +189,28 @@ class SpaceRunningViewModel
             return InviteLink.of(running.address.ipv4, running.port, secret)
         }
 
+        /** Lässt eine Anfrage zu (ADR 0031). */
+        fun admit(request: PendingJoin) {
+            val id = state.value.record?.id ?: spaceId ?: return
+            viewModelScope.launch { requestsFull.value = hostActions.admit(id, request.key) == AdmitResult.FULL }
+        }
+
+        fun reject(request: PendingJoin) {
+            val id = state.value.record?.id ?: spaceId ?: return
+            hostActions.reject(id, request.key)
+        }
+
         /** Entfernt einen Gast. Mit [deleteUploads] verschwinden auch seine Medien (ADR 0018). */
         fun removeGuest(
             participant: ParticipantInfo,
             deleteUploads: Boolean,
+            newInvite: Boolean = false,
         ) {
             val id = state.value.record?.id ?: spaceId ?: return
-            viewModelScope.launch { hostActions.removeGuest(id, participant.id, deleteUploads) }
+            viewModelScope.launch {
+                hostActions.removeGuest(id, participant.id, deleteUploads)
+                if (newInvite) rotateInvite()
+            }
         }
 
         /** Erneuert die Einladung. Alte QR-Codes sind danach ungültig, Beigetretene bleiben. */

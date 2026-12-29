@@ -54,6 +54,7 @@ import io.github.labushuya.emberlight.feature.space.media.MediaFilter
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
+import io.github.labushuya.emberlight.share.server.PendingJoin
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
@@ -146,6 +147,8 @@ internal fun SpaceRunningScreen(
             onExtend = { showExtendDialog = true },
             onRestartHotspot = viewModel::restartHotspot,
             onStartAgain = viewModel::startAgain,
+            onAdmit = viewModel::admit,
+            onReject = viewModel::reject,
             modifier = Modifier.padding(padding),
         )
     }
@@ -198,8 +201,8 @@ internal fun SpaceRunningScreen(
     removing?.let { target ->
         RemoveParticipantDialog(
             participant = target,
-            onConfirm = { deleteUploads ->
-                viewModel.removeGuest(target, deleteUploads)
+            onConfirm = { deleteUploads, newInvite ->
+                viewModel.removeGuest(target, deleteUploads, newInvite)
                 removing = null
             },
             onDismiss = { removing = null },
@@ -260,6 +263,8 @@ internal fun SpaceRunningContent(
     onPickMedia: (() -> Unit)? = null,
     onRestartHotspot: () -> Unit = {},
     onStartAgain: () -> Unit = {},
+    onAdmit: (PendingJoin) -> Unit = {},
+    onReject: (PendingJoin) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -275,189 +280,205 @@ internal fun SpaceRunningContent(
         }
         val running = record.status == SpaceStatus.ACTIVE
         val starting = (state.runState as? RunState.Starting)?.spaceId == record.id
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        ) {
-            Text(
-                text = record.settings.name,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = statusLine(record, state),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
+        Column(Modifier.fillMaxSize()) {
+            // Wartende Gäste stehen fest oben, auch wenn die Ansicht darunter gescrollt ist (ADR 0031).
+            if (state.requests.isNotEmpty() && state.runState is RunState.Running) {
+                JoinRequestsSection(
+                    requests = state.requests,
+                    full = state.requestsFull,
+                    onAdmit = onAdmit,
+                    onReject = onReject,
+                )
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+            ) {
+                Text(
+                    text = record.settings.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = statusLine(record, state),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
 
-            // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
-            if (starting) {
-                OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.space_running_cancel_queued))
+                // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
+                if (starting) {
+                    OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.space_running_cancel_queued))
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(16.dp))
-            }
 
-            if (state.startQueued && state.runState !is RunState.Running) {
-                QueuedStartCard(seconds = SpaceServerService.closeGraceSeconds)
-                Spacer(Modifier.height(16.dp))
-            }
+                if (state.startQueued && state.runState !is RunState.Running) {
+                    QueuedStartCard(seconds = SpaceServerService.closeGraceSeconds)
+                    Spacer(Modifier.height(16.dp))
+                }
 
-            // Ein gescheiterter Start des Hotspots lässt den Entwurf zurück. Der Gastgeber versucht es selbst erneut.
-            if (record.status == SpaceStatus.DRAFT) {
-                state.hotspotFailure?.let { failure ->
-                    HotspotFailedCard(failure = failure, onRetry = onStartAgain)
-                    failureTextRes(state.resumeFailure)?.let {
+                // Ein gescheiterter Start des Hotspots lässt den Entwurf zurück. Der Gastgeber versucht es selbst erneut.
+                if (record.status == SpaceStatus.DRAFT) {
+                    state.hotspotFailure?.let { failure ->
+                        HotspotFailedCard(failure = failure, onRetry = onStartAgain)
+                        failureTextRes(state.resumeFailure)?.let {
+                            Text(
+                                text = stringResource(it),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    return@Column
+                }
+
+                if (state.interrupted) {
+                    state.hotspotFailure?.let { HotspotFailureText(it) }
+                    InterruptedCard(
+                        failure = state.resumeFailure,
+                        onResume = onResume,
+                        // Ohne Berechtigung oder Standort hilft nur die Einrichtung, etwa bei einem Space aus einer früheren Version.
+                        onSetup = onSetup.takeIf { state.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                state.pause?.let { pause ->
+                    PauseBanner(pause = pause, onSetup = onSetup, onAcknowledge = onAcknowledgePause)
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                val paused = state.runState as? RunState.Paused
+                if (paused != null) {
+                    HotspotLostCard(
+                        failure = paused.hotspotFailure,
+                        onRestart = onRestartHotspot,
+                        onSetup = onSetup.takeIf { paused.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                val address = (state.runState as? RunState.Running)
+                if (address != null) {
+                    val link = state.invite
+                    if (link != null) {
+                        HotspotInviteSection(
+                            credentials = address.hotspot,
+                            link = link,
+                            restarted = address.hotspotRestarted,
+                            addressChanged = state.addressChanged,
+                            inviteRenewed = state.inviteRenewed,
+                            onRotate = onRotateRequest,
+                            onAcknowledgeInvite = onAcknowledgeInvite,
+                        )
+                    } else {
                         Text(
-                            text = stringResource(it),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
+                            text = stringResource(R.string.space_running_address_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "http://${address.address.ipv4}:${address.port}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
+                    Spacer(Modifier.height(24.dp))
+                    ParticipantsSection(participants = state.participants, onRemove = onRemoveRequest)
+                    Spacer(Modifier.height(16.dp))
                 }
-                return@Column
-            }
 
-            if (state.interrupted) {
-                state.hotspotFailure?.let { HotspotFailureText(it) }
-                InterruptedCard(
-                    failure = state.resumeFailure,
-                    onResume = onResume,
-                    // Ohne Berechtigung oder Standort hilft nur die Einrichtung, etwa bei einem Space aus einer früheren Version.
-                    onSetup = onSetup.takeIf { state.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                Text(
+                    text = stringResource(R.string.space_running_storage_label),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            state.pause?.let { pause ->
-                PauseBanner(pause = pause, onSetup = onSetup, onAcknowledge = onAcknowledgePause)
-                Spacer(Modifier.height(16.dp))
-            }
-
-            val paused = state.runState as? RunState.Paused
-            if (paused != null) {
-                HotspotLostCard(
-                    failure = paused.hotspotFailure,
-                    onRestart = onRestartHotspot,
-                    onSetup = onSetup.takeIf { paused.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                Text(
+                    text =
+                        stringResource(
+                            R.string.space_running_storage_value,
+                            stringResource(R.string.space_storage_gib, formatGib(state.usedBytes)),
+                            stringResource(R.string.space_storage_gib, formatGib(record.settings.storageLimitBytes)),
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            val address = (state.runState as? RunState.Running)
-            if (address != null) {
-                val link = state.invite
-                if (link != null) {
-                    HotspotInviteSection(
-                        credentials = address.hotspot,
-                        link = link,
-                        restarted = address.hotspotRestarted,
-                        addressChanged = state.addressChanged,
-                        inviteRenewed = state.inviteRenewed,
-                        onRotate = onRotateRequest,
-                        onAcknowledgeInvite = onAcknowledgeInvite,
-                    )
-                } else {
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { state.usedPercent / PERCENT_SCALE },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.storageWarning) {
                     Text(
-                        text = stringResource(R.string.space_running_address_label),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "http://${address.address.ipv4}:${address.port}",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.space_running_storage_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
                 Spacer(Modifier.height(24.dp))
-                ParticipantsSection(participants = state.participants, onRemove = onRemoveRequest)
-                Spacer(Modifier.height(16.dp))
-            }
 
-            Text(
-                text = stringResource(R.string.space_running_storage_label),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text =
-                    stringResource(
-                        R.string.space_running_storage_value,
-                        stringResource(R.string.space_storage_gib, formatGib(state.usedBytes)),
-                        stringResource(R.string.space_storage_gib, formatGib(record.settings.storageLimitBytes)),
-                    ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { state.usedPercent / PERCENT_SCALE },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (state.storageWarning) {
                 Text(
-                    text = stringResource(R.string.space_running_storage_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = stringResource(R.string.space_running_media_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-            }
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                text = stringResource(R.string.space_running_media_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(8.dp))
-            if (onPickMedia != null) {
-                HostUploadAddRow(onAdd = onPickMedia)
                 Spacer(Modifier.height(8.dp))
-            }
-            if (upload.items.isNotEmpty()) {
-                HostUploadSection(state = upload, onCancel = onUploadCancel)
-                Spacer(Modifier.height(12.dp))
-            }
-            HostMediaSection(state = media, onFilter = onMediaFilter, onOpen = onMediaOpen)
-            Spacer(Modifier.height(24.dp))
+                if (onPickMedia != null) {
+                    HostUploadAddRow(onAdd = onPickMedia)
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (upload.items.isNotEmpty()) {
+                    HostUploadSection(state = upload, onCancel = onUploadCancel)
+                    Spacer(Modifier.height(12.dp))
+                }
+                HostMediaSection(state = media, onFilter = onMediaFilter, onOpen = onMediaOpen)
+                Spacer(Modifier.height(24.dp))
 
-            // Verlängern gilt nur für einen aktiven Space, nicht im Nachlauf. Der Nachlauf hat den Status „beendet“ (Paket 3.6a).
-            if (record.status == SpaceStatus.ACTIVE && record.expiresAt != null) {
-                OutlinedButton(
-                    onClick = onExtend,
-                    enabled = !state.startQueued,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.space_running_extend))
+                // Verlängern gilt nur für einen aktiven Space, nicht im Nachlauf. Der Nachlauf hat den Status „beendet“ (Paket 3.6a).
+                if (record.status == SpaceStatus.ACTIVE && record.expiresAt != null) {
+                    OutlinedButton(
+                        onClick = onExtend,
+                        enabled = !state.startQueued,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.space_running_extend))
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
-            }
 
-            if (state.startQueued && state.runState !is RunState.Running) {
-                // Der Start wartet im Nachlauf: Es gibt nichts zu beenden, der wartende Start lässt sich aber abbrechen (ADR 0017).
-                OutlinedButton(
-                    onClick = onCancelStart,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.space_running_cancel_queued))
+                if (state.startQueued && state.runState !is RunState.Running) {
+                    // Der Start wartet im Nachlauf: Es gibt nichts zu beenden, der wartende Start lässt sich aber abbrechen (ADR 0017).
+                    OutlinedButton(
+                        onClick = onCancelStart,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.space_running_cancel_queued))
+                    }
+                } else if (running && !starting) {
+                    OutlinedButton(
+                        onClick = onEnd,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors =
+                            androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                    ) {
+                        Text(stringResource(R.string.space_running_end))
+                    }
+                } else if (record.status == SpaceStatus.ENDED) {
+                    Text(
+                        text = stringResource(R.string.space_running_ended_text),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            } else if (running && !starting) {
-                OutlinedButton(
-                    onClick = onEnd,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                        androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.space_running_end))
-                }
-            } else if (record.status == SpaceStatus.ENDED) {
-                Text(
-                    text = stringResource(R.string.space_running_ended_text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
