@@ -3,8 +3,10 @@ package io.github.labushuya.emberlight.share.space
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.space.participants.FakeInviteSecretCipher
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -18,6 +20,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 /** Senden in Stücken: Fortsetzen, Neustart, Besitzer, Offsets, Grenzen, Reservierung, Verfall (ADR 0026). */
@@ -30,6 +34,9 @@ class ChunkedUploadsTest {
     private lateinit var spacesDir: File
     private var now = System.currentTimeMillis()
     private var freeBytes = Long.MAX_VALUE / 4
+
+    /** Läuft bei jedem Zugriff der Vault auf die Uhr. Tests halten damit eine Stelle mitten im Anlegen an. */
+    private var onClock: () -> Unit = {}
     private val guest = Principal(ParticipantId.generate(), Role.GUEST)
     private val other = Principal(ParticipantId.generate(), Role.GUEST)
     private val space = SpaceId.generate()
@@ -64,7 +71,10 @@ class ChunkedUploadsTest {
             limits,
             StorageProbe { freeBytes },
             FakeInviteSecretCipher(),
-        ) { now }
+        ) {
+            onClock()
+            now
+        }
 
     private fun files(): Set<String> = File(spacesDir, space.value).list().orEmpty().toSet()
 
@@ -312,5 +322,33 @@ class ChunkedUploadsTest {
 
             vault.chunked.discardAll()
             assertEquals(emptySet<String>(), files())
+        }
+
+    @Test
+    fun readingTheReservationLeavesAnUploadThatIsBeingCreated() =
+        runBlocking {
+            val vault = vault()
+            val halfCreated = CountDownLatch(1)
+            val carryOn = CountDownLatch(1)
+            onClock = {
+                // Angehalten wird genau zwischen Teildatei und Angaben, nur beim ersten Mal.
+                val names = files()
+                if (halfCreated.count > 0 && names.any { it.endsWith(".part") } &&
+                    names.none { it.endsWith(".meta") }
+                ) {
+                    halfCreated.countDown()
+                    carryOn.await(10, TimeUnit.SECONDS)
+                }
+            }
+            val begin = async(Dispatchers.Default) { vault.begin(image) }
+            assertTrue(halfCreated.await(10, TimeUnit.SECONDS))
+
+            val reading = async(Dispatchers.Default) { vault.currentBudget() }
+            withTimeoutOrNull(1_000) { reading.join() }
+            carryOn.countDown()
+            val id = begin.await().id
+            reading.await()
+
+            assertEquals(UploadAppend.Stored(400), vault.send(id, image, 0, 400))
         }
 }

@@ -680,9 +680,11 @@ class SpaceVault internal constructor(
     }
 
     /** Freier Platz ohne das, was offene Uploads in Stücken schon reserviert haben. */
-    internal suspend fun currentBudget(): Budget {
+    internal suspend fun currentBudget(): Budget = budgetWith(chunked.reservation())
+
+    /** Wie [currentBudget] mit schon gelesener Reservierung, für Aufrufer, die deren Sperre selbst halten. */
+    internal suspend fun budgetWith(reserved: Reservation): Budget {
         val used = media.usedBytes(storage.spaceId.value)
-        val reserved = chunked.reservation()
         val spaceLeft = limits.storageLimitBytes - used - reserved.total
         val deviceLeft = probe.usableBytes() - limits.minDeviceReserveBytes - reserved.unwritten
         return if (spaceLeft <= deviceLeft) {

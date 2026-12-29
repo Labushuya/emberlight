@@ -102,7 +102,10 @@ class ChunkedUploads internal constructor(
         val touched: Long,
     )
 
-    /** Schützt [busy] und das Anlegen, damit Obergrenzen und Reservierung nicht doppelt vergeben werden. */
+    /**
+     * Schützt [busy], das Anlegen und jedes Durchsehen der Teilstände: Das Durchsehen löscht Unbrauchbares und darf keinen
+     * gerade entstehenden Teilstand treffen. Außerdem werden Obergrenzen und Reservierung so nicht doppelt vergeben.
+     */
     private val gate = Mutex()
     private val busy = HashSet<String>()
 
@@ -145,7 +148,7 @@ class ChunkedUploads internal constructor(
                 withContext(Dispatchers.IO) { delete(oldest.id) }
                 open -= oldest
             }
-            val budget = vault.currentBudget()
+            val budget = vault.budgetWith(reservationLocked())
             if (size > budget.bytes) return@withLock UploadBegin.Rejected(budget.reason)
             val id = OpaqueId.generate()
             withContext(Dispatchers.IO) { create(id, owner, rawFileName, size, fingerprint) }
@@ -251,17 +254,23 @@ class ChunkedUploads internal constructor(
 
     /** Verwirft alle Teilstände eines Teilnehmers (Abmelden, Entfernen). */
     internal suspend fun discardOf(participant: ParticipantId) =
-        withContext(Dispatchers.IO) {
-            openPartials().filter { it.owner == participant.value }.forEach { delete(it.id) }
+        gate.withLock {
+            withContext(Dispatchers.IO) {
+                openPartials().filter { it.owner == participant.value }.forEach { delete(it.id) }
+            }
         }
 
     /** Verwirft alle Teilstände (Ende des Space). */
     suspend fun discardAll() =
-        withContext(Dispatchers.IO) {
-            storage.partialIds().forEach { delete(it) }
+        gate.withLock {
+            withContext(Dispatchers.IO) {
+                storage.partialIds().forEach { delete(it) }
+            }
         }
 
-    internal suspend fun reservation(): Reservation =
+    internal suspend fun reservation(): Reservation = gate.withLock { reservationLocked() }
+
+    private suspend fun reservationLocked(): Reservation =
         withContext(Dispatchers.IO) {
             val open = openPartials()
             Reservation(open.sumOf { it.size }, open.sumOf { it.size - it.written })
@@ -272,11 +281,13 @@ class ChunkedUploads internal constructor(
      * länger als angekündigt und von einem Teilnehmer aus [activeOwners].
      */
     internal suspend fun filesToKeep(activeOwners: Set<String>): Set<String> =
-        withContext(Dispatchers.IO) {
-            openPartials()
-                .filter { it.owner in activeOwners }
-                .flatMap { listOf(part(it.id).fileName.toString(), meta(it.id).fileName.toString()) }
-                .toSet()
+        gate.withLock {
+            withContext(Dispatchers.IO) {
+                openPartials()
+                    .filter { it.owner in activeOwners }
+                    .flatMap { listOf(part(it.id).fileName.toString(), meta(it.id).fileName.toString()) }
+                    .toSet()
+            }
         }
 
     private suspend fun lock(id: String): Boolean = gate.withLock { busy.add(id) }
