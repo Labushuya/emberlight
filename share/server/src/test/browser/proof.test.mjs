@@ -69,3 +69,25 @@ test("Falsche Gegenstelle: nichts wird gesendet, Erklärung; beim echten Gastgeb
     await page.close();
   }
 });
+
+test("Fremde alte Sitzung mit neuer Einladung: kein Token, Beitritt möglich, alte Sitzung ersetzt", async () => {
+  const page = await browser.page({ width: 390, height: 844, locale: "en-US" });
+  try {
+    await page.enableNetwork();
+    await page.goto(`${config.base}/i18n/en.json`);
+    const foreign = { ...config.session, spaceId: "A".repeat(22), participantId: "B".repeat(22), token: "C".repeat(43) };
+    const key = `emberlight.guest:${config.base}:${foreign.spaceId}`;
+    await page.eval(`localStorage.clear(); localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(foreign))})`);
+    page.apiEvents.length = 0;
+    await page.goto(`${config.base}/#i=${config.invite}`);
+    await page.waitFor("!document.getElementById('join-section').hidden", { what: "Beitritt", timeout: 30000 });
+    assert.equal(page.apiEvents.length, 0, "keine Anfrage mit dem fremden Token");
+    assert.equal(await page.eval("document.getElementById('unproven').hidden"), true);
+    await page.eval("document.getElementById('name').value = 'Neu'; document.getElementById('join-button').click()");
+    await page.waitFor("!document.getElementById('space-section').hidden", { what: "im Space" });
+    assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(key)})`), null, "alte Sitzung ersetzt");
+    expectNoProblems(page, "fremde Sitzung");
+  } finally {
+    await page.close();
+  }
+});
