@@ -76,7 +76,7 @@ class SpaceDetailPaneActionsTest {
         render(record)
 
         composeRule
-            .onNodeWithText(context.getString(R.string.space_detail_open_running))
+            .onNodeWithText(context.getString(R.string.space_detail_open_interrupted))
             .performScrollTo()
             .performTouchInput { click() }
         assertEquals(listOf(SpaceFixtures.ID_HOCHZEIT), opened)

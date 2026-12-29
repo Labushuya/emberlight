@@ -66,6 +66,7 @@ internal fun SpaceDetailScreen(
     viewModel: SpaceDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val live by viewModel.live.collectAsStateWithLifecycle()
     val purgeFailed by viewModel.failure.collectAsStateWithLifecycle()
     val problem by viewModel.problem.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
@@ -91,6 +92,7 @@ internal fun SpaceDetailScreen(
             state = state,
             coverFile = viewModel::coverFile,
             onEdit = onEdit,
+            live = live,
             onDelete = { viewModel.delete(onDone = onBack) },
             onChangeRetention = { days -> viewModel.changeRetention(days) },
             onPurge = { viewModel.purge(onDone = onBack) },
@@ -130,6 +132,7 @@ internal fun SpaceDetailPane(
     notificationsAllowed: Boolean = true,
     purgeFailed: Boolean = false,
     confirmPurgeOnOpen: Boolean = false,
+    live: LiveRun = LiveRun(),
 ) {
     val record = state.record
     when {
@@ -148,6 +151,7 @@ internal fun SpaceDetailPane(
         else -> {
             SpaceDetailContent(
                 record = record,
+                live = live,
                 coverFile = coverFile(record),
                 onEdit = { onEdit(record.id.value) },
                 onDelete = onDelete,
@@ -192,6 +196,7 @@ internal fun SpaceDetailContent(
     onExport: () -> Unit = {},
     onRemove: () -> Unit = {},
     media: @Composable () -> Unit = {},
+    live: LiveRun = LiveRun(),
 ) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var changingRetention by rememberSaveable { mutableStateOf(false) }
@@ -223,7 +228,7 @@ internal fun SpaceDetailContent(
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = statusLabel(record.status),
+                text = statusLabel(record, live),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -257,7 +262,15 @@ internal fun SpaceDetailContent(
 
                 SpaceStatus.ACTIVE -> {
                     Button(onClick = onOpenRunning, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.space_detail_open_running))
+                        Text(
+                            stringResource(
+                                if (live.isInterrupted(record)) {
+                                    R.string.space_detail_open_interrupted
+                                } else {
+                                    R.string.space_detail_open_running
+                                },
+                            ),
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {

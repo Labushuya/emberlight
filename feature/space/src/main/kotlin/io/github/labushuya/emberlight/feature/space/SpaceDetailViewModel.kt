@@ -93,6 +93,14 @@ class SpaceDetailViewModel
                     SpaceDetailUiState(selected = selected.value, loading = selected.value != null, record = null),
                 )
 
+        /** Stand des Betriebs, damit das Detail keinen Server behauptet, den es nicht gibt. */
+        internal val live: StateFlow<LiveRun> =
+            LiveRun.updates().stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                LiveRun.current(),
+            )
+
         /** Wählt einen Space. `null` hebt die Auswahl auf. Ungültige Kennungen gelten als keine Auswahl. */
         fun select(id: String?) {
             selected.value = id?.let { SpaceId.parse(it) }
