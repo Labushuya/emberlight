@@ -23,6 +23,7 @@ import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.testing.TestImageLoader
 import io.github.labushuya.emberlight.testing.awaitDisplayed
 import io.github.labushuya.emberlight.testing.awaitUi
+import io.github.labushuya.emberlight.testing.clickWhenDisplayed
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -83,7 +84,7 @@ class EverySpaceScreenReachableTest {
     @Test
     fun aDraftLeadsToEditSetupAndStart() {
         openSpaces()
-        composeRule.onNode(card(DRAFT)).performClick()
+        composeRule.clickWhenDisplayed(card(DRAFT))
         await(SpaceR.string.space_detail_summary)
 
         click(SpaceR.string.space_detail_edit)
@@ -108,7 +109,7 @@ class EverySpaceScreenReachableTest {
     @Test
     fun anEndedSpaceLeadsToExportAndTemplate() {
         openSpaces()
-        composeRule.onNode(card(ENDED)).performClick()
+        composeRule.clickWhenDisplayed(card(ENDED))
         await(SpaceR.string.space_detail_summary)
 
         click(SpaceR.string.space_export_entry)
@@ -126,7 +127,7 @@ class EverySpaceScreenReachableTest {
     fun aRunningSpaceCanBeOpenedAndLeft() {
         SeededSpaces.insert(database, SeededSpaces.ACTIVE_ID, ACTIVE, "ACTIVE")
         openSpaces()
-        composeRule.onNode(card(ACTIVE)).performClick()
+        composeRule.clickWhenDisplayed(card(ACTIVE))
 
         click(SpaceR.string.space_detail_open_running)
         await(SpaceR.string.space_running_storage_label)
@@ -140,6 +141,8 @@ class EverySpaceScreenReachableTest {
         val spaces = isSelectable() and hasText(context.getString(R.string.app_nav_spaces))
         composeRule.awaitDisplayed(spaces)
         composeRule.onNode(spaces).performClick()
+        // Vor dem ersten Tippen muss die Liste geladen sein. Bis dahin steht kurz der leere Zustand da.
+        composeRule.awaitDisplayed(card(DRAFT))
     }
 
     private fun card(name: String): SemanticsMatcher = hasText(name) and hasClickAction()
