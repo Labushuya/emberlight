@@ -18,10 +18,15 @@ import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
 import io.github.labushuya.emberlight.share.space.run.interruptionMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +51,9 @@ internal sealed interface RunCommand {
 
     /** Der Gastgeber startet den verlorenen Hotspot neu. */
     data object RestartHotspot : RunCommand
+
+    /** Der Gastgeber führt den Space nach dem Verlust des Hotspots im vorhandenen WLAN weiter. */
+    data object SwitchToWifi : RunCommand
 
     /** Das eigene WLAN des Gastgebers, während er im Hotspot hostet. */
     data class OwnWifi(
@@ -318,6 +326,16 @@ internal class SpaceRunner(
     private var hotspotRestarted = false
     private var hotspotFailure: HotspotFailure? = null
 
+    /** Der laufende Hotspot-Start. Er ist abbrechbar, ohne auf den seriellen Verarbeiter zu warten. */
+    @Volatile
+    private var hotspotAttempt: Deferred<HotspotState>? = null
+
+    /** Der Lauf ist vom Hotspot ins vorhandene WLAN gewechselt: Gäste müssen neu scannen. */
+    private var switchedToWifi = false
+
+    /** Der Wechsel ins WLAN ging nicht, weil keines verbunden ist. */
+    private var wifiMissing = false
+
     /** Im Hotspot: Der Gastgeber hatte beim Start ein eigenes WLAN, und jetzt fehlt es. */
     private var hadOwnWifi = false
     private var ownWifiLost = false
@@ -348,6 +366,14 @@ internal class SpaceRunner(
     /** Reiht einen Befehl ein. Blockiert nicht, auch aus Netz-Threads und Anfragen heraus. */
     fun submit(command: RunCommand) {
         commands.trySend(command)
+    }
+
+    /**
+     * Bricht einen laufenden Hotspot-Start ab. Ohne laufenden Start ohne Wirkung. Kein [RunCommand]: Der Verarbeiter wartet
+     * gerade auf den Hotspot und käme erst danach an die Reihe.
+     */
+    fun cancelHotspotStart() {
+        hotspotAttempt?.cancel()
     }
 
     /** Beendet den Verarbeiter. Der Dienst ruft das in `onDestroy`. Der Befehl gibt die Sperren frei. */
@@ -388,6 +414,7 @@ internal class SpaceRunner(
             is RunCommand.Extend -> extend(command)
             RunCommand.HotspotChanged -> hotspotChanged()
             RunCommand.RestartHotspot -> restartHotspot()
+            RunCommand.SwitchToWifi -> switchToWifi()
             is RunCommand.OwnWifi -> ownWifi(command.available)
         }
     }
@@ -420,6 +447,8 @@ internal class SpaceRunner(
         hotspotRestarted = false
         hotspotFailure = null
         ownWifiLost = false
+        switchedToWifi = false
+        wifiMissing = false
         // Ein Hinweis aus einem früheren Versuch gilt für diesen Start nicht mehr.
         host.dismissHotspotAlert()
         if (setup.persisted) host.rememberMode(setup.spaceId, mode)
@@ -509,14 +538,18 @@ internal class SpaceRunner(
     ): WifiAddress? {
         // Vor dem Start gemessen: Manche Geräte trennen ihr WLAN schon beim Öffnen des Hotspots.
         hadOwnWifi = host.currentWifi() != null
-        publish(RunState.Starting(setup.spaceId))
         val result =
             try {
-                host.startHotspot()
+                startCancellableHotspot(setup.spaceId)
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) { fail(setup, RunEvent.StartFailed, revert = revert) }
                 throw cancelled
             }
+        if (result == null) {
+            // Vom Gastgeber abgebrochen. Ein fortgesetzter Space bleibt aktiv und unterbrochen, ohne Meldung.
+            fail(setup, RunEvent.StartCancelled.takeIf { revert }, revert = revert)
+            return null
+        }
         if (result is HotspotState.Running) {
             hotspot = result.credentials
             ownWifiLost = hadOwnWifi && host.currentWifi() == null
@@ -525,6 +558,25 @@ internal class SpaceRunner(
         val failure = (result as? HotspotState.Failed)?.failure ?: HotspotFailure.GENERIC
         fail(setup, RunEvent.HotspotFailed(setup.spaceId, failure), revert = revert)
         return null
+    }
+
+    /** Startet den Hotspot als eigenen Auftrag. `null`, wenn der Gastgeber ihn abgebrochen hat. */
+    private suspend fun startCancellableHotspot(spaceId: SpaceId): HotspotState? {
+        val attempt = scope.async(start = CoroutineStart.LAZY) { host.startHotspot() }
+        hotspotAttempt = attempt
+        // Erst jetzt anzeigen: Sobald „Abbrechen“ sichtbar ist, gibt es etwas abzubrechen.
+        publish(RunState.Starting(spaceId))
+        return try {
+            attempt.await()
+        } catch (cancelled: CancellationException) {
+            attempt.cancel()
+            // Ein Abbruch des Dienstes wird weitergereicht, der des Gastgebers nicht.
+            currentCoroutineContext().ensureActive()
+            host.stopHotspot()
+            null
+        } finally {
+            hotspotAttempt = null
+        }
     }
 
     private fun HotspotAddress.toWifiAddress(): WifiAddress = WifiAddress(ipv4, prefixLength)
@@ -545,8 +597,12 @@ internal class SpaceRunner(
         val paused = phase as? Phase.Paused ?: return
         if (mode != HostMode.HOTSPOT) return
         hotspotFailure = null
-        publish(RunState.Starting(paused.setup.spaceId))
-        val result = host.startHotspot()
+        wifiMissing = false
+        val result = startCancellableHotspot(paused.setup.spaceId)
+        if (result == null) {
+            publish(pausedState(paused.setup, paused.cause, null))
+            return
+        }
         if (result !is HotspotState.Running) {
             hotspotFailure = (result as? HotspotState.Failed)?.failure ?: HotspotFailure.GENERIC
             publish(pausedState(paused.setup, paused.cause, null))
@@ -563,6 +619,41 @@ internal class SpaceRunner(
             return
         }
         host.dismissHotspotAlert()
+    }
+
+    /**
+     * Wechselt nach dem Verlust des Hotspots ins vorhandene WLAN, nur auf Wunsch des Gastgebers. Server, Teilnehmer und
+     * Medien bleiben, Adresse und Einladung sind neu. Ohne WLAN bleibt der Space pausiert. [RunHost.currentWifi] liefert
+     * nur WLAN, nie Mobilfunk.
+     */
+    private suspend fun switchToWifi() {
+        val paused = phase as? Phase.Paused ?: return
+        if (mode != HostMode.HOTSPOT) return
+        val wifi = host.currentWifi()
+        if (wifi == null) {
+            wifiMissing = true
+            publish(pausedState(paused.setup, paused.cause, null))
+            return
+        }
+        jobs?.cancel()
+        mode = HostMode.EXISTING_WIFI
+        if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
+        hotspot = null
+        hotspotRestarted = false
+        hotspotFailure = null
+        ownWifiLost = false
+        wifiMissing = false
+        switchedToWifi = true
+        resume(paused, wifi)
+        if (phase is Phase.Running) {
+            host.dismissHotspotAlert()
+        } else {
+            mode = HostMode.HOTSPOT
+            if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
+            switchedToWifi = false
+            publish(pausedState(paused.setup, paused.cause, null))
+        }
+        startJobs()
     }
 
     private fun ownWifi(available: Boolean) {
@@ -656,6 +747,8 @@ internal class SpaceRunner(
             host.clearQueued()
             host.abortStart(queued)
             host.onEvent(RunEvent.StartCancelled)
+            // Die Meldung „wartet“ stammt aus dem alten Prozess und bliebe sonst stehen.
+            host.onEvent(RunEvent.StartQueueEnded)
             host.onIdle()
             return
         }
@@ -721,13 +814,13 @@ internal class SpaceRunner(
      */
     private suspend fun fail(
         setup: ServerSetup,
-        event: RunEvent,
+        event: RunEvent?,
         revert: Boolean,
     ) {
         host.stopHotspot()
         hotspot = null
         if (setup.persisted && revert) host.abortStart(setup.spaceId)
-        host.onEvent(event)
+        event?.let(host::onEvent)
         deadline = null
         phase = Phase.Idle
         publish(RunState.Idle)
@@ -1120,6 +1213,7 @@ internal class SpaceRunner(
             hotspot = hotspot,
             hotspotRestarted = hotspotRestarted,
             ownWifiLost = ownWifiLost,
+            switchedToWifi = switchedToWifi,
         )
 
     /** Bindet an die Adresse. Gelingt der alte Port nicht, nimmt der Server einen freien. Liefert `null` bei Misserfolg. */
@@ -1181,6 +1275,7 @@ internal class SpaceRunner(
             expiresAtMillis = setup.expiresAtMillis,
             pendingAddress = pending,
             hotspotFailure = hotspotFailure,
+            wifiMissing = wifiMissing,
         )
 
     private fun publish(value: RunState) {

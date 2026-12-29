@@ -121,7 +121,7 @@ internal fun SpaceRunningScreen(
         SpaceRunningContent(
             state = state,
             onEnd = { showEndDialog = true },
-            onCancelStart = viewModel::cancelQueuedStart,
+            onCancelStart = viewModel::cancelStart,
             onConfirmNetwork = viewModel::confirmNetwork,
             onAcknowledgePause = viewModel::acknowledgePauses,
             onResume = viewModel::resume,
@@ -149,6 +149,7 @@ internal fun SpaceRunningScreen(
             onRestartHotspot = viewModel::restartHotspot,
             onResumeWith = viewModel::resume,
             onStartAgain = viewModel::startAgain,
+            onSwitchToWifi = viewModel::switchToWifi,
             modifier = Modifier.padding(padding),
         )
     }
@@ -265,6 +266,7 @@ internal fun SpaceRunningContent(
     onRestartHotspot: () -> Unit = {},
     onResumeWith: (HostMode) -> Unit = {},
     onStartAgain: (HostMode) -> Unit = {},
+    onSwitchToWifi: () -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -279,6 +281,7 @@ internal fun SpaceRunningContent(
             return@Surface
         }
         val running = record.status == SpaceStatus.ACTIVE
+        val starting = (state.runState as? RunState.Starting)?.spaceId == record.id
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
@@ -294,6 +297,14 @@ internal fun SpaceRunningContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
+
+            // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
+            if (starting) {
+                OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.space_running_cancel_queued))
+                }
+                Spacer(Modifier.height(16.dp))
+            }
 
             if (state.startQueued && state.runState !is RunState.Running) {
                 QueuedStartCard(seconds = SpaceServerService.closeGraceSeconds)
@@ -346,7 +357,12 @@ internal fun SpaceRunningContent(
                 NetworkChangedCard(onConfirm = onConfirmNetwork)
                 Spacer(Modifier.height(16.dp))
             } else if (paused != null && paused.cause == PauseCause.HOTSPOT_LOST) {
-                HotspotLostCard(failure = paused.hotspotFailure, onRestart = onRestartHotspot)
+                HotspotLostCard(
+                    failure = paused.hotspotFailure,
+                    onRestart = onRestartHotspot,
+                    onUseWifi = onSwitchToWifi,
+                    wifiMissing = paused.wifiMissing,
+                )
                 Spacer(Modifier.height(16.dp))
             } else if (paused != null && paused.cause == PauseCause.NETWORK_LOST) {
                 Text(
@@ -364,6 +380,10 @@ internal fun SpaceRunningContent(
                 if (address.ownWifiLost) {
                     OwnWifiLostHint()
                     Spacer(Modifier.height(16.dp))
+                }
+                if (address.switchedToWifi) {
+                    SwitchedToWifiHint()
+                    Spacer(Modifier.height(8.dp))
                 }
                 if (link != null && hotspot != null) {
                     HotspotInviteSection(
@@ -466,7 +486,7 @@ internal fun SpaceRunningContent(
                 ) {
                     Text(stringResource(R.string.space_running_cancel_queued))
                 }
-            } else if (running) {
+            } else if (running && !starting) {
                 OutlinedButton(
                     onClick = onEnd,
                     modifier = Modifier.fillMaxWidth(),

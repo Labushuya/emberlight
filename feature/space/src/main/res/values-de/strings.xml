@@ -220,10 +220,12 @@
     <string name="space_discard_dismiss">Weiter bearbeiten</string>
     <string name="space_not_editable">Dieser Space ist kein Entwurf mehr und lässt sich nicht bearbeiten.</string>
     <string name="space_status_active">Läuft</string>
+    <string name="space_status_interrupted">Unterbrochen</string>
     <string name="space_status_ended">Beendet</string>
     <string name="space_detail_setup">Einrichtung</string>
     <string name="space_detail_start">Space starten</string>
     <string name="space_detail_open_running">Zum laufenden Space</string>
+    <string name="space_detail_open_interrupted">Zum unterbrochenen Space</string>
     <string name="space_detail_ended_at">Beendet am %1$s</string>
     <string name="space_setup_title">Einrichtung</string>
     <string name="space_setup_intro">Damit der Space auch im Hintergrund läuft, prüft emberlight diese Punkte. Pflicht-Punkte müssen erfüllt sein.</string>
@@ -297,8 +299,8 @@
     <string name="space_running_media_empty">Noch keine Medien. Sobald Gäste etwas hochladen, erscheint es hier.</string>
     <string name="space_running_media_unknown">Unbekannt</string>
     <string name="space_running_media_location">Standort enthalten</string>
-    <string name="space_running_pause_title">Android hat emberlight pausiert</string>
-    <string name="space_running_pause_text">Android hat emberlight ca. %1$d Min. pausiert – Gäste konnten dich in der Zeit nicht erreichen.</string>
+    <string name="space_running_pause_title">emberlight war nicht aktiv</string>
+    <string name="space_running_pause_text">emberlight war ca. %1$d Min. nicht aktiv – Gäste konnten dich in der Zeit nicht erreichen.</string>
     <string name="space_running_pause_setup">Einrichtung öffnen</string>
     <string name="space_running_pause_ack">Verstanden</string>
     <string name="space_running_network_title">Neues WLAN erkannt</string>
@@ -312,7 +314,7 @@
     <string name="space_running_cancel_queued">Start abbrechen</string>
     <string name="space_running_ended_text">Der Space ist beendet. Die Medien bleiben bis zum Ende der Aufbewahrung in der App.</string>
     <string name="space_interrupted_title">Space wurde unterbrochen</string>
-    <string name="space_interrupted_text">emberlight wurde im Hintergrund beendet. Gäste erreichen den Space erst wieder, wenn du ihn fortsetzt.</string>
+    <string name="space_interrupted_text">Der Server dieses Space läuft nicht mehr. Gäste erreichen ihn erst wieder, wenn du ihn fortsetzt.</string>
     <string name="space_interrupted_resume">Fortsetzen</string>
     <string name="space_running_status_interrupted">Unterbrochen · Fortsetzen nötig</string>
     <string name="space_running_status_queued">Startet gleich</string>
@@ -485,6 +487,10 @@
     <string name="space_hotspot_lost_title">Hotspot ist aus</string>
     <string name="space_hotspot_lost_text">Gäste erreichen den Space nicht. Nach dem Neustart gelten neue Zugangsdaten.</string>
     <string name="space_hotspot_restart">Hotspot neu starten</string>
+    <string name="space_hotspot_switch">Im vorhandenen WLAN weiter</string>
+    <string name="space_hotspot_switch_text">Oder im vorhandenen WLAN weiter: neue Adresse und neuer Einladungs-QR-Code, Gäste müssen neu scannen. Teilnehmer und Medien bleiben erhalten.</string>
+    <string name="space_hotspot_switch_no_wifi">Kein WLAN verbunden. Verbinde dein Handy mit einem WLAN und tippe dann erneut.</string>
+    <string name="space_hotspot_switched">Jetzt im vorhandenen WLAN mit neuer Adresse. Alle Gäste müssen in dieses WLAN und den neuen Einladungs-QR-Code scannen.</string>
     <string name="space_hotspot_retry">Erneut mit Hotspot</string>
     <string name="space_hotspot_use_wifi">Im vorhandenen WLAN starten</string>
     <string name="space_hotspot_use_wifi_resume">Im vorhandenen WLAN fortsetzen</string>
