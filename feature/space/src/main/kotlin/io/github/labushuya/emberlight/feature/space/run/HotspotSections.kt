@@ -136,6 +136,8 @@ private fun WifiStep(credentials: HotspotCredentials) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(4.dp))
+        GuestPageHint()
     }
 }
 

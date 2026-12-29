@@ -321,6 +321,7 @@
     <string name="space_invite_title">Invitation</string>
     <string name="space_invite_qr_description">QR code to join the space</string>
     <string name="space_invite_hint">Guests scan the code or open the link in the browser on the same Wi-Fi.</string>
+    <string name="space_guest_page_hint">Page not loading? Turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap \'Yes\'.</string>
     <string name="space_invite_share">Share link</string>
     <string name="space_invite_copy">Copy</string>
     <string name="space_invite_copied">Link copied</string>

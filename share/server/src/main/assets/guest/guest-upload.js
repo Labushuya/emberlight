@@ -1,12 +1,14 @@
 /*
  * Gäste-Upload im Browser (ADR 0014, ADR 0015, ADR 0019; Paket 3.5b). Auswahl und Ablage am PC, Warteschlange mit zwei
  * gleichzeitigen Uploads, Fortschritt je Datei (XHR), Vorabprüfung von Format, Größe und freiem Speicher, Wiederholung bei
- * Busy- und Netzfehlern, Standort-Rückfrage pro Datei. Nutzt guest-core.js und die Schnittstelle `core.space` aus
+ * Busy- und Netzfehlern, „Erneut“ und selbsttätiges Weitermachen, Warnung beim Verlassen, Standort-Rückfrage pro Datei. Nutzt guest-core.js und die Schnittstelle `core.space` aus
  * guest-space.js. Daten nur als Text (textContent). Breiten nur über `element.style` (CSP ohne unsafe-inline).
  * Die Signaturen stehen in `formats.json` und müssen zu ContentInspector passen (Test GuestFormatsParityTest).
  */
 (function () {
   "use strict";
+
+  if (window.emberlightUnsupported) return;
 
   var core = window.emberlightGuest;
   var t = core.text;
@@ -45,6 +47,8 @@
     space: "uploadRejectSpace",
     unavailable: "uploadRejectUnavailable"
   };
+  // Fehler, bei denen dieselbe Datei nie durchkommt. Dort gibt es keinen Knopf „Erneut“.
+  var NOT_RETRYABLE = ["payload_too_large", "unsupported_media_type", "bad_filename"];
   var ERROR_KEYS = {
     payload_too_large: "uploadErrorTooLarge",
     unsupported_media_type: "uploadErrorFormat",
@@ -73,6 +77,7 @@
     totalFill: byId("upload-total-fill"),
     keepOpen: byId("upload-keepopen"),
     resume: byId("upload-resume"),
+    retryAll: byId("upload-retry-all"),
     queue: byId("upload-queue"),
     locationScrim: byId("location-scrim"),
     locationDialog: byId("location-dialog"),
@@ -90,6 +95,7 @@
   var questions = [];
   var dialogItem = null;
   var releaseTrap = null;
+  var guarding = false;
 
   // Regeln für die Signaturprüfung. Ohne sie wird nichts gesendet (fail closed).
   var rulesReady = fetch("/formats.json", { cache: "no-store", credentials: "omit" })
@@ -153,10 +159,27 @@
     return { mime: entry.mime, kind: entry.kind };
   }
 
-  function readHead(file) {
-    return file.slice(0, HEAD_BYTES).arrayBuffer().then(function (buffer) {
-      return new Uint8Array(buffer);
+  /** `Blob.arrayBuffer` fehlt älteren Browsern (z. B. Safari vor 14), `FileReader` nicht. */
+  function readBytes(blob) {
+    if (blob.arrayBuffer) {
+      return blob.arrayBuffer().then(function (buffer) {
+        return new Uint8Array(buffer);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        resolve(new Uint8Array(reader.result));
+      };
+      reader.onerror = function () {
+        reject(reader.error);
+      };
+      reader.readAsArrayBuffer(blob);
     });
+  }
+
+  function readHead(file) {
+    return readBytes(file.slice(0, HEAD_BYTES));
   }
 
   // Hilfen
@@ -422,6 +445,8 @@
   function onNetworkFailure(item) {
     if (item.networkRetries >= NETWORK_BACKOFF_MS.length) {
       fail(item, "network");
+      // Die Abfrage merkt so den Verlust. Kommt die Verbindung zurück, ruft sie connectionBack() auf.
+      space.pollNow();
       return;
     }
     var delay = NETWORK_BACKOFF_MS[item.networkRetries];
@@ -584,6 +609,84 @@
     pump();
   }
 
+  // Wiederholen
+
+  function canRetry(item) {
+    if (item.state === ST.FAILED) return NOT_RETRYABLE.indexOf(item.reason) === -1;
+    return item.state === ST.REJECTED && item.reason === "unavailable";
+  }
+
+  /** Setzt eine fehlgeschlagene Datei zurück in die Warteschlange. Die Auswahl bleibt erhalten, nichts wird neu gewählt. */
+  function requeue(item) {
+    var unchecked = item.state === ST.REJECTED;
+    item.networkRetries = 0;
+    item.busyWaits = 0;
+    item.sent = 0;
+    item.reason = null;
+    item.state = unchecked ? ST.CHECKING : ST.WAITING;
+    renderRow(item);
+    if (!unchecked) return;
+    rulesReady
+      .then(function () {
+        return checkItem(item);
+      })
+      .then(pump);
+  }
+
+  /** „Erneut“ für eine Datei oder für alle. Ein Stopp wegen Speicher endet damit, der Server prüft ihn neu. */
+  function retry(list) {
+    var candidates = list.filter(canRetry);
+    if (candidates.length === 0 || halted === "closed" || !space.session()) return;
+    halted = null;
+    setNotice("");
+    candidates.forEach(requeue);
+    items.forEach(renderRow);
+    pump();
+    el.queue.focus();
+  }
+
+  /**
+   * Netz oder Seite sind zurück: Wartende Wiederholungen starten sofort, und was am Netz gescheitert ist, läuft von selbst
+   * weiter. Andere Fehler bleiben stehen, dafür gibt es den Knopf.
+   */
+  function connectionBack() {
+    if (halted === "closed" || !space.session()) return;
+    var resumed = false;
+    items.forEach(function (item) {
+      if (item.state === ST.RETRYING) {
+        clearTimer(item);
+        item.state = ST.WAITING;
+        renderRow(item);
+      } else if (item.state === ST.FAILED && item.reason === "network") {
+        requeue(item);
+        resumed = true;
+      }
+    });
+    if (resumed) {
+      setNotice(t("uploadBack"));
+      core.announce(t("uploadBack"));
+    }
+    pump();
+  }
+
+  // Warnung beim Verlassen: Die Auswahl lebt nur in dieser Seite.
+
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  function updateUnloadGuard() {
+    var needed = items.some(function (item) {
+      if (item.state === ST.CHECKING || PENDING.indexOf(item.state) !== -1) return true;
+      return item.state === ST.FAILED && item.reason === "network";
+    });
+    if (needed === guarding) return;
+    guarding = needed;
+    if (needed) window.addEventListener("beforeunload", warnBeforeLeaving);
+    else window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }
+
   // Anzeige
 
   function setNotice(message) {
@@ -619,6 +722,7 @@
 
   function actionsFor(item) {
     if (item.state === ST.DUPLICATE) return ["open", "dismiss"];
+    if (canRetry(item)) return ["retry", "dismiss"];
     if (FINAL.indexOf(item.state) !== -1) return ["dismiss"];
     if (item.state === ST.CHECKING || item.state === ST.DONE) return [];
     return ["cancel"];
@@ -671,6 +775,11 @@
       row.actionsKey = key;
       row.actions.textContent = "";
       actionsFor(item).forEach(function (action) {
+        if (action === "retry") {
+          var again = buildButton(t("uploadRetry"), function () { retry([item]); });
+          again.setAttribute("aria-label", t("uploadRetryNamed", { name: item.name }));
+          row.actions.appendChild(again);
+        }
         if (action === "cancel") row.actions.appendChild(buildButton(t("uploadCancel"), function () { abortItem(item); }));
         if (action === "dismiss") row.actions.appendChild(buildButton(t("uploadDismiss"), function () { dismissItem(item); }));
         if (action === "open") {
@@ -713,6 +822,8 @@
     el.keepOpen.hidden = !active;
     el.resume.hidden = halted === null || halted === "closed";
     el.queue.hidden = items.length === 0;
+    el.retryAll.hidden = halted === "closed" || !space.session() || items.filter(canRetry).length < 2;
+    updateUnloadGuard();
   }
 
   function updateAvailability() {
@@ -753,6 +864,16 @@
       if (hasFiles(event)) event.preventDefault();
     });
     el.resume.addEventListener("click", resume);
+    el.retryAll.addEventListener("click", function () {
+      retry(items);
+    });
+    window.addEventListener("online", connectionBack);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) connectionBack();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) connectionBack();
+    });
     el.locationKeep.addEventListener("click", function () {
       answerLocation(true);
     });
@@ -776,6 +897,7 @@
       return rulesReady;
     },
     identify: identify,
-    cancelAll: cancelAll
+    cancelAll: cancelAll,
+    connectionBack: connectionBack
   };
 })();
