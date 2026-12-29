@@ -15,7 +15,10 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
-import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.Transfer
@@ -28,9 +31,17 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 private const val TAG = "EmberlightGuest"
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface GuestServiceEntry {
+    fun guestRuntime(): GuestRuntime
+}
+
+private fun runtimeOf(context: Context): GuestRuntime =
+    EntryPointAccessors.fromApplication(context.applicationContext, GuestServiceEntry::class.java).guestRuntime()
 
 /** Was die Benachrichtigung zeigt. */
 private data class Notice(
@@ -58,10 +69,8 @@ private fun noticeOf(
  * solange der Gast im Space ist. Nach dem Ende des Prozesses startet er nicht neu: Die Zugangsdaten des WLANs werden nie
  * gespeichert, es gäbe nichts zu halten.
  */
-@AndroidEntryPoint
 class GuestService : Service() {
-    @Inject
-    lateinit var runtime: GuestRuntime
+    private val runtime: GuestRuntime by lazy { runtimeSource(this) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var watching: Job? = null
@@ -210,6 +219,9 @@ class GuestService : Service() {
         private const val NOTIFICATION_ID = 4_101
         private const val REQUEST_OPEN = 4_102
         private const val REQUEST_LEAVE = 4_103
+
+        /** Woher der Dienst den Aufenthalt nimmt. Tests setzen ihren eigenen. */
+        internal var runtimeSource: (Context) -> GuestRuntime = ::runtimeOf
 
         /** Ob der Dienst in diesem Prozess läuft. */
         @Volatile

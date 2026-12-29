@@ -9,11 +9,21 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
+import io.github.labushuya.emberlight.feature.space.guest.GuestMediaList
+import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceActions
+import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceContent
+import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceUi
 import io.github.labushuya.emberlight.feature.space.join.JoinActions
 import io.github.labushuya.emberlight.feature.space.join.JoinContent
 import io.github.labushuya.emberlight.feature.space.join.JoinPage
 import io.github.labushuya.emberlight.feature.space.join.ScanResult
+import io.github.labushuya.emberlight.feature.space.run.MediaPreview
 import io.github.labushuya.emberlight.share.client.GuestTarget
+import io.github.labushuya.emberlight.share.client.MediaItem
+import io.github.labushuya.emberlight.share.client.Transfer
+import io.github.labushuya.emberlight.share.client.TransferKind
+import io.github.labushuya.emberlight.share.client.TransferProblem
+import io.github.labushuya.emberlight.share.client.TransferStatus
 import io.github.labushuya.emberlight.share.client.WifiSecurity
 import org.junit.After
 import org.junit.Before
@@ -68,4 +78,82 @@ abstract class JoinScreenshotSupport {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage(path)
     }
+
+    /** Die Ansicht des fremden Space, mit Platzhaltern statt geladener Vorschauen. */
+    internal fun captureSpace(
+        state: GuestSpaceUi,
+        path: String,
+    ) {
+        composeRule.setContent {
+            EmberlightTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    GuestSpaceContent(
+                        state = state,
+                        actions = GuestSpaceActions(),
+                        preview = { _, modifier -> MediaPreview(null, "FAILED", modifier) },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(path)
+    }
+
+    internal fun emptySpace() =
+        GuestSpaceUi(
+            spaceName = "Wanderung am Sonntag",
+            media = GuestMediaList(loaded = true),
+            remainingSeconds = 7_500,
+        )
+
+    internal fun filledSpace() =
+        emptySpace().copy(
+            media =
+                GuestMediaList(
+                    listOf(
+                        item("a", uploader = "Ben"),
+                        item("b", type = "video/mp4", mine = true),
+                        item("c", uploader = "Christopher-Alexander", removed = true),
+                        item("d", uploader = null),
+                    ),
+                    loaded = true,
+                ),
+            selection = setOf("a"),
+        )
+
+    internal fun transferringSpace() =
+        filledSpace().copy(
+            selection = emptySet(),
+            transfers =
+                listOf(
+                    Transfer(1, TransferKind.UPLOAD, "IMG_0001.jpg", 4_000_000, 1_000_000, TransferStatus.RUNNING),
+                    Transfer(
+                        2,
+                        TransferKind.UPLOAD,
+                        "VID_0002.mp4",
+                        9_000_000,
+                        status = TransferStatus.FAILED,
+                        problem = TransferProblem.STORAGE_FULL,
+                    ),
+                    Transfer(3, TransferKind.DOWNLOAD, "IMG_0003.jpg", 2_000_000, status = TransferStatus.DONE),
+                ),
+        )
+
+    private fun item(
+        id: String,
+        type: String = "image/jpeg",
+        uploader: String? = "Ben",
+        mine: Boolean = false,
+        removed: Boolean = false,
+    ) = MediaItem(
+        id = id,
+        type = type,
+        size = 1,
+        createdAt = SpaceFixtures.NOW,
+        uploader = uploader,
+        uploaderRemoved = removed,
+        mine = mine,
+    )
 }

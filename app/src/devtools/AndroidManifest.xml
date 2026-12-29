@@ -33,6 +33,12 @@
                 <action android:name="io.github.labushuya.emberlight.DEBUG_HOST_INVITE" />
                 <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_SCAN" />
                 <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_STATUS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_UPLOAD" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOAD" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_CHECKSUMS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE" />
             </intent-filter>
         </receiver>
     </application>

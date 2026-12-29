@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -113,7 +112,7 @@ internal fun GuestSpaceScreen(
     onBack: () -> Unit,
     onLeave: () -> Unit,
     onVisible: (Boolean) -> Unit,
-    viewModel: GuestSpaceViewModel = hiltViewModel(),
+    viewModel: GuestSpaceViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()

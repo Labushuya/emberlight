@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceScreen
+import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceViewModel
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
@@ -88,6 +89,7 @@ internal data class JoinActions(
 internal fun JoinScreen(
     onBack: () -> Unit,
     viewModel: JoinViewModel = hiltViewModel(),
+    spaceViewModel: @Composable () -> GuestSpaceViewModel = { hiltViewModel() },
 ) {
     val page by viewModel.page.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -128,7 +130,12 @@ internal fun JoinScreen(
         )
     val joined = (page as? JoinPage.Session)?.state is GuestState.Joined
     if (joined) {
-        GuestSpaceScreen(onBack = onBack, onLeave = viewModel::leave, onVisible = viewModel::setVisible)
+        GuestSpaceScreen(
+            onBack = onBack,
+            onLeave = viewModel::leave,
+            onVisible = viewModel::setVisible,
+            viewModel = spaceViewModel(),
+        )
         return
     }
     Scaffold(

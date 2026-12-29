@@ -60,7 +60,12 @@ private class FakeWifi(
 private class FakeVault : GuestVault {
     var stored: GuestMembership? = null
 
-    override fun load() = stored
+    /** Das bekannte Ende ist vorbei: kein Zugang mehr nach der Uhr, aber noch gemerkt. */
+    var expired = false
+
+    override fun load() = stored.takeUnless { expired }
+
+    override fun remembered() = stored
 
     override fun save(membership: GuestMembership) {
         stored = membership
@@ -451,24 +456,57 @@ class GuestSessionTest {
         }
 
     @Test
-    fun theHostIsOnlyAskedWhileTheGuestScreenIsShown() =
+    fun hiddenTheHostIsAskedRarelyAndHidingTriggersNothing() =
         runTest {
             val session = joined()
             val before = host.calls
 
-            // Galerie oder Hintergrund: Die Gast-Ansicht ist nicht zu sehen.
-            pass(3_600_000)
-            assertEquals(before, host.calls)
+            // Galerie oder Hintergrund: nur noch die seltene Nachfrage, alle 10 s.
+            pass(60_000)
+            assertEquals(before + 6, host.calls)
 
             session.setVisible(true)
+            runCurrent()
+            assertEquals("Beim Zeigen sofort", before + 7, host.calls)
             pass(11_000)
-            assertEquals(before + 3, host.calls)
+            assertEquals(before + 9, host.calls)
 
+            val shown = host.calls
             session.setVisible(false)
             runCurrent()
-            val after = host.calls
-            pass(3_600_000)
-            assertEquals(after, host.calls)
+            assertEquals("Das Verdecken löst nichts aus", shown, host.calls)
+        }
+
+    @Test
+    fun anEndByTheClockWhileDisconnectedIsSaidAsEndedAndTheAccessStaysRemembered() =
+        runTest {
+            val session = joined()
+            vault.expired = true
+
+            wifi.lose()
+            runCurrent()
+            pass(1_000)
+            repeat(4) {
+                wifi.refuse()
+                pass(60_000)
+            }
+
+            assertEquals(GuestState.Ended(SPACE, GuestEnd.SPACE_ENDED), session.state.value)
+            assertTrue("Für den Fall, dass verlängert wurde", vault.stored != null)
+        }
+
+    @Test
+    fun anExtensionDuringTheAbsenceBringsTheGuestBackWithoutAsking() =
+        runTest {
+            vault.stored = GuestMembership(FINGERPRINT, "space-1", SPACE, "token", 0)
+            vault.expired = true
+            val session = asking()
+
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Joined(SPACE), session.state.value)
+            assertEquals(0, host.joins)
         }
 
     @Test

@@ -44,7 +44,32 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.Proxy
+import io.github.labushuya.emberlight.share.client.DownloadTarget
+import io.github.labushuya.emberlight.share.client.GuestContent
+import io.github.labushuya.emberlight.share.client.GuestTransfers
+import io.github.labushuya.emberlight.share.client.MediaItem
+import io.github.labushuya.emberlight.share.client.Transfer
+import io.github.labushuya.emberlight.share.client.TransferProblem
+import io.github.labushuya.emberlight.share.client.TransferStatus
+import io.github.labushuya.emberlight.share.client.UploadSource
+import io.github.labushuya.emberlight.share.space.MediaId
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
+import org.junit.rules.TestName
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
 import java.util.concurrent.atomic.AtomicInteger
+
+private const val MIB = 1024 * 1024
 
 /**
  * Die Sitzung der Gast-App gegen den echten Server über TLS (ADR 0029, ADR 0031, ADR 0032). Nur das WLAN ist
@@ -55,6 +80,9 @@ class GuestSessionServerTest {
     @get:Rule
     val folder = TemporaryFolder()
 
+    @get:Rule
+    val testName = TestName()
+
     private val identity = TlsTestIdentity.default
     private val spaceId = SpaceId.generate()
     private lateinit var database: SpacesDatabase
@@ -63,6 +91,7 @@ class GuestSessionServerTest {
     private lateinit var server: KtorLocalServer
     private var tlsPort = 0
     private var now = 0L
+    private val closure = FlagClosure()
 
     private val opened = AtomicInteger()
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -148,9 +177,15 @@ class GuestSessionServerTest {
                 database,
                 spacesDir,
                 spaceId,
-                SpaceLimits(minDeviceReserveBytes = 0),
+                // Der Test zum vollen Space braucht ein kleines Limit.
+                if (testName.methodName.startsWith("aFullStorage")) {
+                    SpaceLimits(minDeviceReserveBytes = 0, storageLimitBytes = 6L * MIB)
+                } else {
+                    SpaceLimits(minDeviceReserveBytes = 0)
+                },
                 StorageProbe { Long.MAX_VALUE / 4 },
                 InviteSecretCipherFake(),
+                PreviewApiTest.StubRenderer(),
             )
         runBlocking {
             database.spaces().upsert(
@@ -180,6 +215,12 @@ class GuestSessionServerTest {
                     hostToken = null,
                     joinRequests = JoinRequests(nowMillis = { now }),
                 )
+        }
+        startServer()
+    }
+
+    private fun startServer() {
+        runBlocking {
             val gates = ServerGates()
             server =
                 KtorLocalServer(
@@ -187,6 +228,7 @@ class GuestSessionServerTest {
                     authorizer = access.live,
                     gates = gates,
                     signedMedia = access.mediaAccess,
+                    closure = closure,
                     tlsIdentity = { identity },
                     onStop = { access.joinRequests.discardOpen() },
                 )
@@ -342,8 +384,10 @@ class GuestSessionServerTest {
     }
 
     @Test
-    fun whileTheGuestScreenIsHiddenNothingReachesTheHost() {
+    fun whileTheGuestScreenIsHiddenOnlyTheRareHeartbeatReachesTheHost() {
         admitted()
+        // Die erste Auskunft nach dem Zulassen abwarten, dann ist bis zur nächsten (10 s) Ruhe.
+        runBlocking { withTimeout(5_000) { session.info.first { it != null } } }
         val before = opened.get()
 
         // Galerie im Gastzustand: Die Gast-Ansicht ist nicht sichtbar.
@@ -380,5 +424,297 @@ class GuestSessionServerTest {
 
         val failed = await { it is GuestState.Failed } as GuestState.Failed
         assertTrue(failed.canRetry)
+    }
+
+    // Der Space aus Sicht des Gasts (ADR 0033).
+
+    private fun content(): GuestContent = runBlocking { withTimeout(10_000) { session.content.filterNotNull().first() } }
+
+    private val transfers by lazy { GuestTransfers(scope, session.content, retryPauseMillis = 50) }
+
+    private fun onTransfers(block: GuestTransfers.() -> Unit) = runBlocking { withContext(dispatcher) { transfers.block() } }
+
+    private fun awaitTransfers(expected: (List<Transfer>) -> Boolean): List<Transfer> {
+        transfers
+        return runBlocking { withTimeout(30_000) { transfers.transfers.first(expected) } }
+    }
+
+    private fun mp4(size: Int): ByteArray =
+        MediaFixtures.ftyp("isom") +
+            MediaFixtures.box("moov", MediaFixtures.box("free", ByteArray(8))) +
+            MediaFixtures.box("mdat", Random(size).nextBytes(size))
+
+    /** [atByte] läuft einmal, sobald so viel gelesen ist. */
+    private fun source(
+        bytes: ByteArray,
+        name: String = "video.mp4",
+        atByte: Int = Int.MAX_VALUE,
+        action: () -> Unit = {},
+    ): UploadSource {
+        val fired = AtomicBoolean(false)
+        return UploadSource(name, bytes.size.toLong(), "0000000a-%08x".format(bytes.size)) {
+            object : FilterInputStream(ByteArrayInputStream(bytes)) {
+                private var total = 0
+
+                override fun read(
+                    buffer: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    val read = super.read(buffer, offset, length)
+                    if (read > 0) total += read
+                    if (total >= atByte && fired.compareAndSet(false, true)) action()
+                    return read
+                }
+            }
+        }
+    }
+
+    private class MemoryTarget(
+        private val atByte: Int = Int.MAX_VALUE,
+        private val action: () -> Unit = {},
+    ) : DownloadTarget {
+        val bytes = ByteArrayOutputStream()
+
+        @Volatile
+        var committed = false
+
+        @Volatile
+        var discarded = 0
+        private var fired = false
+
+        override suspend fun open(): OutputStream {
+            bytes.reset()
+            return object : OutputStream() {
+                override fun write(value: Int) = bytes.write(value)
+
+                override fun write(
+                    buffer: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ) {
+                    bytes.write(buffer, offset, length)
+                    if (bytes.size() >= atByte && !fired) {
+                        fired = true
+                        action()
+                    }
+                }
+            }
+        }
+
+        override suspend fun commit() {
+            committed = true
+        }
+
+        override suspend fun discard() {
+            discarded++
+        }
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toList()
+
+    private fun uploaded(
+        bytes: ByteArray,
+        name: String = "video.mp4",
+    ): MediaItem {
+        val content = content()
+        val result = runBlocking { content.upload(name, bytes.size.toLong(), "0000000b-%08x".format(bytes.size)) { ByteArrayInputStream(bytes) } }
+        return runBlocking { content.media().items.single { it.id == result.id } }
+    }
+
+    private fun loseAndReturn() {
+        val before = wifi.requests.get()
+        wifi.emit(WifiEvent.Lost)
+        runBlocking { withTimeout(10_000) { while (wifi.requests.get() == before) delay(10) } }
+    }
+
+    @Test
+    fun theListThePreviewTheOriginalAndVideoRangesArrive() {
+        admitted()
+        val bytes = mp4(300_000)
+        val item = uploaded(bytes, "urlaub.mp4")
+        assertEquals("urlaub.mp4", item.name)
+        assertEquals("Anna", item.uploader)
+        assertTrue(item.mine)
+        runBlocking { vault.renderPreviews(MediaId(item.id)) }
+
+        val content = content()
+        val preview = ByteArrayOutputStream().also { runBlocking { content.preview(item.id, it) } }
+        assertTrue(preview.size() > 0)
+        val original = ByteArrayOutputStream().also { runBlocking { content.download(item.id, it) } }
+        assertEquals(sha256(bytes), sha256(original.toByteArray()))
+        // Wie der Videoplayer: ab einer Stelle mitten in der Datei.
+        content.openStream(item.id, 100_000).use { stream ->
+            assertEquals(bytes.size - 100_000L, stream.length)
+            assertEquals(sha256(bytes.copyOfRange(100_000, bytes.size)), sha256(stream.input.readBytes()))
+        }
+    }
+
+    @Test
+    fun aLostNetworkStopsEveryAccessEvenForImagesAndVideo() {
+        admitted()
+        val item = uploaded(mp4(100_000))
+        val old = content()
+        val stream = old.openStream(item.id, 0)
+        wifi.enabled.value = false
+
+        wifi.emit(WifiEvent.Lost)
+        await { it is GuestState.Reconnecting }
+        val before = opened.get()
+
+        assertNull(session.content.value)
+        assertThrows(IOException::class.java) { old.openStream(item.id, 0) }
+        assertThrows(IOException::class.java) { runBlocking { old.preview(item.id, ByteArrayOutputStream()) } }
+        assertThrows(IOException::class.java) { runBlocking { old.media() } }
+        assertThrows(IOException::class.java) {
+            // Auch ein schon offener Strom ist getrennt.
+            val buffer = ByteArray(8_192)
+            while (stream.input.read(buffer) >= 0) Unit
+            if (stream.length > 0) throw IOException("Ende ohne Fehler")
+        }
+        assertEquals(before, opened.get())
+    }
+
+    @Test
+    fun anUploadContinuesAfterALostConnectionAndArrivesUnchanged() {
+        admitted()
+        val bytes = mp4(10 * MIB)
+
+        onTransfers { upload(listOf(source(bytes, atByte = 6 * MIB) { loseAndReturn() })) }
+
+        val done = awaitTransfers { list -> list.any { it.status == TransferStatus.DONE } }.single()
+        assertEquals(bytes.size.toLong(), done.done)
+        assertNotNull(done.completionMillis)
+        assertEquals(2, wifi.requests.get())
+        val content = content()
+        val back = ByteArrayOutputStream().also { runBlocking { content.download(done.mediaId!!, it) } }
+        assertEquals(sha256(bytes), sha256(back.toByteArray()))
+        assertEquals(1, runBlocking { content.media().items.size })
+    }
+
+    @Test
+    fun aDownloadContinuesAfterALostConnectionWithTheSameCopy() {
+        admitted()
+        val bytes = mp4(8 * MIB)
+        val item = uploaded(bytes)
+        val target = MemoryTarget(atByte = MIB) { loseAndReturn() }
+
+        onTransfers { download(listOf(item to target)) }
+
+        awaitTransfers { list -> list.any { it.status == TransferStatus.DONE } }
+        assertTrue(target.committed)
+        assertEquals(sha256(bytes), sha256(target.bytes.toByteArray()))
+        assertEquals(0, target.discarded)
+    }
+
+    @Test
+    fun removalDuringAnUploadAndADownloadEndsBoth() {
+        admitted()
+        val item = uploaded(mp4(8 * MIB))
+        val remove = AtomicBoolean(false)
+        val removeOnce = {
+            if (remove.compareAndSet(false, true)) {
+                runBlocking { access.removeGuest(guests().single().id, deleteUploads = false) }
+            }
+        }
+        val target = MemoryTarget(atByte = MIB) { removeOnce() }
+
+        onTransfers {
+            upload(listOf(source(mp4(12 * MIB), atByte = 5 * MIB) { removeOnce() }))
+            download(listOf(item to target))
+        }
+
+        val list = awaitTransfers { all -> all.size == 2 && all.none { it.active } }
+        assertTrue(list.toString(), list.all { it.status == TransferStatus.FAILED })
+        assertFalse(target.committed)
+        assertTrue(target.discarded > 0)
+        onSession { setVisible(true) }
+        awaitEnd(GuestEnd.REMOVED)
+        assertNull(session.content.value)
+    }
+
+    @Test
+    fun cancellingDiscardsTheCopyAndThePartialUpload() {
+        admitted()
+        val item = uploaded(mp4(8 * MIB))
+        val target = MemoryTarget(atByte = MIB) { scope.launch { transfers.cancel(2L) } }
+
+        onTransfers {
+            upload(listOf(source(mp4(12 * MIB), atByte = 6 * MIB) { scope.launch { this@GuestSessionServerTest.transfers.cancel(1L) } }))
+            download(listOf(item to target))
+        }
+
+        awaitTransfers { all -> all.size == 2 && all.all { it.status == TransferStatus.CANCELLED } }
+        runBlocking {
+            withTimeout(10_000) {
+                while (folder.root.walk().any { it.name.startsWith("upload-") } || target.discarded == 0) delay(20)
+            }
+        }
+        assertFalse(target.committed)
+        assertEquals(1, runBlocking { content().media().items.size })
+    }
+
+    @Test
+    fun aFullStorageStopsTheWaitingUploadsWithItsOwnReason() {
+        admitted()
+
+        onTransfers {
+            upload(listOf(source(mp4(8 * MIB), "a.mp4"), source(mp4(MIB), "b.mp4")))
+        }
+
+        val list = awaitTransfers { all -> all.size == 2 && all.none { it.active } }
+        assertTrue(list.toString(), list.all { it.problem == TransferProblem.STORAGE_FULL })
+    }
+
+    @Test
+    fun anUnsupportedFileSaysSo() {
+        admitted()
+
+        onTransfers { upload(listOf(source(ByteArray(1_000) { 7 }, "text.bin"))) }
+
+        val list = awaitTransfers { all -> all.size == 1 && all.none { it.active } }
+        assertEquals(TransferProblem.UNSUPPORTED, list.single().problem)
+    }
+
+    @Test
+    fun aPausedSpaceReturnsWithANewCodeAndWithoutANewApproval() {
+        admitted()
+        val item = uploaded(mp4(100_000))
+        wifi.enabled.value = false
+        wifi.emit(WifiEvent.Lost)
+        await { it is GuestState.Reconnecting }
+        // Der Gastgeber startet neu: neuer Port, derselbe Space.
+        runBlocking { server.stop() }
+        startServer()
+
+        wifi.enabled.value = true
+        onSession { cancel() }
+        join()
+
+        await { it is GuestState.Joined }
+        assertEquals(1, guests().size)
+        assertTrue(access.joinRequests.pending.value.isEmpty())
+        assertEquals(item.id, runBlocking { content().media().items.single().id })
+    }
+
+    @Test
+    fun anEndedSpaceIsReportedEvenWhileTheGuestScreenIsHidden() {
+        admitted()
+
+        closure.markClosed()
+
+        awaitEnd(GuestEnd.SPACE_ENDED)
+        assertNull(session.content.value)
+        assertNull(stored.membership)
+    }
+
+    @Test
+    fun theHostSeesAGuestWhoStoppedAskingAsNotConnected() {
+        admitted()
+        val guest = guests().single().id
+        runBlocking { withTimeout(5_000) { session.info.first { it != null } } }
+
+        assertTrue(access.absent(listOf(guest)).isEmpty())
+        assertEquals(setOf(guest), access.live.absent(listOf(guest), now = System.nanoTime() + 60_000_000_000L))
     }
 }

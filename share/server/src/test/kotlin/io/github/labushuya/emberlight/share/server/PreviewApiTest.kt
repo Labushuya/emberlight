@@ -349,7 +349,7 @@ class PreviewApiTest {
         }
 
     /** Ersatz für die Plattformdekoder: schreibt feste Bytes, Codec `hvc1` für Videos. */
-    private class StubRenderer : PreviewRenderer {
+    internal class StubRenderer : PreviewRenderer {
         override fun renderImage(
             source: File,
             mime: String,

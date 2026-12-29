@@ -606,3 +606,41 @@ Fälle:
 9. Echte Kamera: Code bei verschiedenen Abständen und Helligkeit scannen; Berechtigung ablehnen und über die Einstellungen erlauben.
 10. Android 17 (falls vorhanden): Berechtigung für das lokale Netz.
 
+## 23 Space des Gasts (ADR 0033, Paket 3b)
+
+### 23a Automatisierte Tests (`./gradlew check`)
+
+- `GuestSessionServerTest` (echter Server, TLS): Liste, Vorschau, Original, Video ab einer Stelle, Hoch- und Herunterladen mit Prüfsumme, Fortsetzen in beide Richtungen, Entfernen während beider, Abbrechen, Speicher voll, nicht unterstützte Datei, Pause mit neuem Code, Ende bei verdeckter Ansicht, kein Zugriff nach `onLost`, Anwesenheit beim Gastgeber.
+- `GuestRuntimeTest`, `GuestServiceTest`, `GuestDownloadsTest`, `GuestDataSourceTest`, `GuestMediaTest`, `JoinScreenVisibilityTest`, Goldens `GuestSpace*` und `JoinJoined`.
+
+### 23b Automatisierter Gerätetest auf drei Handys (Debug-Build, offen)
+
+G = Gastgeber, A und B = Gäste. Beitritt wie in 22b. Testmedien erzeugt die App selbst, private Fotos werden nicht gelesen.
+
+```
+R=io.github.labushuya.emberlight.debug/io.github.labushuya.emberlight.debugserver.DebugGuestReceiver
+P=io.github.labushuya.emberlight
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind image      # JPEG
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind clip       # abspielbares Video
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind video --ei kib 2000000   # knapp 2 GiB
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_TRANSFERS   # Nummer Richtung Stand Problem getan/gesamt Abschluss-ms
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_DOWNLOAD    # nur Testmedien
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "quelle name sha256"
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "galerie name sha256"
+adb -s A shell am broadcast -n $R -a $P.DEBUG_NOTIFICATIONS     # Kanal=Anzahl, als Gast "guest_space=1"
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_LEAVE
+```
+
+Fälle:
+
+1. A lädt `image` und `clip`, B sieht beide ohne Zutun im Raster, öffnet das Foto, spielt das Video und spult.
+2. B lädt herunter: Stand `DONE`, Dateien in `Pictures/Emberlight/<Space>`, Prüfsummen gleich denen von A (Video; das JPEG darf sich nur unterscheiden, wenn der Gastgeber Angaben entfernt hat). Zweites DOWNLOAD meldet `vorhanden`.
+3. 2 GiB von A: Fortschritt, Abschluss in Millisekunden notieren. Währenddessen Display 5 Minuten aus: Upload läuft weiter.
+4. WLAN von A während Upload und Download aus und an (Android 10: ein Dialog): beide setzen fort, keine zweite Datei.
+5. `adb shell dumpsys netstats` auf A: kein Byte der App über Mobilfunk oder ein anderes WLAN.
+6. Im Gastzustand Galerie, Alben, Einstellungen öffnen: `dumpsys netstats` wächst nur um die kleine Nachfrage.
+7. G entfernt A während eines Downloads; G beendet den Space bei B im Hintergrund: je eigene Meldung, `guest_space` verschwindet, keine halbe Datei, `run-as … ls cache/guest-space` leer.
+8. `LEAVE` ohne WLAN: G zeigt nach 30 s „Gerade nicht verbunden“.
+9. Speicherlimit klein, A lädt zu viel: „Der Space ist voll“.
+10. G verlängert, während A getrennt ist und das alte Ende verstreicht: neuer Scan ohne Zulassung.
+

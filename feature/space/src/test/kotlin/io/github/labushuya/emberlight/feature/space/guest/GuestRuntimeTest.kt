@@ -1,0 +1,93 @@
+package io.github.labushuya.emberlight.feature.space.guest
+
+import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.WifiEvent
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Dienst und Zwischenspeicher folgen dem Aufenthalt (ADR 0033). */
+@RunWith(RobolectricTestRunner::class)
+class GuestRuntimeTest {
+    private val harness = GuestHarness()
+
+    @After
+    fun tearDown() = harness.close()
+
+    private fun cached() = runBlocking { harness.cache.preview(harness.links.content, "a") }
+
+    @Test
+    fun theServiceStartsOnlyInTheSpace() {
+        harness.runtime
+        harness.idle()
+        assertEquals(0, harness.serviceStarts)
+
+        harness.join()
+
+        assertEquals(GuestState.Joined("Grillabend"), harness.session.state.value)
+        assertEquals(1, harness.serviceStarts)
+    }
+
+    @Test
+    fun aRefusedServiceStartIsTriedAgainInTheForeground() {
+        harness.serviceAllowed = false
+        harness.runtime
+        harness.join()
+        assertEquals(1, harness.serviceStarts)
+
+        harness.session.setForeground(false)
+        harness.idle()
+        harness.serviceAllowed = true
+        harness.session.setForeground(true)
+        harness.idle()
+
+        assertTrue(harness.serviceStarts >= 2)
+    }
+
+    @Test
+    fun leavingDropsTheCacheAndTheTransfers() {
+        harness.runtime
+        harness.join()
+        val file = cached()
+        assertNotNull(file)
+
+        harness.session.leave()
+        harness.idle()
+
+        assertTrue(!file!!.exists())
+        assertTrue(harness.runtime.transfers.transfers.value.isEmpty())
+    }
+
+    @Test
+    fun aLostConnectionKeepsTheCache() {
+        harness.runtime
+        harness.join()
+        val file = cached()
+        harness.wifi.enabled.value = false
+
+        harness.wifi.emit(WifiEvent.Lost)
+        harness.idle()
+
+        assertTrue(file!!.exists())
+        assertNull(harness.session.content.value)
+    }
+
+    @Test
+    fun whatIsAlreadyInTheGalleryIsNotAskedForAgainAndAFailedCopyLeavesNothing() {
+        harness.sink.free = 0
+        harness.runtime
+        harness.join()
+
+        harness.runtime.download(harness.links.content.items)
+        harness.idle(30)
+
+        assertTrue(harness.sink.published.isEmpty())
+        assertTrue(harness.sink.files.isEmpty())
+    }
+}

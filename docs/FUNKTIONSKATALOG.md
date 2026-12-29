@@ -78,7 +78,7 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S26 | QR-Code anzeigen hält den Bildschirm an | `InviteQr` | keiner | ja, niedrig: Fensterflag | unberührt |
 | S27 | Beitritt per App zulassen oder ablehnen (ADR 0031): Anfragen oben in der Laufansicht, Meldung, Entfernen mit neuem Code | `JoinRequests`, `AdmissionRoutes`, `JoinRequestsSection`, `SpaceServerService`, `share:client` `JoinClient` | `JoinRequestsTest`, `AdmissionApiTest`, `SpaceJoinRequestsTest`, `SpaceJoinRequests*ScreenshotTest`, `SpaceServerServiceTest` | Gerät (Meldung, Sperrbildschirm) | neu |
 
-## 3b Spaces: Gast (ADR 0032)
+## 3b Spaces: Gast (ADR 0032, ADR 0033)
 
 | Nr | Funktion | Wichtigste Dateien | Tests | Lücke | Umbau |
 |---|---|---|---|---|---|
@@ -89,6 +89,11 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | B5 | Im Space, Entfernen und Ende erkennen, Verlassen | `GuestSession`, `JoinScreen` | `GuestSessionTest`, `GuestSessionServerTest`, `JoinScreenVisibilityTest` | nein | neu |
 | B6 | Rückkehr nach Verbindungsverlust und nach dem Neustart der App | `GuestSession`, `GuestAccessStore` | `GuestSessionTest`, `GuestSessionServerTest`, `GuestAccessStoreTest` | Gerät (Xperia, Note 20) | neu |
 | B7 | Entweder Gastgeber oder Gast | `DeviceRole` | `DeviceRoleTest`, `SpaceServerServiceTest`, `SpaceStarterTest` | nein | neu |
+| B8 | Raster mit Vorschauen und Uploader, Vollbild, Video mit Vorspulen, neue Medien erscheinen von selbst (ADR 0033) | `GuestSpaceScreen`, `GuestSpaceViewModel`, `GuestDataSource`, `GuestMediaCache` | `GuestMediaTest`, `GuestDataSourceTest`, `GuestSessionServerTest`, `GuestSpace*ScreenshotTest` | Gerät (Wiedergabe) | neu |
+| B9 | Hochladen aus der Fotoauswahl mit Fortschritt, Abbrechen, Fortsetzen, verständlichen Fehlern | `GuestTransfers`, `PickedSources` | `GuestSessionServerTest`, `TlsClientTest` | Gerät (Auswahl, 2 GiB) | neu |
+| B10 | Herunterladen nach `Pictures/Emberlight/<Space>`, ohne halbe Dateien und ohne Doppelte | `GuestTransfers`, `GuestDownloads` | `GuestSessionServerTest`, `GuestDownloadsTest` | Gerät (Medienspeicher) | neu |
+| B11 | Dienst im Hintergrund mit Meldung und „Verlassen“, nur im Space | `GuestService`, `GuestRuntime` | `GuestServiceTest`, `GuestRuntimeTest` | Gerät (Display aus, Hersteller) | neu |
+| B12 | Zwischenspeicher nur app-intern, verworfen bei Verlassen, Entfernen, Ende | `GuestMediaCache`, `GuestRuntime` | `GuestRuntimeTest` | nein | neu |
 
 ## 4 Entfällt planmäßig
 

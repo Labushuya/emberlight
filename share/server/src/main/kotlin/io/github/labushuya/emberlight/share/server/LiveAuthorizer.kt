@@ -26,12 +26,13 @@ class LiveAuthorizer(
         snapshot.get().tokens.authorize(authorizationHeader)?.also { seen[it.participantId] = nanos() }
 
     /** Wer von [ids] sich seit [ABSENT_AFTER_MILLIS] nicht gemeldet hat. */
-    fun absent(ids: List<ParticipantId>): Set<ParticipantId> {
-        val now = nanos()
-        return ids
+    fun absent(
+        ids: List<ParticipantId>,
+        now: Long = nanos(),
+    ): Set<ParticipantId> = 
+        ids
             .filter { id -> seen[id].let { it == null || now - it > ABSENT_AFTER_MILLIS * NANOS_PER_MILLI } }
             .toSet()
-    }
 
     /** Aktiver Teilnehmer mit dieser ID, `null` wenn er entfernt oder abgemeldet ist (ADR 0019, signierte URLs). */
     fun principalOf(id: ParticipantId): Principal? = snapshot.get().principals[id]

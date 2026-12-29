@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
 import android.content.Context
+import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -46,17 +47,25 @@ class GuestDownloads internal constructor(
     fun isDownloaded(
         spaceId: String,
         mediaId: String,
-    ): Boolean {
-        val uri = ledger.getString("$spaceId/$mediaId", null) ?: return false
-        return try {
-            context.contentResolver
-                .query(uri.toUri(), arrayOf(MediaStore.MediaColumns._ID), null, null, null)
-                ?.use { it.moveToFirst() } == true
-        } catch (denied: SecurityException) {
-            false
-        } catch (unknown: IllegalArgumentException) {
-            false
-        }
+    ): Boolean = savedUri(spaceId, mediaId) != null
+
+    /** Die Kopie in der Galerie, sofern es sie noch gibt. */
+    fun savedUri(
+        spaceId: String,
+        mediaId: String,
+    ): Uri? {
+        val uri = ledger.getString("$spaceId/$mediaId", null)?.toUri() ?: return null
+        val present =
+            try {
+                context.contentResolver
+                    .query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                    ?.use { it.moveToFirst() } == true
+            } catch (denied: SecurityException) {
+                false
+            } catch (unknown: IllegalArgumentException) {
+                false
+            }
+        return uri.takeIf { present }
     }
 
     fun target(

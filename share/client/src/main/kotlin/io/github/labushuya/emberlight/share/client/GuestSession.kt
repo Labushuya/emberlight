@@ -172,7 +172,7 @@ class GuestSession(
         screen.update { it.copy(visible = visible) }
         // War der Space inzwischen vorbei, sagt die Ansicht das statt „keine Verbindung“.
         val failed = mutableState.value as? GuestState.Failed ?: return
-        if (visible && failed.admitted && vault.load() == null) {
+        if (visible && failed.admitted && endedByClock()) {
             mutableState.value = GuestState.Ended(failed.spaceName, GuestEnd.SPACE_ENDED)
         }
     }
@@ -553,7 +553,8 @@ class GuestSession(
                 }
                 val visible = screen.value.visible
                 val pause = if (visible) timing.heartbeatMillis else timing.backgroundHeartbeatMillis
-                withTimeoutOrNull(pause) { screen.first { it.visible != visible || it.leaving } }
+                // Nur das Zeigen der Ansicht fragt sofort nach, das Verdecken (etwa die Galerie) löst nichts aus.
+                withTimeoutOrNull(pause) { screen.first { (it.visible && !visible) || it.leaving } }
             }
         } finally {
             inSpace = false
@@ -562,12 +563,15 @@ class GuestSession(
         }
     }
 
+    /** Ein gemerkter Zugang, dessen bekanntes Ende vorbei ist. */
+    private fun endedByClock() = vault.load() == null && vault.remembered() != null
+
     private fun fail(
         target: GuestTarget,
         problem: GuestProblem,
     ) {
         mutableState.value =
-            if (admitted && vault.load() == null) {
+            if (admitted && endedByClock()) {
                 // Nach der Uhr ist der Space vorbei. Der Zugang bleibt gemerkt, falls doch verlängert wurde.
                 GuestState.Ended(target.spaceName, GuestEnd.SPACE_ENDED)
             } else {
