@@ -44,6 +44,8 @@ import kotlin.random.Random
  */
 @RunWith(RobolectricTestRunner::class)
 class SpaceEditTemplateTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -67,6 +69,7 @@ class SpaceEditTemplateTest {
 
     @After
     fun tearDown() {
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -79,7 +82,7 @@ class SpaceEditTemplateTest {
                     if (templateId != null) put(ARG_TEMPLATE, templateId)
                 },
             )
-        return SpaceEditViewModel(handle, repository, Random(SEED), context)
+        return viewModels.add(SpaceEditViewModel(handle, repository, Random(SEED), context))
     }
 
     private fun awaitState(
