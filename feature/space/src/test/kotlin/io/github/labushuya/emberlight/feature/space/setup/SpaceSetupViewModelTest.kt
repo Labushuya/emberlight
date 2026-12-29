@@ -5,6 +5,7 @@ package io.github.labushuya.emberlight.feature.space.setup
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.TestViewModels
 import io.github.labushuya.emberlight.feature.space.run.SpaceStarter
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
 import io.github.labushuya.emberlight.share.space.SpaceEntity
@@ -40,6 +41,8 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class SpaceSetupViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -58,6 +61,7 @@ class SpaceSetupViewModelTest {
 
     @After
     fun tearDown() {
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -198,7 +202,7 @@ class SpaceSetupViewModelTest {
                 runs = SpaceRunRepository(database, SystemRunClock),
                 storage = StorageProbe { FREE_BYTES },
             )
-        return SpaceSetupViewModel(savedStateHandle = handle, starter = starter, store = store)
+        return viewModels.add(SpaceSetupViewModel(savedStateHandle = handle, starter = starter, store = store))
     }
 
     private suspend fun seed(storageLimitBytes: Long = GIB) {
