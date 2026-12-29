@@ -241,6 +241,23 @@ internal class BrowserScene(
         return id
     }
 
+    /** Prüfsummen der gespeicherten Dateien aller Medien. */
+    fun storedHashes(): Set<String> =
+        runBlocking {
+            vault
+                .list(null, SpaceVault.MAX_PAGE)
+                .items
+                .mapNotNull { vault.find(it.id)?.sha256 }
+                .toSet()
+        }
+
+    /** Angefangene Uploads im Space-Ordner. */
+    fun partialFiles(): List<String> =
+        File(spacesDir, spaceId.value)
+            .list()
+            .orEmpty()
+            .filter { it.startsWith("upload-") }
+
     override fun close() {
         stopServer()
         database.close()

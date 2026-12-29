@@ -143,5 +143,15 @@
   "uploadRetryNamed": "Retry: {name}",
   "uploadRetryAll": "Retry all failed",
   "uploadBack": "Connection is back. Uploads continue.",
-  "embeddedHint": "This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome."
+  "embeddedHint": "This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome.",
+  "uploadPause": "Pause",
+  "uploadPauseAll": "Pause all",
+  "uploadResumeAll": "Resume all",
+  "uploadPaused": "Paused",
+  "uploadPausedAt": "Paused at {percent} %",
+  "uploadRunningResumed": "Resuming, {percent} %",
+  "uploadAnnouncePaused": "Paused: {name}",
+  "uploadAnnouncePausedAll": "Uploads paused",
+  "uploadAnnounceResumed": "{name} resumes at {percent} %",
+  "uploadErrorUnreadable": "The file can no longer be read. Please choose it again."
 }

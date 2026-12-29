@@ -1,5 +1,5 @@
 /*
- * Gäste-Upload im Browser (ADR 0014, ADR 0015, ADR 0019; Paket 3.5b). Auswahl und Ablage am PC, Warteschlange mit zwei
+ * Gäste-Upload im Browser (ADR 0014, ADR 0015, ADR 0019, ADR 0026; Paket 3.5b und 4.7). Auswahl und Ablage am PC, Warteschlange mit zwei
  * gleichzeitigen Uploads, Fortschritt je Datei (XHR), Vorabprüfung von Format, Größe und freiem Speicher, Wiederholung bei
  * Busy- und Netzfehlern, „Erneut“ und selbsttätiges Weitermachen, Warnung beim Verlassen, Standort-Rückfrage pro Datei. Nutzt guest-core.js und die Schnittstelle `core.space` aus
  * guest-space.js. Daten nur als Text (textContent). Breiten nur über `element.style` (CSP ohne unsafe-inline).
@@ -23,6 +23,17 @@
   var RETRY_AFTER_MAX_S = 60;
   var BUSY_WAITS_MAX = 10;
   var HEAD_BYTES = 32;
+  // Senden in Stücken (ADR 0026): Dateien über einem Stück lassen sich pausieren und nach Abbruch fortsetzen.
+  var CHUNK_BYTES = 4 * 1024 * 1024;
+  // Ein Stück, das so lange nicht durchkommt, gilt als abgebrochen. Sonst hinge der Upload nach einem Netzwechsel.
+  var CHUNK_TIMEOUT_MS = 120000;
+  var REQUEST_TIMEOUT_MS = 30000;
+  // Der Abschluss prüft die ganze Datei auf dem Handy des Gastgebers.
+  var COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
+  // Wiedererkennen nach Neuladen: Größe plus Prüfsumme von Anfang und Ende.
+  var FINGERPRINT_BYTES = 64 * 1024;
+  // So oft beginnt ein Upload von vorn (Teilstand weg oder Prüfsumme falsch), bevor er als fehlgeschlagen gilt.
+  var RESTARTS_MAX = 2;
   var ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
   var ST = {
@@ -31,13 +42,16 @@
     UPLOADING: "uploading",
     RETRYING: "retrying",
     LOCATION: "location",
+    PAUSED: "paused",
     DONE: "done",
     DUPLICATE: "duplicate",
     REJECTED: "rejected",
     ABORTED: "aborted",
     FAILED: "failed"
   };
-  var PENDING = [ST.WAITING, ST.UPLOADING, ST.RETRYING, ST.LOCATION];
+  // Läuft oder startet von selbst.
+  var ACTIVE = [ST.WAITING, ST.UPLOADING, ST.RETRYING];
+  var PENDING = ACTIVE.concat([ST.LOCATION, ST.PAUSED]);
   var COUNTED = PENDING.concat([ST.DONE, ST.DUPLICATE, ST.FAILED]);
   var FINAL = [ST.DONE, ST.DUPLICATE, ST.REJECTED, ST.ABORTED, ST.FAILED];
 
@@ -48,7 +62,7 @@
     unavailable: "uploadRejectUnavailable"
   };
   // Fehler, bei denen dieselbe Datei nie durchkommt. Dort gibt es keinen Knopf „Erneut“.
-  var NOT_RETRYABLE = ["payload_too_large", "unsupported_media_type", "bad_filename"];
+  var NOT_RETRYABLE = ["payload_too_large", "unsupported_media_type", "bad_filename", "unreadable"];
   var ERROR_KEYS = {
     payload_too_large: "uploadErrorTooLarge",
     unsupported_media_type: "uploadErrorFormat",
@@ -59,7 +73,9 @@
     request_timeout: "uploadErrorNetwork",
     incomplete_body: "uploadErrorNetwork",
     busy: "uploadErrorBusy",
-    bad_filename: "uploadErrorFilename"
+    bad_filename: "uploadErrorFilename",
+    unreadable: "uploadErrorUnreadable",
+    too_many_open_uploads: "uploadErrorBusy"
   };
 
   function byId(id) {
@@ -78,6 +94,7 @@
     keepOpen: byId("upload-keepopen"),
     resume: byId("upload-resume"),
     retryAll: byId("upload-retry-all"),
+    pauseAll: byId("upload-pause-all"),
     queue: byId("upload-queue"),
     locationScrim: byId("location-scrim"),
     locationDialog: byId("location-dialog"),
@@ -182,6 +199,40 @@
     return readBytes(file.slice(0, HEAD_BYTES));
   }
 
+  // Prüfsumme (CRC32 wie java.util.zip.CRC32). `crypto.subtle` gibt es ohne sicheren Kontext nicht.
+
+  var CRC_TABLE = (function () {
+    var table = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table.push(c);
+    }
+    return table;
+  })();
+
+  function crc32(previous, bytes) {
+    var crc = previous ^ -1;
+    for (var i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[i]) & 255];
+    return (crc ^ -1) >>> 0;
+  }
+
+  function hex32(value) {
+    return ("0000000" + value.toString(16)).slice(-8);
+  }
+
+  function fingerprintOf(file) {
+    return readBytes(file.slice(0, FINGERPRINT_BYTES)).then(function (head) {
+      return readBytes(file.slice(Math.max(0, file.size - FINGERPRINT_BYTES))).then(function (tail) {
+        return hex32(crc32(0, head)) + "-" + hex32(crc32(0, tail));
+      });
+    });
+  }
+
+  function chunked(item) {
+    return item.size > CHUNK_BYTES && !item.oneShot;
+  }
+
   // Hilfen
 
   function parseJson(text) {
@@ -269,8 +320,19 @@
         }
         item.mime = format.mime;
         item.kind = format.kind;
-        item.state = ST.WAITING;
-        renderRow(item);
+        if (!chunked(item)) {
+          item.state = ST.WAITING;
+          renderRow(item);
+          return undefined;
+        }
+        return fingerprintOf(item.file).then(function (fingerprint) {
+          if (item.state !== ST.CHECKING) return;
+          item.fingerprint = fingerprint;
+          item.state = ST.WAITING;
+          renderRow(item);
+        }, function () {
+          rejectItem(item, "unavailable");
+        });
       },
       function () {
         rejectItem(item, "unavailable");
@@ -296,6 +358,17 @@
         busyWaits: 0,
         timer: null,
         xhr: null,
+        // Senden in Stücken: Kennung beim Gastgeber, bestätigter Stand und Prüfsumme bis `crcAt`.
+        fingerprint: null,
+        uploadId: null,
+        offset: 0,
+        crc: 0,
+        crcAt: 0,
+        run: null,
+        restarts: 0,
+        oneShot: false,
+        resumed: false,
+        verifying: false,
         mediaId: null,
         locationKept: false,
         reason: null,
@@ -308,6 +381,10 @@
     updateTotals();
     setNotice("");
     rulesReady
+      .then(function () {
+        // Direkt nach dem Laden kennt die Seite die Grenzen des Space noch nicht. Dann erst fragen, statt abzulehnen.
+        return space.limits().videoMaxBytes > 0 ? undefined : space.refresh();
+      })
       .then(function () {
         return added.reduce(function (chain, item) {
           return chain.then(function () {
@@ -331,7 +408,7 @@
     if (halted === null && space.session()) {
       var running = countState([ST.UPLOADING]);
       for (var i = 0; i < items.length && running < CONCURRENCY; i++) {
-        if (items[i].state === ST.WAITING) {
+        if (items[i].state === ST.WAITING && !twinRunning(items[i])) {
           start(items[i]);
           running += 1;
         }
@@ -340,9 +417,26 @@
     updateTotals();
   }
 
+  /** Zwei gleiche Dateien teilten sich denselben Upload. Die zweite wartet, bis die erste fertig ist. */
+  function twinRunning(item) {
+    return items.some(function (other) {
+      return (
+        other !== item &&
+        item.fingerprint !== null &&
+        other.fingerprint === item.fingerprint &&
+        other.size === item.size &&
+        (other.state === ST.UPLOADING || other.state === ST.RETRYING)
+      );
+    });
+  }
+
   function start(item) {
     var session = space.session();
     if (!session) return;
+    if (chunked(item)) {
+      startChunked(item, session);
+      return;
+    }
     item.state = ST.UPLOADING;
     item.sent = 0;
     var xhr = new XMLHttpRequest();
@@ -377,6 +471,200 @@
       item.xhr = null;
       onNetworkFailure(item);
     }
+  }
+
+  // Senden in Stücken (ADR 0026)
+
+  /**
+   * Eine Anfrage eines Laufs. `run` wechselt bei Abbruch, Pause und Neustart, verspätete Antworten werden dann ignoriert.
+   */
+  function request(item, run, options, onload) {
+    var xhr = new XMLHttpRequest();
+    item.xhr = xhr;
+    xhr.open(options.method, options.url, true);
+    xhr.responseType = "text";
+    xhr.timeout = options.timeout;
+    xhr.setRequestHeader("Authorization", "Bearer " + run.token);
+    xhr.setRequestHeader("Content-Type", options.type);
+    if (options.onprogress) xhr.upload.onprogress = options.onprogress;
+    xhr.onload = function () {
+      if (item.run !== run) return;
+      item.xhr = null;
+      onload(xhr, parseJson(xhr.responseText));
+    };
+    xhr.onerror = xhr.ontimeout = function () {
+      if (item.run !== run) return;
+      item.xhr = null;
+      onNetworkFailure(item);
+    };
+    try {
+      xhr.send(options.body);
+    } catch (ignored) {
+      item.xhr = null;
+      onNetworkFailure(item);
+    }
+  }
+
+  function startChunked(item, session) {
+    var run = { token: session.token };
+    item.run = run;
+    item.state = ST.UPLOADING;
+    item.sent = item.offset;
+    renderRow(item);
+    var body = JSON.stringify({ name: item.name, size: item.size, fingerprint: item.fingerprint });
+    var options = { method: "POST", url: "/api/v1/uploads", type: "application/json", body: body, timeout: REQUEST_TIMEOUT_MS };
+    request(item, run, options, function (xhr, data) {
+      if (xhr.status === 200 && ID_PATTERN.test(data.uploadId) && data.offset >= 0 && data.offset <= item.size) {
+        // Steht beim Gastgeber schon etwas, ist es ein Fortsetzen (auch nach dem Neuladen der Seite).
+        if (data.offset > 0 && !item.resumed) {
+          item.resumed = true;
+          core.announce(t("uploadAnnounceResumed", { name: item.name, percent: Math.floor((data.offset * 100) / item.size) }));
+        }
+        item.uploadId = data.uploadId;
+        item.offset = data.offset;
+        item.sent = data.offset;
+        nextStep(item, run);
+      } else if (xhr.status === 404 || xhr.status === 405) {
+        // Ein Gastgeber ohne diese Route: der Upload in einem Stück bleibt der Rückfall.
+        item.oneShot = true;
+        item.run = null;
+        item.state = ST.WAITING;
+        pump();
+      } else {
+        onResponse(item, xhr);
+      }
+    });
+  }
+
+  /** Prüfsumme bis `target` nachziehen. Liest stückweise, nie die ganze Datei in den Arbeitsspeicher. */
+  function advanceCrc(item, run, target) {
+    if (item.crcAt > target) {
+      item.crc = 0;
+      item.crcAt = 0;
+    }
+    if (item.crcAt >= target || item.run !== run) return Promise.resolve();
+    var end = Math.min(target, item.crcAt + CHUNK_BYTES);
+    return readBytes(item.file.slice(item.crcAt, end)).then(function (bytes) {
+      if (item.run !== run) return undefined;
+      if (bytes.length !== end - item.crcAt) throw new Error("Datei geändert");
+      item.crc = crc32(item.crc, bytes);
+      item.crcAt = end;
+      return advanceCrc(item, run, target);
+    });
+  }
+
+  function nextStep(item, run) {
+    // Nach dem Neuladen liest die Seite erst den schon gesendeten Teil für die Prüfsumme.
+    item.verifying = item.offset - item.crcAt > CHUNK_BYTES;
+    if (item.verifying) renderRow(item);
+    advanceCrc(item, run, item.offset).then(
+      function () {
+        if (item.run !== run) return;
+        item.verifying = false;
+        renderRow(item);
+        if (item.offset >= item.size) completeUpload(item, run);
+        else sendChunk(item, run);
+      },
+      function () {
+        if (item.run === run) fail(item, "unreadable");
+      }
+    );
+  }
+
+  function sendChunk(item, run) {
+    var from = item.offset;
+    var options = {
+      method: "PUT",
+      url: "/api/v1/uploads/" + item.uploadId + "?offset=" + from,
+      type: "application/octet-stream",
+      body: item.file.slice(from, Math.min(item.size, from + CHUNK_BYTES)),
+      timeout: CHUNK_TIMEOUT_MS,
+      onprogress: function (event) {
+        if (item.run !== run || !event.lengthComputable) return;
+        item.sent = from + event.loaded;
+        updateProgress(item);
+        renderStatus(item);
+        updateTotals();
+      }
+    };
+    request(item, run, options, function (xhr, data) {
+      if (xhr.status === 200 && data.offset > from && data.offset <= item.size) {
+        item.offset = data.offset;
+        item.sent = data.offset;
+        item.networkRetries = 0;
+        item.busyWaits = 0;
+        nextStep(item, run);
+      } else {
+        onChunkProblem(item, run, xhr, data);
+      }
+    });
+  }
+
+  function completeUpload(item, run) {
+    var options = {
+      method: "POST",
+      url: "/api/v1/uploads/" + item.uploadId + "/complete",
+      type: "application/json",
+      body: JSON.stringify({ crc32: hex32(item.crc), keepLocation: item.keepLocation }),
+      timeout: COMPLETE_TIMEOUT_MS
+    };
+    request(item, run, options, function (xhr, data) {
+      if (xhr.status === 200 || xhr.status === 201) finish(item, data, xhr.status === 200 && data.duplicate === true);
+      else onChunkProblem(item, run, xhr, data);
+    });
+  }
+
+  function onChunkProblem(item, run, xhr, data) {
+    var status = xhr.status;
+    if (status === 409 && (data.error === "wrong_offset" || data.error === "incomplete_upload")) {
+      // Der Gastgeber nennt den Stand. Bleibt er ohne Fortschritt falsch, begrenzt das die Zahl der Versuche.
+      if (data.offset >= 0 && data.offset <= item.size && data.offset !== item.offset) {
+        item.offset = data.offset;
+        item.sent = data.offset;
+        nextStep(item, run);
+      } else {
+        restart(item);
+      }
+    } else if (status === 409 && data.error === "upload_busy") {
+      busyRetry(item, retryAfterSeconds(xhr) || RETRY_AFTER_DEFAULT_S);
+    } else if (status === 404 || (status === 422 && data.error === "checksum_mismatch")) {
+      restart(item);
+    } else if (status === 400 && data.error === "incomplete_body") {
+      onNetworkFailure(item);
+    } else {
+      onResponse(item, xhr);
+    }
+  }
+
+  function forgetUpload(item) {
+    item.uploadId = null;
+    item.offset = 0;
+    item.sent = 0;
+    item.crc = 0;
+    item.crcAt = 0;
+    item.resumed = false;
+  }
+
+  function restart(item) {
+    item.run = null;
+    forgetUpload(item);
+    item.restarts += 1;
+    if (item.restarts > RESTARTS_MAX) {
+      fail(item, "generic");
+      return;
+    }
+    item.state = ST.WAITING;
+    renderRow(item);
+    pump();
+  }
+
+  /** Gibt den Teilstand beim Gastgeber frei. Gelingt das nicht, verfällt er dort von selbst. */
+  function discardUpload(item) {
+    var session = space.session();
+    var id = item.uploadId;
+    forgetUpload(item);
+    if (!id || !session) return;
+    core.api("DELETE", "/api/v1/uploads/" + id, session.token).catch(function () {});
   }
 
   function onResponse(item, xhr) {
@@ -456,8 +744,9 @@
 
   function scheduleRetry(item, delayMs) {
     clearTimer(item);
+    item.run = null;
     item.state = ST.RETRYING;
-    item.sent = 0;
+    item.sent = item.offset;
     item.timer = setTimeout(function () {
       item.timer = null;
       if (item.state === ST.RETRYING) item.state = ST.WAITING;
@@ -470,6 +759,7 @@
   function fail(item, code, limit) {
     clearTimer(item);
     item.xhr = null;
+    item.run = null;
     item.state = ST.FAILED;
     item.reason = code;
     item.limit = limit || 0;
@@ -497,6 +787,7 @@
   function askLocation(item) {
     clearTimer(item);
     item.xhr = null;
+    item.run = null;
     item.state = ST.LOCATION;
     renderRow(item);
     questions.push(item);
@@ -534,6 +825,7 @@
       item.state = ST.WAITING;
     } else {
       item.state = ST.ABORTED;
+      discardUpload(item);
     }
     renderRow(item);
     showNextQuestion();
@@ -547,6 +839,8 @@
     clearTimer(item);
     var xhr = item.xhr;
     item.xhr = null;
+    item.run = null;
+    item.verifying = false;
     if (xhr) {
       try {
         xhr.abort();
@@ -566,6 +860,7 @@
     }
     stopItem(item);
     item.state = ST.ABORTED;
+    discardUpload(item);
     renderRow(item);
     showNextQuestion();
     pump();
@@ -589,6 +884,7 @@
 
   function dismissItem(item) {
     if (FINAL.indexOf(item.state) === -1) return;
+    discardUpload(item);
     items = items.filter(function (existing) {
       return existing !== item;
     });
@@ -609,6 +905,34 @@
     pump();
   }
 
+  // Pause und Fortsetzen
+
+  function pauseItems(list) {
+    var paused = list.filter(function (item) {
+      return ACTIVE.indexOf(item.state) !== -1;
+    });
+    paused.forEach(function (item) {
+      stopItem(item);
+      item.state = ST.PAUSED;
+      item.sent = item.offset;
+      renderRow(item);
+    });
+    if (paused.length === 1) core.announce(t("uploadAnnouncePaused", { name: paused[0].name }));
+    else if (paused.length > 1) core.announce(t("uploadAnnouncePausedAll"));
+    pump();
+  }
+
+  function resumeItems(list) {
+    list.forEach(function (item) {
+      if (item.state !== ST.PAUSED) return;
+      item.networkRetries = 0;
+      item.busyWaits = 0;
+      item.state = ST.WAITING;
+      renderRow(item);
+    });
+    pump();
+  }
+
   // Wiederholen
 
   function canRetry(item) {
@@ -621,7 +945,8 @@
     var unchecked = item.state === ST.REJECTED;
     item.networkRetries = 0;
     item.busyWaits = 0;
-    item.sent = 0;
+    item.sent = item.offset;
+    item.restarts = 0;
     item.reason = null;
     item.state = unchecked ? ST.CHECKING : ST.WAITING;
     renderRow(item);
@@ -700,7 +1025,10 @@
       case ST.WAITING:
         return halted !== null && halted !== "closed" ? t("uploadHalted") : t("uploadWaiting");
       case ST.UPLOADING:
-        return t("uploadRunning", { percent: percentOf(item) });
+        if (item.verifying) return t("uploadChecking");
+        return t(item.resumed ? "uploadRunningResumed" : "uploadRunning", { percent: percentOf(item) });
+      case ST.PAUSED:
+        return chunked(item) ? t("uploadPausedAt", { percent: percentOf(item) }) : t("uploadPaused");
       case ST.RETRYING:
         return t("uploadRetrying");
       case ST.LOCATION:
@@ -725,6 +1053,8 @@
     if (canRetry(item)) return ["retry", "dismiss"];
     if (FINAL.indexOf(item.state) !== -1) return ["dismiss"];
     if (item.state === ST.CHECKING || item.state === ST.DONE) return [];
+    if (item.state === ST.PAUSED) return ["continue", "cancel"];
+    if (chunked(item) && ACTIVE.indexOf(item.state) !== -1) return ["pause", "cancel"];
     return ["cancel"];
   }
 
@@ -768,10 +1098,11 @@
     row.name.textContent = item.name + " (" + core.formatBytes(item.size) + ")";
     row.status.textContent = statusText(item);
     row.li.setAttribute("data-state", item.state);
-    row.bar.hidden = item.state !== ST.UPLOADING;
+    row.bar.hidden = item.state !== ST.UPLOADING && !(item.state === ST.PAUSED && chunked(item));
     updateProgress(item);
     var key = actionsFor(item).join(",");
     if (key !== row.actionsKey) {
+      var hadFocus = row.actions.contains(document.activeElement);
       row.actionsKey = key;
       row.actions.textContent = "";
       actionsFor(item).forEach(function (action) {
@@ -780,13 +1111,23 @@
           again.setAttribute("aria-label", t("uploadRetryNamed", { name: item.name }));
           row.actions.appendChild(again);
         }
+        if (action === "pause") row.actions.appendChild(buildButton(t("uploadPause"), function () { pauseItems([item]); }));
+        if (action === "continue") row.actions.appendChild(buildButton(t("uploadResume"), function () { resumeItems([item]); }));
         if (action === "cancel") row.actions.appendChild(buildButton(t("uploadCancel"), function () { abortItem(item); }));
         if (action === "dismiss") row.actions.appendChild(buildButton(t("uploadDismiss"), function () { dismissItem(item); }));
         if (action === "open") {
           row.actions.appendChild(buildButton(t("uploadOpenItem"), function () { space.focusItem(item.mediaId); }));
         }
       });
+      // Die Tastatur bleibt in der Zeile, wenn der gedrückte Knopf ersetzt wird.
+      if (hadFocus && row.actions.firstChild) row.actions.firstChild.focus();
     }
+  }
+
+  /** Nur der Text der Zeile, für Fortschritt ohne neue Knöpfe. */
+  function renderStatus(item) {
+    var row = rows[item.uid];
+    if (row) row.status.textContent = statusText(item);
   }
 
   function updateProgress(item) {
@@ -809,7 +1150,7 @@
       if (item.state === ST.DONE || item.state === ST.DUPLICATE) {
         doneCount += 1;
         doneBytes += item.size;
-      } else if (item.state === ST.UPLOADING) {
+      } else if (item.state === ST.UPLOADING || item.state === ST.PAUSED) {
         doneBytes += item.sent;
       }
     });
@@ -818,8 +1159,12 @@
     el.totalFill.style.width = overall + "%";
     el.totalBar.setAttribute("aria-valuenow", String(overall));
     el.totalBar.hidden = counted.length === 0;
-    var active = countState(PENDING) > 0;
+    var active = countState(ACTIVE.concat([ST.LOCATION])) > 0;
     el.keepOpen.hidden = !active;
+    var running = countState(ACTIVE);
+    var paused = countState([ST.PAUSED]);
+    el.pauseAll.hidden = halted !== null || running + paused === 0;
+    el.pauseAll.textContent = t(running > 0 ? "uploadPauseAll" : "uploadResumeAll");
     el.resume.hidden = halted === null || halted === "closed";
     el.queue.hidden = items.length === 0;
     el.retryAll.hidden = halted === "closed" || !space.session() || items.filter(canRetry).length < 2;
@@ -864,6 +1209,10 @@
       if (hasFiles(event)) event.preventDefault();
     });
     el.resume.addEventListener("click", resume);
+    el.pauseAll.addEventListener("click", function () {
+      if (countState(ACTIVE) > 0) pauseItems(items);
+      else resumeItems(items);
+    });
     el.retryAll.addEventListener("click", function () {
       retry(items);
     });
