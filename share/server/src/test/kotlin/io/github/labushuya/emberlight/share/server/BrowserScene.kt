@@ -120,8 +120,15 @@ internal class BrowserScene(
             port
         }
 
-    /** Der Gastgeber hat die angefangenen Uploads nicht mehr, wie nach ihrem Verfall. */
-    fun dropPartials() = runBlocking { vault.chunked.discardAll() }
+    /**
+     * Der Gastgeber hat die angefangenen Uploads nicht mehr, wie nach ihrem Verfall. Wartet zuerst, bis höchstens ein
+     * Upload offen ist: Ein gleichzeitig laufendes Verwerfen derselben Dateien scheitert unter Windows.
+     */
+    fun dropPartials() {
+        val deadline = System.currentTimeMillis() + DROP_WAIT_MILLIS
+        while (partialFiles().size > 2 && System.currentTimeMillis() < deadline) Thread.sleep(DROP_POLL_MILLIS)
+        runBlocking { vault.chunked.discardAll() }
+    }
 
     /** Stoppt den Server, etwa für den Verbindungsverlust. Die Datenbank bleibt offen. */
     fun stopServer() =
@@ -295,6 +302,9 @@ internal class BrowserScene(
     )
 
     companion object {
+        const val DROP_WAIT_MILLIS = 5_000L
+        const val DROP_POLL_MILLIS = 50L
+
         /** Gäste-Dateien im Modul, wie die App sie als Assets führt. */
         private val GUEST_DIR = File("src/main/assets/guest")
 
