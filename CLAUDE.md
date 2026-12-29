@@ -1,12 +1,22 @@
 # CLAUDE.md: emberlight
 
-Android-App: Galerie plus lokaler Sharing-Space (eigenes WLAN oder vorhandenes WLAN, Gäste per QR-Code, auch per Browser).
+Android-App: Galerie plus lokaler Sharing-Space (eigener Hotspot des Gastgebers, Gäste mit emberlight per QR-Code).
 Was entschieden ist und warum, steht in [docs/KONZEPT.md](docs/KONZEPT.md). Lies es vor jeder größeren Änderung.
+
+## Verbindliche Produktregeln
+
+- **Eigener Hotspot als einziger Weg.** Der Gastgeber (Host) öffnet mit emberlight einen eigenen Hotspot (`LocalOnlyHotspot`): kein vorhandenes WLAN, kein Hotspot aus den Systemeinstellungen, kein Wi-Fi Direct. Ohne Hotspot-Fähigkeit kann ein Handy kein Gastgeber sein.
+- **Gäste brauchen emberlight.** Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in der App. Gäste ohne App werden nicht unterstützt; der alte Stand liegt im Branch `archiv/gast-ohne-app`. Der verbliebene Browser-Code wird entfernt und bis dahin nicht weiterentwickelt.
+- Ein Handy ist entweder Gastgeber oder Gast, nie beides gleichzeitig.
+- Herein kommen nur anwesende Personen, die der Gastgeber einzeln zulässt.
+- Private Medien gehen ausschließlich direkt zwischen den Beteiligten: kein öffentliches Netz, keine Cloud, kein fremder Server.
+- Die Galerie zeigt nur an. In einen Space kommt nur, was jemand bewusst auswählt.
+- Mindestens Android 10 (`minSdk 29`). Keine Sonderwege für ältere Geräte, keine unnötigen Abhängigkeiten.
 
 ## Harte Grenzen
 
 - **Nur lokal.** Kein Backend, kein Relais, kein Fremdserver, keine Cloud-Dienste, kein Online-Konto (ein lokales Profil auf dem Gerät ist erlaubt), kein Tracking, keine Analytics.
-- **Keine Abhängigkeit von Google Play Services** (kein ML Kit, kein Nearby, kein Firebase). Die App wird per Sideloading verteilt. Zielgruppe sind moderne Smartphones: voller Umfang ab Android 10 (Stufe 1), Android 8 und 9 eingeschränkt (Stufe 2, WLAN-Beitritt von Hand), Geräte ohne App per Browser-Fallback (Stufe 3). Sehr alte Browser werden vorerst nicht unterstützt (Stufe 4). `minSdk 26` bleibt.
+- **Keine Abhängigkeit von Google Play Services** (kein ML Kit, kein Nearby, kein Firebase). Die App wird per Sideloading verteilt. Zielgruppe sind moderne Smartphones.
 - Nichts einbauen, was einen späteren Play-Store-Umzug verhindert. Der In-App-Updater kommt später in einen eigenen Build-Flavor.
 - **Strikte Trennung von Space und Galerie.** Ein Space gibt nur Medien preis, die ausdrücklich in ihn geteilt wurden. Die private Galerie ist für Server und Teilnehmer nie erreichbar. Space-Medien liegen nur im app-internen Space-Speicher; in eine Galerie gelangt nur, was ausdrücklich ausgewählt und heruntergeladen wurde. Technische Durchsetzung ab Meilenstein 3: `share:server` darf über keine auflösbare Konfiguration `core:media`, `:feature:*` oder `:app` erreichen (Build-Prüfung `checkServerIsolation`, transitiv). Der Quelltext von `share:server` darf keine Galerie-Medien- oder Speicherzugriffe enthalten (Build-Prüfung `checkServerSources`). Auslieferung nur aus dem Space-Speicher, Tests dafür.
 
@@ -14,7 +24,7 @@ Was entschieden ist und warum, steht in [docs/KONZEPT.md](docs/KONZEPT.md). Lies
 
 - Kotlin, Jetpack Compose, Material 3 mit eigenem Theme (dunkel, warm, siehe `docs/banner.png`)
 - Gradle Kotlin DSL mit Version Catalog (`gradle/libs.versions.toml`)
-- `minSdk 26`, `targetSdk` und `compileSdk` aktuell
+- `minSdk 29`, `targetSdk` und `compileSdk` aktuell
 - applicationId: `io.github.labushuya.emberlight` (entschieden, siehe [ADR 0004](docs/adr/0004-versionierung-und-release.md))
 - Hilt, Room, kotlinx.serialization, Coroutines/Flow
 - Bilder und Video-Vorschauen: Coil 3; Wiedergabe: Media3/ExoPlayer
@@ -69,7 +79,7 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
 
 1. **Grundgerüst**: Gradle-Projekt, Module, Theme, Navigation, CI und Release-Workflow. Ergebnis: `v0.1.0` baut als signierte APK.
 2. **Galerie**: MediaStore-Zugriff mit Berechtigungen (inkl. „ausgewählte Fotos“ ab Android 14), Zeitleiste mit Pinch-Zoom der Spalten, Alben, Vollbild mit Wischen/Zoom, Video-Wiedergabe, flüssige Übergänge.
-3. **Space im vorhandenen WLAN** (Paketplan: [docs/PLAN-M3.md](docs/PLAN-M3.md)):
+3. **Space im vorhandenen WLAN** (Paketplan: [docs/PLAN-M3.md](docs/PLAN-M3.md); vorhandenes WLAN und Gäste ohne App später zurückgenommen):
    - Space anlegen (Name, Titelbild, Farbe, Laufzeit, Nachhaltefrist, Speicherlimit)
    - Beitritt mit Anzeigenamen
    - Ktor-Server im Foreground-Service, QR-Code
@@ -79,6 +89,6 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
    - GPS-Entfernung beim Upload
    - Nachhalten mit Erinnerung und automatischer Löschung
    - gezielte Übernahme ausgewählter Medien in `Pictures/Emberlight/<Space>`
-4. **Eigenes WLAN**: LocalOnlyHotspot, WLAN-QR-Code plus Beitritts-URL, Hinweise für Gäste ohne Internet, Fallbacks bei Geräten ohne Unterstützung.
+4. **Eigenes WLAN**: LocalOnlyHotspot, ein QR-Code, Hinweise für Gäste ohne Internet, klare Meldung bei Geräten ohne Unterstützung.
 5. **Beitritt per App**: QR-Scan, nativer Space-Bildschirm für Mitglieder.
-6. Danach: Rechte verfeinern, In-App-Updater, öffentliches Releases-Repo, TLS im fremden WLAN.
+6. Danach: Rechte verfeinern, In-App-Updater, öffentliches Releases-Repo.
