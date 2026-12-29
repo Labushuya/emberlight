@@ -241,7 +241,8 @@ class GuestSession(
             return
         }
         var outcome = connect(target, kinds)
-        while (outcome == Outcome.LOST) outcome = reconnect(target, kinds)
+        // Geht das Netz während des Verlassens verloren, gibt es keine Rückkehr: Sie stellte sonst eine neue Anfrage.
+        while (outcome == Outcome.LOST && !screen.value.leaving) outcome = reconnect(target, kinds)
         when (outcome) {
             Outcome.REFUSED -> {
                 attempt++

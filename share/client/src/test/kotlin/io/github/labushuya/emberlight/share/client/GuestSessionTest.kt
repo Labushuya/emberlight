@@ -98,6 +98,9 @@ private class FakeHost : GuestLinks {
     var mes = 0
     var spaces = 0
     var leaves = 0
+
+    /** Solange offen, hängt die Abmeldung. */
+    var leaveGate: CompletableDeferred<Unit>? = null
     var full: ((Boolean) -> Unit)? = null
     val networks = mutableListOf<BoundNetwork>()
 
@@ -145,6 +148,7 @@ private class FakeHost : GuestLinks {
 
             override suspend fun leave() {
                 leaves++
+                leaveGate?.await()
             }
 
             override fun close() = Unit
@@ -424,6 +428,24 @@ class GuestSessionTest {
             assertEquals(1, host.leaves)
             assertEquals(GuestState.Idle, session.state.value)
             assertNull(vault.stored)
+            assertEquals(0, wifi.open)
+            assertEquals(0, role.held)
+        }
+
+    @Test
+    fun aNetworkLostWhileLeavingNeverAsksAgain() =
+        runTest {
+            val session = joined()
+            host.leaveGate = CompletableDeferred()
+            session.leave()
+            runCurrent()
+
+            wifi.lose()
+            pass(120_000)
+
+            assertEquals(GuestState.Idle, session.state.value)
+            assertEquals("Keine neue WLAN-Anfrage", 1, wifi.requests.size)
+            assertEquals("Keine neue Anfrage beim Gastgeber", 1, host.joins)
             assertEquals(0, wifi.open)
             assertEquals(0, role.held)
         }
