@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.share.server
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkAddress
@@ -144,6 +145,9 @@ class ConnectivityWifiNetworkProvider(
             }
         }
 
+    // Lint verlangt den Standort, weil Android 10 ihn für diese Liste fordert. Der Aufruf läuft nur bis API 28, dort reicht
+    // ACCESS_WIFI_STATE (ADR 0028). Verweigert ein Gerät ihn trotzdem, bleibt die Sicherheitsart unbekannt.
+    @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     private fun savedSecurity(): WifiSecurity =
         try {
