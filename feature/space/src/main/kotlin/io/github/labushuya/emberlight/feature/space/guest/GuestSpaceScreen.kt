@@ -70,6 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
@@ -85,6 +86,7 @@ import io.github.labushuya.emberlight.share.client.TransferKind
 import io.github.labushuya.emberlight.share.client.TransferProblem
 import io.github.labushuya.emberlight.share.client.TransferStatus
 import java.io.File
+import androidx.annotation.OptIn as AndroidOptIn
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val MINUTES_PER_HOUR = 60L
@@ -538,6 +540,7 @@ private fun problemText(problem: TransferProblem): Int =
         TransferProblem.FAILED -> R.string.space_guest_problem_failed
     }
 
+@AndroidOptIn(UnstableApi::class)
 @Composable
 private fun GuestMediaDialog(
     item: MediaItem,

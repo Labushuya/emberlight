@@ -7,6 +7,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import androidx.core.graphics.createBitmap
 import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.UploadSource
@@ -115,7 +116,7 @@ internal class DebugGuestMedia(
 
     private fun writeImage(file: File) {
         val random = Random(file.name.hashCode())
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(WIDTH, HEIGHT)
         val pixels = IntArray(WIDTH * HEIGHT) { Color.rgb(random.nextInt(256), 128, random.nextInt(256)) }
         bitmap.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
