@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -126,11 +127,17 @@ class SpaceEndGraceSocketTest {
                 release = {},
             )
 
-        override suspend fun startHotspot(): HotspotState =
-            HotspotState.Running(
-                HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
-                address,
+        private val hotspot =
+            MutableStateFlow<HotspotState>(
+                HotspotState.Running(
+                    HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
+                    address,
+                ),
             )
+
+        override suspend fun startHotspot(): HotspotState = hotspot.value
+
+        override fun hotspotState(): StateFlow<HotspotState> = hotspot
 
         override fun acquireLocks() = Unit
 

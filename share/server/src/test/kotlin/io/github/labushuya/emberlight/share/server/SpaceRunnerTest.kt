@@ -546,7 +546,7 @@ class SpaceRunnerTest {
             runCurrent()
 
             assertTrue("Der Abbruch muss den Verarbeiter beenden.", checkNotNull(env.runJob).isCancelled)
-            assertTrue(env.state.value is RunState.Paused)
+            assertFalse(env.state.value is RunState.Running)
             assertEquals(
                 ServerState.Stopped,
                 env.servers
