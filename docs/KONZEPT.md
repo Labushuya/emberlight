@@ -44,6 +44,7 @@ Für den Nutzer: Space öffnen → QR-Code zeigen → fertig. Die App wählt den
   > **Präzisiert (25.10.2026):** Der Anspruch gilt. Das Verfahren (TLS mit Pinning oder gleichwertig) ist im Prototyp festzulegen. Im Code gibt es noch kein TLS (KONZEPT-M4.md, Nr. 3).
 - Im eigenen bzw. vertrauten WLAN ist für Browser-Gäste HTTP mit Zugangsschlüssel möglich. Ohne Cloud gibt es für Browser-Gäste keine Verschlüsselung ohne Browser-Warnung, da nur selbstsignierte Zertifikate möglich sind.
   > **Präzisiert (25.10.2026):** „Vertraut“ ist kein Kriterium, das die App prüfen kann. Gast-Zugänge und öffentliche WLANs isolieren Geräte meist (KONZEPT-M4.md, Nr. 13).
+  > **Umgesetzt (29.12.2026, [ADR 0028](adr/0028-eigenes-wlan.md)):** Im vorhandenen WLAN startet ohne sicheres Passwort nichts, sonst bestätigt der Gastgeber einmal, dass es sein WLAN ist.
 - Der Nutzer kann den Weg überschreiben. Die App weist dann auf das Risiko hin.
 
 ### Gäste ohne App
