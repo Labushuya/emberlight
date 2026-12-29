@@ -62,7 +62,8 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
             sources(
                 "checkClientNetwork",
                 NetworkIsolationGuard.FORBIDDEN_CLIENT_TOKENS,
-                CLIENT_SOURCES,
+                "$CLIENT_SOURCES/*.kt",
+                "$CLIENT_SOURCES/*.java",
                 allowed = NetworkIsolationGuard.CLIENT_ALLOWED_FORMS,
             )
         val front =
