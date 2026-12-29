@@ -288,7 +288,7 @@
   function noteSuccess() {
     var wasLost = state.failures > 0;
     state.failures = 0;
-    el.lost.hidden = true;
+    renderLost();
     if (wasLost && core.upload) core.upload.connectionBack();
   }
 
@@ -300,8 +300,13 @@
       endSpace();
       return;
     }
-    el.lost.hidden = false;
-    core.announce(t("connectionLost"));
+    renderLost();
+    if (!el.lost.hidden) core.announce(t("connectionLost"));
+  }
+
+  /** Erklärt der Upload-Bereich schon, dass nichts durchkommt, bleibt es bei dem einen Hinweis. */
+  function renderLost() {
+    el.lost.hidden = state.failures === 0 || !!(core.upload && core.upload.stalled());
   }
 
   function handleFailure(status, data) {
@@ -315,6 +320,7 @@
   /** Öffnet die Space-Ansicht für eine Sitzung. Der Aufrufer zeigt die Statuszeile. */
   function open(session) {
     stopTimers();
+    core.trust(session);
     state.session = session;
     state.active = true;
     state.ended = false;
@@ -1418,6 +1424,7 @@
       return focusItem(id);
     },
     // Sofort ein Abfragezyklus, wie der Timer ihn auslöst (nach einem Netzfehler beim Upload und in Tests).
+    renderLost: renderLost,
     pollNow: function () {
       clearPollTimer();
       cycle();

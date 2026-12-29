@@ -213,7 +213,10 @@ export class Page {
       const decision = this.#interceptor ? this.#interceptor(params.request?.url ?? "") : "continue";
       const requestId = params.requestId;
       let reply;
-      if (decision === "fail") {
+      if (decision === "hang") {
+        // Nie beantwortet: wie ein Netz, das Pakete wortlos verschluckt.
+        reply = Promise.resolve();
+      } else if (decision === "fail") {
         reply = this.send("Fetch.failRequest", { requestId, errorReason: "Failed" });
       } else if (decision && typeof decision === "object") {
         // Eine Antwort ohne Server: Statuscode, Kopfzeilen und JSON-Körper (base64 nach CDP).
@@ -289,7 +292,7 @@ export class Page {
 
   /**
    * Lässt Anfragen mit `pattern` über `decide(url)` entscheiden: "fail" bricht sie ab (Netzfehler), ein Objekt
-   * `{ status, body, headers? }` beantwortet sie ohne Server, sonst laufen sie normal. Nur für Tests (Fehler eines Bildes,
+   * `{ status, body, headers? }` beantwortet sie ohne Server, "hang" lässt sie offen, sonst laufen sie normal. Nur für Tests (Fehler eines Bildes,
    * Antworten 503 oder Netzfehler), das Netzwerk bleibt sonst unverändert.
    */
   async intercept(pattern, decide) {

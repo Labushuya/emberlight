@@ -22,6 +22,8 @@
       </noscript>
       <p id="embedded-hint" class="note" data-i18n="embeddedHint" hidden>This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome.</p>
 
+      <p id="unproven" class="lost" role="alert" data-i18n="hostUnproven" hidden>This device could not prove that it is your host, so the page sends nothing: neither your session nor files. Check that you are on the right Wi-Fi, or scan the host's QR code again.</p>
+
       <div id="unreachable" hidden>
         <p class="note" data-i18n="unreachableHint">Host not reachable. Are you on the same Wi-Fi? Is the host's app open? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</p>
         <button type="button" id="rejoin-button" class="secondary" data-i18n="rejoin">Join again</button>
@@ -75,6 +77,10 @@
               <p class="meta" data-i18n="uploadScreenHint">While uploading, keep the screen on and this page open.</p>
             </div>
             <input id="file-input" class="sr-only" type="file" multiple accept="image/*,video/*" tabindex="-1" aria-hidden="true" disabled>
+            <p id="upload-stalled" class="lost" hidden>
+              <span data-i18n="network">No connection to the host. Are you still on the same Wi-Fi? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</span>
+              <span data-i18n="uploadStalled">It will continue by itself after that.</span>
+            </p>
             <p id="upload-notice" class="warn"></p>
             <p id="upload-keepopen" class="note" data-i18n="uploadKeepOpen" hidden>Keep the screen on and this page open until everything is done. Otherwise the browser stops the upload.</p>
             <div id="upload-total-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="uploadTotalLabel" aria-label="Upload progress" hidden>
@@ -82,6 +88,7 @@
             </div>
             <p id="upload-total" class="meta"></p>
             <button type="button" id="upload-resume" class="secondary" data-i18n="uploadResume" hidden>Continue</button>
+            <button type="button" id="upload-pause-all" class="secondary" hidden></button>
             <button type="button" id="upload-retry-all" class="secondary" data-i18n="uploadRetryAll" hidden>Retry all failed</button>
             <ol id="upload-queue" class="q-list" tabindex="-1" data-i18n-aria="uploadQueueLabel" aria-label="Upload queue" hidden></ol>
           </section>
@@ -180,6 +187,7 @@
       </div>
     </main>
     <script src="/guest-check.js"></script>
+    <script src="/sha256.js"></script>
     <script src="/guest-core.js"></script>
     <script src="/guest-space.js"></script>
     <script src="/guest-upload.js"></script>

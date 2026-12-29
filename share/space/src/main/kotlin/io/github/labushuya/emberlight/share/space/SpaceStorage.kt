@@ -41,6 +41,24 @@ class SpaceStorage(
         return resolveName(sha256Hex)
     }
 
+    /** Bytes eines angefangenen Uploads in Stücken (ADR 0026). */
+    fun partialPath(id: String): Path = resolveName("$PARTIAL_PREFIX$id$TEMP_SUFFIX")
+
+    /** Angaben zu einem angefangenen Upload. */
+    fun partialMetaPath(id: String): Path = resolveName("$PARTIAL_PREFIX$id$META_SUFFIX")
+
+    /** IDs aller Dateien angefangener Uploads, auch unvollständiger Paare. */
+    fun partialIds(): Set<String> {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return emptySet()
+        return Files.newDirectoryStream(directory).use { stream ->
+            stream
+                .map { it.fileName.toString() }
+                .filter { it.startsWith(PARTIAL_PREFIX) }
+                .map { it.removePrefix(PARTIAL_PREFIX).substringBeforeLast('.') }
+                .toSet()
+        }
+    }
+
     /**
      * Prüft einen einfachen Namen und liefert seinen Pfad. Namen mit Trennzeichen, `..` oder führendem Punkt sind
      * ungültig. Symlinks auf dem Weg oder als Ziel werden abgewiesen.
@@ -208,6 +226,10 @@ class SpaceStorage(
     companion object {
         const val TEMP_PREFIX = "tmp-"
         const val TEMP_SUFFIX = ".part"
+
+        /** Präfix und Endung der Dateien angefangener Uploads (ADR 0026). */
+        const val PARTIAL_PREFIX = "upload-"
+        const val META_SUFFIX = ".meta"
 
         /** Präfix der Titelbilder (Paket 3.2). Medien tragen nur den Hash, Titelbilder dieses Präfix. */
         const val COVER_PREFIX = "cover-"

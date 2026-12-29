@@ -11,6 +11,8 @@
     window.Promise &&
     window.Map &&
     window.Uint8Array &&
+    window.crypto &&
+    window.crypto.getRandomValues &&
     window.atob &&
     window.FileReader &&
     window.history &&

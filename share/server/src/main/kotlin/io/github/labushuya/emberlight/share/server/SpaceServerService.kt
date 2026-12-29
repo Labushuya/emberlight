@@ -27,6 +27,7 @@ import io.github.labushuya.emberlight.share.network.HotspotState
 import io.github.labushuya.emberlight.share.network.Hotspots
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceLimits
+import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.participants.AndroidKeyStoreInviteSecretCipher
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -300,6 +302,7 @@ class SpaceServerService : Service() {
             // Name und Aufbewahrung stehen noch in der Tabelle, bevor das Ende sie abschließt.
             val info = runs.endingInfoOf(spaceId)
             runs.end(spaceId, endedAtMillis)
+            discardPartialUploads(spaceId)
             dismissHotspotAlert()
             if (info != null && !endNotices.ended(spaceId.value)) {
                 endNotices.markEnded(spaceId.value)
@@ -312,6 +315,19 @@ class SpaceServerService : Service() {
                     title = getString(R.string.space_server_ended_title),
                     notificationId = END_ENDED_NOTIFICATION_ID,
                 )
+            }
+        }
+
+        /** Angefangene Uploads in Stücken enden mit dem Space (ADR 0026). Ein Fehler dabei hält das Ende nicht auf. */
+        private suspend fun discardPartialUploads(spaceId: SpaceId) {
+            try {
+                SpaceVaults
+                    .shared(applicationContext)
+                    .vaultOf(spaceId, inviteCipherFactory())
+                    ?.chunked
+                    ?.discardAll()
+            } catch (failure: IOException) {
+                Log.w("EmberlightServer", "Teilstände nicht gelöscht")
             }
         }
 

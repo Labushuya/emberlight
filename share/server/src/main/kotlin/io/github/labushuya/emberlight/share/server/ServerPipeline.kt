@@ -91,10 +91,11 @@ internal class ServerEnvironment(
  * 1. Protokoll (Eingang und Ausgang, Route-Template, ohne Header und Token)
  * 2. Host-Header muss exakt `<ip>:<port>` sein, sonst `403`
  * 3. Absender muss im Subnetz der WLAN-Schnittstelle liegen, sonst `403`
- * 4. Drosselung nur für den Beitritt, sonst `429`
- * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt und für die Gäste-Seite.
+ * 4. Drosselung nur für den Beitritt, sonst `429`. Nicht für den Nachweis des Gastgebers (ADR 0027).
+ * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt, den Nachweis und die Gäste-Seite.
  * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`). Entfällt für die Gäste-Seite.
- * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`
+ * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`. Der Nachweis
+ *    hat einen eigenen Vorrat und belegt keinen Anfrage-Platz.
  *
  * Jede Ablehnung läuft über [refuseEarly] (lingering close). Erst danach laufen die Plugins (Range) und die Routen.
  */
@@ -144,7 +145,7 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (!context.isPublicSite() && !context.isInviteRequest()) {
+        if (!context.isPublicSite() && !context.isKeyless()) {
             // Signierte Medien-URL (ADR 0019): nur GET der Medienrouten, nur mit Signatur-Parametern in der Anfrage.
             when (val signed = context.signedMediaAccess(env.signedMedia)) {
                 is SignedMediaAccess.Granted -> {
@@ -176,13 +177,29 @@ internal fun Application.installEmberlightModule(
     }
     intercept(ApplicationCallPipeline.Setup) {
         // Nach dem Ablauf antwortet jede Anfrage mit 410, auch ohne gültigen Schlüssel. Der Betrieb stoppt danach (ADR 0017).
-        if (!context.isPublicSite() && env.closure.isClosed()) {
+        // Der Nachweis bleibt im Nachlauf erreichbar, sonst erführe die Seite das Ende nie: Sie fragt erst mit Token weiter.
+        if (!context.isPublicSite() && !context.isProofRequest() && env.closure.isClosed()) {
             env.closure.onClosedRequest()
             val endedAt = env.closure.endedAtMillis()
             val extra =
                 endedAt?.let { mapOf("endedAt" to JsonPrimitive(Instant.ofEpochMilli(it).toString())) }.orEmpty()
             context.refuseEarly(HttpStatusCode.Gone, "space_closed", extra)
             finish()
+        }
+    }
+    intercept(ApplicationCallPipeline.Setup) {
+        if (context.isProofRequest()) {
+            val address = context.request.origin.remoteAddress
+            if (!env.gates.tryEnterProof(address)) {
+                context.refuseBusy()
+                finish()
+            } else {
+                try {
+                    proceed()
+                } finally {
+                    env.gates.leaveProof(address)
+                }
+            }
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
@@ -201,7 +218,9 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (!env.gates.tryEnterRequest()) {
+        if (context.isProofRequest()) {
+            proceed()
+        } else if (!env.gates.tryEnterRequest()) {
             context.refuseBusy()
             finish()
         } else {
@@ -241,6 +260,15 @@ internal fun ApplicationCall.isInviteRequest(): Boolean =
     request.local.method == HttpMethod.Post && request.path() in INVITE_PATHS
 
 private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_PREVIEW_PATH)
+
+/**
+ * Nachweis des Gastgebers (ADR 0027). Ohne Schlüssel, aber nicht an der Beitritts-Drossel: Er prüft kein Geheimnis, und
+ * ohne ihn kämen auch längst Beigetretene nicht mehr an den Space.
+ */
+internal fun ApplicationCall.isProofRequest(): Boolean =
+    request.local.method == HttpMethod.Post && request.path() == HOST_PROOF_PATH
+
+private fun ApplicationCall.isKeyless(): Boolean = isInviteRequest() || isProofRequest()
 
 /** Gäste-Seite und ihre Dateien. Ohne Zugriffsprüfung, weil die Dateien keine Daten des Space enthalten (ADR 0018). */
 internal fun ApplicationCall.isPublicSite(): Boolean =

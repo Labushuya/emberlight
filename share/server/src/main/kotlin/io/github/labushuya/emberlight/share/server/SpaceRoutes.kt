@@ -99,6 +99,8 @@ fun spaceRoutes(
     {
         val vault = access.vault
         route("/api/v1") {
+            chunkedUploadRoutes(access, gates, tuning)
+
             get("/space") {
                 call.routeTemplate("/api/v1/space")
                 val usage = vault.usage()
@@ -127,6 +129,11 @@ fun spaceRoutes(
                         ),
                     ),
                 )
+            }
+
+            post("/host-proof") {
+                call.routeTemplate(HOST_PROOF_PATH)
+                call.handleHostProof(access)
             }
 
             post("/join") {
@@ -252,7 +259,10 @@ fun spaceRoutes(
                     return@post
                 }
                 try {
-                    call.runUpload(access, tuning, principal)
+                    call.runTracked(access, principal) {
+                        handleUpload(call, access.vault, tuning)
+                        access.bumpRevision()
+                    }
                 } finally {
                     gates.leaveUpload(principal.participantId)
                 }
@@ -518,9 +528,12 @@ private suspend fun ApplicationCall.handleJoinPreview(access: SpaceAccess) {
  * Körper einer Beitritts-Anfrage mit Zeit- und Größengrenze. Liefert `null`, wenn die Anfrage schon abgelehnt ist: `408`
  * nach [JOIN_BODY_TIMEOUT_MS], `413` über [JOIN_MAX_BODY_BYTES]. Beide Ablehnungen schließen die Verbindung.
  */
-private suspend fun ApplicationCall.receiveInviteBody(): String? {
+internal suspend fun ApplicationCall.receiveInviteBody(
+    maxBytes: Long = JOIN_MAX_BODY_BYTES,
+    timeoutMs: Long = JOIN_BODY_TIMEOUT_MS,
+): String? {
     // Eigene Hülle um das Ergebnis, damit sich Zeitablauf und zu großer Körper unterscheiden lassen.
-    val read = withTimeoutOrNull(JOIN_BODY_TIMEOUT_MS) { Result.success(receiveBoundedText(JOIN_MAX_BODY_BYTES)) }
+    val read = withTimeoutOrNull(timeoutMs) { Result.success(receiveBoundedText(maxBytes)) }
     if (read == null) {
         refuseEarly(
             HttpStatusCode.RequestTimeout,
@@ -534,7 +547,7 @@ private suspend fun ApplicationCall.receiveInviteBody(): String? {
         refuseEarly(
             HttpStatusCode.PayloadTooLarge,
             "payload_too_large",
-            mapOf("limit" to JsonPrimitive(JOIN_MAX_BODY_BYTES)),
+            mapOf("limit" to JsonPrimitive(maxBytes)),
         )
     }
     return text
@@ -550,17 +563,17 @@ private suspend fun ApplicationCall.receiveBoundedText(limit: Long): String? {
 }
 
 /**
- * Upload mit Abbruchmöglichkeit (ADR 0018). Der Upload läuft als Kind-Auftrag und ist im Verzeichnis [ActiveUploads]
+ * Upload mit Abbruchmöglichkeit (ADR 0018). Die Arbeit läuft als Kind-Auftrag und ist im Verzeichnis [ActiveUploads]
  * eingetragen. Wird der Teilnehmer entfernt, bricht der Auftrag ab, die Vault räumt die Teildatei weg, und der Client
  * bekommt `401`.
  */
-private suspend fun ApplicationCall.runUpload(
+internal suspend fun ApplicationCall.runTracked(
     access: SpaceAccess,
-    tuning: UploadTuning,
     principal: Principal,
+    block: suspend () -> Unit,
 ) {
     coroutineScope {
-        val work = async { handleUpload(this@runUpload, access.vault, tuning) }
+        val work = async { block() }
         access.uploads.add(principal.participantId, work)
         try {
             // Schließt das Fenster zwischen Prüfung und Eintrag: Ein schon entfernter Teilnehmer bricht hier ab.
@@ -570,7 +583,6 @@ private suspend fun ApplicationCall.runUpload(
                 work.cancel(CancellationException("Entfernt."))
             }
             work.await()
-            access.bumpRevision()
         } catch (cancelled: CancellationException) {
             if (!currentCoroutineContext().isActive) throw cancelled
             refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
@@ -635,10 +647,15 @@ private suspend fun handleUpload(
             call.refuseEarly(HttpStatusCode.BadRequest, "incomplete_body")
             return
         }
+    call.respondIngest(result)
+}
+
+/** Antwort auf eine vollständige Datei, gleich für beide Upload-Wege. */
+internal suspend fun ApplicationCall.respondIngest(result: IngestResult) {
     when (result) {
-        is IngestResult.Created -> call.respondUploaded(result.record, result.warning, duplicate = false)
-        is IngestResult.Duplicate -> call.respondUploaded(result.record, result.warning, duplicate = true)
-        is IngestResult.Rejected -> call.respondRejected(result.reason)
+        is IngestResult.Created -> respondUploaded(result.record, result.warning, duplicate = false)
+        is IngestResult.Duplicate -> respondUploaded(result.record, result.warning, duplicate = true)
+        is IngestResult.Rejected -> respondRejected(result.reason)
     }
 }
 
@@ -663,7 +680,7 @@ private suspend fun ApplicationCall.respondUploaded(
     )
 }
 
-private suspend fun ApplicationCall.respondRejected(reason: RejectReason) {
+internal suspend fun ApplicationCall.respondRejected(reason: RejectReason) {
     when (reason) {
         RejectReason.UnsupportedType -> {
             refuseEarly(HttpStatusCode.UnsupportedMediaType, "unsupported_media_type")

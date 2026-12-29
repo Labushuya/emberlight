@@ -108,6 +108,7 @@
   "uploadHalted": "Paused",
   "uploadRunning": "Uploading, {percent} %",
   "uploadRetrying": "Waits briefly, then tries again",
+  "uploadStalled": "It will continue by itself after that.",
   "uploadLocation": "Location question",
   "uploadDone": "Done",
   "uploadDoneLocation": "Done, location included",
@@ -143,5 +144,17 @@
   "uploadRetryNamed": "Retry: {name}",
   "uploadRetryAll": "Retry all failed",
   "uploadBack": "Connection is back. Uploads continue.",
-  "embeddedHint": "This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome."
+  "embeddedHint": "This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome.",
+  "uploadPause": "Pause",
+  "uploadPauseAll": "Pause all",
+  "uploadResumeAll": "Resume all",
+  "uploadPaused": "Paused",
+  "uploadPausedAt": "Paused at {percent} %",
+  "uploadRunningResumed": "Resuming, {percent} %",
+  "uploadAnnouncePaused": "Paused: {name}",
+  "uploadAnnouncePausedAll": "Uploads paused",
+  "uploadAnnounceResumed": "{name} resumes at {percent} %",
+  "uploadErrorUnreadable": "The file can no longer be read. Please choose it again.",
+  "hostUnproven": "This device could not prove that it is your host, so the page sends nothing: neither your session nor files. Check that you are on the right Wi-Fi, or scan the host's QR code again.",
+  "uploadErrorUnproven": "Not sent: the other end has not proven to be your host."
 }
