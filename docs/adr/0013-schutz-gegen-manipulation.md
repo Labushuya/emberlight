@@ -494,3 +494,19 @@ Der Hinweis in diesem ADR, der Server binde auf `0.0.0.0` und `BIND_HOST` stehe 
 überholt. Tatsächlich bindet der Server an die IPv4-Adresse der WLAN-Schnittstelle: `KtorLocalServer.kt`, Zeilen 76 bis 79
 (`host = config.subnet.address`). Es gibt keine Konstante `BIND_HOST`. Maßgeblich ist der Code. Siehe auch ADR 0012, Nachtrag
 vom 22.10.2026.
+
+## Nachtrag 29.12.2026: Beitritts-Körper, Dateiendungen, Lesen mit Frist
+
+- **Beitritts-Körper mit Zeitlimit.** Beitritt und Vorschau lesen den Körper höchstens 10 s, danach `408 request_timeout`
+  mit `Connection: close`. Die Anfrage-Plätze sind dann wieder frei. Einen stummen Client trennt CIO erst mit dem
+  Verbindungs-Leerlauf, rund 15 s nach der Antwort.
+- **Eigene Grenze für Beitritts-Anfragen.** Sie brauchen keinen Schlüssel, deshalb höchstens 2 gleichzeitig je Adresse und
+  8 insgesamt, darüber `503 service_busy` mit `Retry-After: 5`. So bleiben mindestens 8 der 16 Plätze für Teilnehmer.
+  Mehrere Geräte zusammen können den Beitritt weiterhin vorübergehend belegen.
+- **Frist nur um das Warten.** `BodyChunkSource` wartet mit Frist auf Daten und liest erst danach. Eine Frist um das Lesen
+  selbst konnte bereits entnommene Bytes verwerfen.
+- **Endung aus dem erkannten Typ.** Der Name eines Mediums bekommt beim Upload, beim Download und bei der Übernahme in die
+  Galerie die Endung des erkannten Typs (`UploadFileName.forType`). Bekannte Endungen davor entfallen, abschließende Punkte
+  und Leerzeichen, Steuer- und Bidi-Zeichen werden entfernt, reservierte Windows-Namen bekommen einen Unterstrich. Ältere
+  Einträge in der Datenbank bleiben unverändert und werden beim Ausliefern korrigiert.
+- **Weiter offen.** CIO begrenzt weder die Zahl der Verbindungen noch die Dauer einer langsam gesendeten Kopfzeile.

@@ -81,8 +81,23 @@ class InviteCodecTest {
                 byteArrayOf(2),
                 byteArrayOf(0) + ssid,
             )
+        // Die Blöcke 3, 4 und 6 verschieben alle folgenden Felder. Ob das Zerlegen dann scheitert oder erst die Signatur
+        // nicht mehr passt, hängt von den zufälligen Schlüssel- und Signaturbytes ab. Beides ist eine Ablehnung.
+        val shifting = setOf(3, 4, 6)
         for ((index, block) in blocks.withIndex()) {
-            assertEquals("Block $index", InviteResult.Malformed, reader.read(signed(block + rest)))
+            val result = reader.read(signed(block + rest))
+            if (index in shifting) {
+                assertTrue(
+                    "Block $index: $result",
+                    result == InviteResult.Malformed || result == InviteResult.BadSignature,
+                )
+            } else {
+                assertEquals("Block $index", InviteResult.Malformed, result)
+            }
+        }
+        // Am Ende abgeschnitten ist ein halb gefüllter Block immer fehlerhaft, die Signatur reicht als Rest nie aus.
+        for (index in listOf(3, 4)) {
+            assertEquals("Abgeschnitten $index", InviteResult.Malformed, reader.read(signed(blocks[index])))
         }
         assertTrue(reader.read(signed(byteArrayOf(1) + ssid + passphrase + 1 + rest)) is InviteResult.Valid)
         // TLS-Port 0 ist kein Port.
@@ -331,11 +346,24 @@ class InviteCodecTest {
 
     /** Nutzlast ohne Signatur. Deren DER-Länge füllt genau den Rest. */
     private fun body(payload: ByteArray): ByteArray {
-        val start =
-            (payload.size - 2 downTo 0).first {
-                payload[it] == 0x30.toByte() && payload[it + 1].toInt() == payload.size - it - 2
-            }
+        // Die ganze DER-Struktur prüfen: 0x30 mit passender Länge kommt gelegentlich auch innerhalb der Signatur vor.
+        val start = (payload.size - 2 downTo 0).first { isSignatureAt(payload, it) }
         return payload.copyOf(start)
+    }
+
+    /** ECDSA in DER: `30 L 02 a r 02 b s`, bis genau zum Ende. */
+    private fun isSignatureAt(
+        bytes: ByteArray,
+        at: Int,
+    ): Boolean {
+        fun byte(index: Int) = if (index < bytes.size) bytes[index].toInt() else -1
+        val second = at + 4 + byte(at + 3)
+        return byte(at) == 0x30 &&
+            byte(at + 1) == bytes.size - at - 2 &&
+            byte(at + 2) == 0x02 &&
+            byte(at + 3) > 0 &&
+            byte(second) == 0x02 &&
+            second + 2 + byte(second + 1) == bytes.size
     }
 
     private fun ByteArray.indexOf(text: String): Int {

@@ -24,7 +24,7 @@ haben (`checkSpaceSources`). Die Übernahme braucht deshalb eine eigene Schreibs
   `_`, Leerraum zusammengezogen, Punkte und Leerzeichen am Rand entfernt, höchstens 80 Zeichen, leer wird „Space“).
 - Der Ordner wird beim ersten Übernehmen festgelegt und in `space_export` gespeichert. Ist der Name durch einen anderen
   Space oder durch einen Ordner aus einer früheren Übernahme belegt, heißt er „<Name> (2)“, „(3)“ usw.
-- Dateinamen behalten den Originalnamen ohne Pfadanteile. Kollisionen im Ordner ergeben „<Name> (2).<Endung>“.
+- Dateinamen behalten den lesbaren Teil des Originalnamens ohne Pfadanteile. Die Endung folgt dem erkannten Typ (ADR 0013, Nachtrag 29.12.2026). Kollisionen im Ordner ergeben „<Name> (2).<Endung>“.
 - **Videos gehören in denselben Ordner.** Die Android-Dokumentation „Shared storage: Media“ führt `Pictures/` ausdrücklich
   als Verzeichnis für Videos auf (neben `DCIM/` und `Movies/`). Videos gehen in die Video-Tabelle des Medienspeichers.
 
