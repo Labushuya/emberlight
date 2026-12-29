@@ -1,5 +1,9 @@
 package io.github.labushuya.emberlight.share.server
 
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
+import io.github.labushuya.emberlight.share.network.HotspotState
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
@@ -18,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -33,7 +36,9 @@ import java.time.Instant
  */
 class SpaceEndGraceSocketTest {
     private val spaceId = SpaceId.generate()
-    private val localSubnet = WifiAddress("127.0.0.1", 8)
+
+    /** Im Test steht die lokale Adresse für den Hotspot. Im Produktivcode kommt sie nur vom selbst geöffneten Netz. */
+    private val localAddress = HotspotAddress("lo", "127.0.0.1", 8)
     private val allowAll = RequestAuthorizer { Principal(ParticipantId.generate(), Role.GUEST) }
 
     @Test
@@ -41,7 +46,7 @@ class SpaceEndGraceSocketTest {
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val state = MutableStateFlow<RunState>(RunState.Idle)
-            val host = SocketHost(spaceId, localSubnet, allowAll)
+            val host = SocketHost(spaceId, localAddress, allowAll)
             val runner =
                 SpaceRunner(
                     scope = scope,
@@ -86,7 +91,7 @@ class SpaceEndGraceSocketTest {
     /** Umgebung des Verarbeiters mit einem echten Server. Der Server liefert eine Medienroute, die der Test abfragt. */
     private class SocketHost(
         private val spaceId: SpaceId,
-        private val wifi: WifiAddress,
+        private val address: HotspotAddress,
         private val authorizer: RequestAuthorizer,
     ) : RunHost {
         @Volatile
@@ -108,8 +113,6 @@ class SpaceEndGraceSocketTest {
 
         override suspend fun activeSpan(): ActiveSpan? = null
 
-        override fun batteryExempt(): Boolean = true
-
         override suspend fun openServer(
             setup: ServerSetup,
             closure: SpaceClosure,
@@ -123,9 +126,11 @@ class SpaceEndGraceSocketTest {
                 release = {},
             )
 
-        override fun currentWifi(): WifiAddress? = wifi
-
-        override fun wifiChanges(): Flow<WifiAddress?> = flowOf(wifi)
+        override suspend fun startHotspot(): HotspotState =
+            HotspotState.Running(
+                HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
+                address,
+            )
 
         override fun acquireLocks() = Unit
 

@@ -159,7 +159,7 @@
           return retryStored(run, attempt, "connecting");
         }
         if (status === 403) {
-          // Der Server lehnt Ort oder Adresse ab (falsches WLAN, andere Adresse). Die Sitzung bleibt.
+          // Der Server lehnt Ort oder Adresse ab (nicht im WLAN des Gastgebers, andere Adresse). Die Sitzung bleibt.
           return retryStored(run, attempt, "network");
         }
         // Alles andere ist unerwartet. Die Sitzung bleibt, die Seite prüft weiter.

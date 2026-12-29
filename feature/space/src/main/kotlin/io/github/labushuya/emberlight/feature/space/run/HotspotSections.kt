@@ -1,6 +1,5 @@
 package io.github.labushuya.emberlight.feature.space.run
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,14 +8,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,28 +139,6 @@ private fun WifiStep(credentials: HotspotCredentials) {
     }
 }
 
-/** Hinweis ohne Blockade, wenn der Gastgeber beim Hosten sein eigenes WLAN verliert. */
-@Composable
-internal fun OwnWifiLostHint() {
-    Text(
-        text = stringResource(R.string.space_hotspot_own_wifi_lost),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
-/** Hinweis nach dem Wechsel vom Hotspot ins vorhandene WLAN. */
-@Composable
-internal fun SwitchedToWifiHint() {
-    Text(
-        text = stringResource(R.string.space_hotspot_switched),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
 @Composable
 internal fun HotspotFailureText(failure: HotspotFailure) {
     Text(
@@ -177,7 +153,6 @@ internal fun HotspotFailureText(failure: HotspotFailure) {
 internal fun HotspotFailedCard(
     failure: HotspotFailure,
     onRetry: () -> Unit,
-    onUseWifi: () -> Unit,
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_failed_title)) {
         Text(
@@ -186,8 +161,7 @@ internal fun HotspotFailedCard(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onUseWifi) { Text(stringResource(R.string.space_hotspot_use_wifi)) }
-        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.space_hotspot_retry)) }
+        Button(onClick = onRetry) { Text(stringResource(R.string.space_hotspot_retry)) }
     }
 }
 
@@ -195,8 +169,7 @@ internal fun HotspotFailedCard(
 internal fun HotspotLostCard(
     failure: HotspotFailure?,
     onRestart: () -> Unit,
-    onUseWifi: () -> Unit = {},
-    wifiMissing: Boolean = false,
+    onSetup: (() -> Unit)? = null,
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_lost_title)) {
         Text(
@@ -214,26 +187,8 @@ internal fun HotspotLostCard(
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onRestart) { Text(stringResource(R.string.space_hotspot_restart)) }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.space_hotspot_switch_text),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-        // Auf der farbigen Karte sähe der Standard-Umriss wie ein gesperrter Knopf aus.
-        OutlinedButton(
-            onClick = onUseWifi,
-            colors =
-                ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
-        ) { Text(stringResource(R.string.space_hotspot_switch)) }
-        if (wifiMissing) {
-            Text(
-                text = stringResource(R.string.space_hotspot_switch_no_wifi),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        if (onSetup != null) {
+            TextButton(onClick = onSetup) { Text(stringResource(R.string.space_running_pause_setup)) }
         }
     }
 }

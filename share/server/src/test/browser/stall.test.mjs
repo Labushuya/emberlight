@@ -55,7 +55,7 @@ test("Kleine Datei ohne Antwort: Hinweis, danach von selbst weiter", () =>
     pattern: "*/api/v1/media",
     file: config.fixtures.klein,
     name: "klein.jpg",
-    text: /^Keine Verbindung zum Gastgeber\. Bist du noch im selben WLAN\? .*Es geht danach von selbst weiter\.$/,
+    text: /^Keine Verbindung zum Gastgeber\. Bist du noch mit dem WLAN des Gastgebers verbunden\? .*Es geht danach von selbst weiter\.$/,
   }));
 
 test("Stehendes Stück: Hinweis, neuer Versuch vor Ablauf von zwei Minuten", () =>
@@ -64,7 +64,7 @@ test("Stehendes Stück: Hinweis, neuer Versuch vor Ablauf von zwei Minuten", () 
     pattern: "*/api/v1/uploads/*?offset=*",
     file: config.fixtures.video,
     name: "video.mp4",
-    text: /^No connection to the host\. Are you still on the same Wi-Fi\? .*It will continue by itself after that\.$/,
+    text: /^No connection to the host\. Are you still connected to the host's Wi-Fi\? .*It will continue by itself after that\.$/,
   }));
 
 test("Langsam, aber stetig: kein Hinweis und kein Abbruch", async () => {

@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Zustandslogik nach einem Neustart: aktiv, nicht abgelaufen oder abgelaufen, mit oder ohne Akku-Ausnahme (ADR 0017). */
+/** Zustandslogik nach einem Neustart: aktiv und nicht abgelaufen oder abgelaufen (ADR 0017, ADR 0028). */
 class RestartPolicyTest {
     private val spaceId = SpaceId.generate()
     private val other = SpaceId.generate()
@@ -19,22 +19,15 @@ class RestartPolicyTest {
     }
 
     @Test
-    fun anActiveSpaceThatIsNotExpiredResumesWithTheBatteryExemption() {
-        val decision = decide(active, beat(), wall = START + MINUTE, elapsed = ELAPSED + MINUTE, exempt = true)
+    fun anActiveSpaceThatIsNotExpiredStaysInterrupted() {
+        val decision = decide(active, beat(), wall = START + MINUTE, elapsed = ELAPSED + MINUTE)
 
-        assertEquals(RestartDecision.Resume(spaceId), decision)
+        assertEquals(RestartDecision.Interrupted(spaceId), decision)
     }
 
     @Test
-    fun anActiveSpaceThatIsNotExpiredStaysInterruptedWithoutTheBatteryExemption() {
-        val decision = decide(active, beat(), wall = START + MINUTE, elapsed = ELAPSED + MINUTE, exempt = false)
-
-        assertEquals(RestartDecision.Interrupted(spaceId, InterruptReason.NO_BATTERY_EXEMPTION), decision)
-    }
-
-    @Test
-    fun anExpiredSpaceEndsAtItsPlannedEndEvenWithoutTheExemption() {
-        val decision = decide(active, beat(), wall = START + 2 * HOUR, elapsed = ELAPSED + 2 * HOUR, exempt = false)
+    fun anExpiredSpaceEndsAtItsPlannedEnd() {
+        val decision = decide(active, beat(), wall = START + 2 * HOUR, elapsed = ELAPSED + 2 * HOUR)
 
         assertEquals(RestartDecision.Expired(spaceId, endedAtMillis = START + HOUR), decision)
     }
@@ -43,7 +36,7 @@ class RestartPolicyTest {
     fun anExpiredSpaceEndsAtTheRecognitionTimeWhenTheFinishIsBeforeIt() {
         // Die Wand-Uhr ist zurückgestellt, die gemessene Laufzeit erreicht die Frist. Der Zeitpunkt ist dann jetzt.
         val wallBack = START + 30 * MINUTE
-        val decision = decide(active, beat(), wall = wallBack, elapsed = ELAPSED + HOUR, exempt = true)
+        val decision = decide(active, beat(), wall = wallBack, elapsed = ELAPSED + HOUR)
 
         assertEquals(RestartDecision.Expired(spaceId, endedAtMillis = wallBack), decision)
     }
@@ -51,7 +44,7 @@ class RestartPolicyTest {
     @Test
     fun aMeasuredExpiryCountsAfterAProcessDeathOnTheSameDevice() {
         // Die Wand-Uhr sagt noch nichts, die gemessene Laufzeit seit dem Start ist um.
-        val decision = decide(active, beat(), wall = START + 10 * MINUTE, elapsed = ELAPSED + HOUR, exempt = true)
+        val decision = decide(active, beat(), wall = START + 10 * MINUTE, elapsed = ELAPSED + HOUR)
 
         assertTrue(decision is RestartDecision.Expired)
     }
@@ -60,26 +53,26 @@ class RestartPolicyTest {
     fun withoutAMeasurementOnlyTheWallClockCountsAfterARestart() {
         // Nach einem Neustart des Geräts gibt es keine vergleichbare gemessene Laufzeit. Nur die Wand-Uhr gilt.
         val rebooted = beat().copy(startedElapsedMillis = ELAPSED + 5 * HOUR)
-        val notYet = decide(active, rebooted, wall = START + 10 * MINUTE, elapsed = ELAPSED + 2 * HOUR, exempt = true)
+        val notYet = decide(active, rebooted, wall = START + 10 * MINUTE, elapsed = ELAPSED + 2 * HOUR)
 
-        assertEquals(RestartDecision.Resume(spaceId), notYet)
+        assertEquals(RestartDecision.Interrupted(spaceId), notYet)
     }
 
     @Test
     fun aMeasurementOfAnotherSpaceIsIgnored() {
         val foreign = beat().copy(spaceId = other)
-        val decision = decide(active, foreign, wall = START + 10 * MINUTE, elapsed = ELAPSED + HOUR, exempt = true)
+        val decision = decide(active, foreign, wall = START + 10 * MINUTE, elapsed = ELAPSED + HOUR)
 
-        assertEquals(RestartDecision.Resume(spaceId), decision)
+        assertEquals(RestartDecision.Interrupted(spaceId), decision)
     }
 
     @Test
     fun aSpaceWithoutAnEndIsNeverExpired() {
         val open = ActiveSpan(spaceId, startedAtMillis = START, expiresAtMillis = null)
         val decision =
-            decide(open, beat(), wall = START + 1_000 * HOUR, elapsed = ELAPSED + 1_000 * HOUR, exempt = true)
+            decide(open, beat(), wall = START + 1_000 * HOUR, elapsed = ELAPSED + 1_000 * HOUR)
 
-        assertEquals(RestartDecision.Resume(spaceId), decision)
+        assertEquals(RestartDecision.Interrupted(spaceId), decision)
     }
 
     @Test
@@ -119,14 +112,12 @@ class RestartPolicyTest {
         beat: RunBeat?,
         wall: Long,
         elapsed: Long,
-        exempt: Boolean = true,
     ): RestartDecision =
         RestartPolicy.decide(
             active = active,
             beat = beat,
             nowWallMillis = wall,
             nowElapsedMillis = elapsed,
-            batteryExempt = exempt,
         )
 
     private companion object {

@@ -1,5 +1,7 @@
 # Paketplan Meilenstein 4: Netz, Hotspot und Gast-Modus
 
+> **Stand 29.12.2026:** Zeilen und Pakete, die den Modus „vorhandenes WLAN“ nennen, sind durch [ADR 0028](adr/0028-nur-eigenes-netz.md) überholt. Die Lücke „Weiter im vorhandenen WLAN“ entfällt.
+
 **Vorläufig. Wird nach dem Prototyp 4.0 angepasst.** Die Pakete 4.1 bis 4.10 sind Vorschläge. Sie werden mit dem Messbericht aus Paket 4.0 überarbeitet. Bis dahin gilt im Konzept nichts als „unterstützt“ (KONZEPT-M4.md, Abschnitt 13).
 
 Stand: 25.10.2026. Ergänzt am 28.12.2026 um die Folgen aus der Messung, die Entscheidungen des Nutzers und die Lücken im Nutzungsablauf (KONZEPT-M4, Abschnitt 9).
@@ -246,7 +248,7 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 
 ## Festgelegt
 
-- **Netzweg:** Hotspot ist der Standard. Vorhandenes WLAN ist die Alternative für große Gruppen (Vorgabe, 25.10.2026).
+- **Netzweg:** Nur ein Netz, das das Handy des Gastgebers selbst anbietet (Vorgabe, 29.12.2026, [ADR 0028](adr/0028-nur-eigenes-netz.md)). Das vorhandene WLAN entfällt. Ein weiterer eigener Weg (normaler Handy-Hotspot oder Wi-Fi Direct) wird gemessen.
 - **Stufe 4** (Browser basic) ist vorerst nicht unterstützt (Entscheidung, 25.10.2026).
 - **Profilumzug** über einen Transfer-Space. Das neue Gerät erzeugt einen neuen Schlüssel. Das alte Profil sperrt sich nach dem Umzug automatisch. Die Daten löscht es nur auf Wunsch. Beim Anlegen entsteht ein Notfall-Widerruf in der Profilsicherung (Vorgabe, 25.10.2026, „Alle Drei: ja“).
 - **Tragweite:** Ohne Server keine Fern-Sperre. Das bleibt dokumentiert.

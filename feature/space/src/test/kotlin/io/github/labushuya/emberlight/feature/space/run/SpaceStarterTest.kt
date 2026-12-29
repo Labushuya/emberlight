@@ -6,10 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
-import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
-import io.github.labushuya.emberlight.share.server.WifiAddress
-import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
@@ -18,8 +15,6 @@ import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
 import io.github.labushuya.emberlight.share.space.run.StartProblem
 import io.github.labushuya.emberlight.share.space.run.SystemRunClock
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,11 +55,11 @@ class SpaceStarterTest {
     }
 
     @Test
-    fun aDraftWithWifiStartsAndTheServiceGetsTheStartCommand() =
+    fun aDraftStartsAndTheServiceGetsTheStartCommand() =
         runBlocking {
             draft(SpaceStatus.DRAFT)
 
-            val outcome = starter(wifi = WIFI).start(id)
+            val outcome = starter().start(id)
 
             assertEquals(StartOutcome.Started, outcome)
             assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
@@ -75,22 +70,11 @@ class SpaceStarterTest {
         }
 
     @Test
-    fun aDraftWithoutWifiStaysADraft() =
-        runBlocking {
-            draft(SpaceStatus.DRAFT)
-
-            val outcome = starter(wifi = null).start(id)
-
-            assertEquals(StartOutcome.NoWifi, outcome)
-            assertEquals(SpaceStatus.DRAFT.name, database.spaces().find(id.value)?.status)
-        }
-
-    @Test
     fun aStorageLimitAboveTheFreeSpaceIsRefusedBeforeTheServiceIsAsked() =
         runBlocking {
             draft(SpaceStatus.DRAFT, limitBytes = FREE_BYTES)
 
-            val outcome = starter(wifi = WIFI).start(id)
+            val outcome = starter().start(id)
 
             assertEquals(StartOutcome.Refused(StartProblem.STORAGE_ABOVE_FREE), outcome)
             assertNull(Shadows.shadowOf(context as Application).nextStartedService)
@@ -101,7 +85,7 @@ class SpaceStarterTest {
         runBlocking {
             draft(SpaceStatus.DRAFT)
 
-            val outcome = starter(wifi = WIFI, context = RefusingContext(context)).start(id)
+            val outcome = starter(RefusingContext(context)).start(id)
 
             assertEquals(StartOutcome.ServiceRefused, outcome)
             assertEquals(SpaceStatus.DRAFT.name, database.spaces().find(id.value)?.status)
@@ -112,7 +96,7 @@ class SpaceStarterTest {
         runBlocking {
             draft(SpaceStatus.ACTIVE)
 
-            val outcome = starter(wifi = WIFI).resume(id)
+            val outcome = starter().resume(id)
 
             assertEquals(StartOutcome.Started, outcome)
             val intent = Shadows.shadowOf(context as Application).nextStartedService
@@ -121,48 +105,21 @@ class SpaceStarterTest {
         }
 
     @Test
-    fun aResumeWithoutWifiKeepsTheSpaceActive() =
-        runBlocking {
-            draft(SpaceStatus.ACTIVE)
-
-            val outcome = starter(wifi = null).resume(id)
-
-            assertEquals(StartOutcome.NoWifi, outcome)
-            assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
-        }
-
-    @Test
     fun aRefusedResumeKeepsTheSpaceActiveAndSaysSo() =
         runBlocking {
             draft(SpaceStatus.ACTIVE)
 
-            val outcome = starter(wifi = WIFI, context = RefusingContext(context)).resume(id)
+            val outcome = starter(RefusingContext(context)).resume(id)
 
             assertEquals(StartOutcome.ServiceRefused, outcome)
             assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
         }
 
-    @Test
-    fun aHotspotStartNeedsNoWifiAndTellsTheServiceTheMode() =
-        runBlocking {
-            draft(SpaceStatus.DRAFT)
-
-            val outcome = starter(wifi = null).start(id, HostMode.HOTSPOT)
-
-            assertEquals(StartOutcome.Started, outcome)
-            val intent = Shadows.shadowOf(context as Application).nextStartedService
-            assertEquals(HostMode.HOTSPOT.name, intent.getStringExtra(SpaceServerService.EXTRA_MODE))
-        }
-
-    private fun starter(
-        wifi: WifiAddress?,
-        context: Context = this.context,
-    ): SpaceStarter =
+    private fun starter(context: Context = this.context): SpaceStarter =
         SpaceStarter(
             context = context,
             runs = runs,
             storage = StorageProbe { FREE_BYTES },
-            wifi = FixedWifi(wifi),
         )
 
     private suspend fun draft(
@@ -195,19 +152,10 @@ class SpaceStarterTest {
         override fun startForegroundService(service: Intent): ComponentName? = throw IllegalStateException("verweigert")
     }
 
-    private class FixedWifi(
-        private val address: WifiAddress?,
-    ) : WifiNetworkProvider {
-        override fun currentAddress(): WifiAddress? = address
-
-        override fun changes(): Flow<WifiAddress?> = flowOf(address)
-    }
-
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val DAY = 24L * 60L * 60L * 1000L
         const val GIB = 1024L * 1024L * 1024L
         const val FREE_BYTES = 100 * GIB
-        val WIFI = WifiAddress("192.168.1.20", 24, gateway = "192.168.1.1")
     }
 }

@@ -18,6 +18,10 @@ Eine Android-App aus zwei Teilen:
   > **Präzisiert (25.10.2026):** „Keine Konten“ meint kein Online-Konto. Ein lokales Profil mit festem Identitätsschlüssel ist vorgesehen (KONZEPT-M4.md, Nr. 8 und Abschnitt 11). CLAUDE.md ist dazu noch **offen**.
 - Jeder Nutzer kann selbst Host sein und einen Space öffnen.
 
+### Nur eigenes Netz (29.12.2026)
+
+Ein Space läuft nur in einem Netz, das das Handy des Gastgebers selbst anbietet, nie im WLAN von jemand anderem und auch nicht im Heim-WLAN. Zugriff haben nur zugelassene Personen, die anwesend sind. Handys, die kein eigenes Netz anbieten können, werden nicht unterstützt ([ADR 0028](adr/0028-nur-eigenes-netz.md)). Der folgende Abschnitt zu zwei Netzwerk-Wegen ist damit **ersetzt** und bleibt nur zur Nachvollziehbarkeit stehen.
+
 ### Zwei Netzwerk-Wege, für den Nutzer gleich
 
 > **Netz und Gast-Modus: siehe KONZEPT-M4.md (Nutzervorgaben vom 25.10.2026).** Die Reihenfolge, der Standardweg und die mit „überholt“, „präzisiert“ oder „offen“ markierten Aussagen in diesem Abschnitt und darunter gelten nach KONZEPT-M4.md nicht mehr bzw. nur eingeschränkt. Der Text bleibt zur Nachvollziehbarkeit stehen.

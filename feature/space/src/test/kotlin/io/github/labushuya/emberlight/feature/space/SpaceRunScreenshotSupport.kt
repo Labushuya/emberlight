@@ -22,6 +22,8 @@ import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.media.HostMediaItem
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
+import io.github.labushuya.emberlight.feature.space.run.HotspotInviteSection
+import io.github.labushuya.emberlight.feature.space.run.HotspotStep
 import io.github.labushuya.emberlight.feature.space.run.InviteLink
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
@@ -39,10 +41,10 @@ import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.UploadItem
 import io.github.labushuya.emberlight.feature.space.upload.UploadProgress
 import io.github.labushuya.emberlight.feature.space.upload.UploadStatus
-import io.github.labushuya.emberlight.share.server.HostMode
-import io.github.labushuya.emberlight.share.server.PauseCause
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
 import io.github.labushuya.emberlight.share.server.RunState
-import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -110,7 +112,6 @@ abstract class SpaceRunScreenshotSupport {
     protected fun SetupContent(
         items: List<SetupItem>,
         blocked: Boolean,
-        mode: HostMode = HostMode.EXISTING_WIFI,
     ) {
         SpaceSetupContent(
             items = items,
@@ -129,7 +130,6 @@ abstract class SpaceRunScreenshotSupport {
             onOemConfirm = {},
             onStart = {},
             modifier = Modifier.fillMaxSize(),
-            mode = mode,
         )
     }
 
@@ -138,7 +138,6 @@ abstract class SpaceRunScreenshotSupport {
         SpaceRunningContent(
             state = state,
             onEnd = {},
-            onConfirmNetwork = {},
             onAcknowledgePause = {},
             onSetup = {},
             onResume = {},
@@ -178,21 +177,35 @@ abstract class SpaceRunScreenshotSupport {
             spaceId = SPACE_ID,
             spaceName = SPACE_NAME,
             port = 8787,
-            address = WifiAddress("192.168.1.20", 24, "192.168.1.1"),
+            address = HotspotAddress("ap0", "192.168.43.1", 24),
             startedAtMillis = SpaceFixtures.NOW - HOUR,
             expiresAtMillis = SpaceFixtures.NOW + 2 * HOUR,
             addressChanged = addressChanged,
             inviteRenewed = inviteRenewed,
+            hotspot = HOTSPOT,
         )
 
-    protected fun pausedNetworkChanged(): RunState.Paused =
-        RunState.Paused(
-            spaceId = SPACE_ID,
-            spaceName = SPACE_NAME,
-            cause = PauseCause.NETWORK_CHANGED,
-            expiresAtMillis = SpaceFixtures.NOW + 2 * HOUR,
-            pendingAddress = WifiAddress("10.0.0.7", 24, "10.0.0.1"),
+    /**
+     * Schritt „Einladung“ im eigenen Hotspot. Die Hinweise zur neuen Adresse und zur erneuerten Einladung stehen nur dort, der
+     * ganze Bildschirm beginnt beim WLAN.
+     */
+    @Composable
+    protected fun InviteStep(
+        addressChanged: Boolean = false,
+        inviteRenewed: Boolean = false,
+    ) {
+        HotspotInviteSection(
+            credentials = HOTSPOT,
+            link = InviteLink.of("192.168.43.1", 8787, INVITE),
+            restarted = false,
+            addressChanged = addressChanged,
+            inviteRenewed = inviteRenewed,
+            onRotate = {},
+            onAcknowledgeInvite = {},
+            modifier = Modifier.padding(16.dp),
+            initialStep = HotspotStep.INVITE,
         )
+    }
 
     protected fun pauseEvent(): PauseEvent =
         PauseEvent(startedAtMillis = SpaceFixtures.NOW - HOUR / 2, durationMillis = 7 * 60_000L, deepSleepMillis = 0L)
@@ -215,7 +228,7 @@ abstract class SpaceRunScreenshotSupport {
         inviteRenewed: Boolean = false,
     ): SpaceRunningUiState =
         state(usedBytes = 1 * GIB, runState = runningState(addressChanged, inviteRenewed)).copy(
-            invite = InviteLink.of("192.168.1.20", 8787, INVITE),
+            invite = InviteLink.of("192.168.43.1", 8787, INVITE),
             participants = participants(),
         )
 
@@ -355,6 +368,7 @@ abstract class SpaceRunScreenshotSupport {
     }
 
     private companion object {
+        val HOTSPOT = HotspotCredentials("AndroidShare_1234", "beispielpass", HotspotEncryption.WPA2)
         val SPACE_ID: SpaceId = SpaceId.parse(SpaceFixtures.ID_WANDERUNG)!!
         const val SPACE_NAME = "Wanderung am Sonntag"
 

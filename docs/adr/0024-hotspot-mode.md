@@ -1,5 +1,7 @@
 # ADR 0024: Hotspot-Modus beim Gastgeber
 
+> **Teilweise ersetzt (29.12.2026):** [ADR 0028](0028-nur-eigenes-netz.md) streicht den Modus „vorhandenes WLAN“. Entscheidung 5 und der Nachtrag „Im vorhandenen WLAN weiter“ gelten nicht mehr.
+
 Stand: Paket 4.2. Gerätetests teilweise (Testkatalog Abschnitt 15). Gemessen: WLAN am Gastgeber aus beendet den Hotspot auf dem Xperia 1 IV (Android 14), nicht auf dem Galaxy Note 20 Ultra (Android 10).
 
 ## Entscheidungen

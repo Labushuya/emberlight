@@ -240,7 +240,7 @@ private fun NavHostController.openLaunchRoute(
             navigateToSpaceRunning(confirmEnd = true)
         }
 
-        SpaceServerService.ROUTE_OPEN_SPACE, SpaceServerService.ROUTE_CONFIRM_NETWORK -> {
+        SpaceServerService.ROUTE_OPEN_SPACE -> {
             navigateToSpaceRunning()
         }
 

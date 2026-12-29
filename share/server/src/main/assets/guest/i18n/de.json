@@ -15,9 +15,9 @@
   "spaceFull": "Der Space ist voll.",
   "spaceClosed": "Dieser Space ist beendet.",
   "rateLimited": "Zu viele Versuche. Bitte warte {seconds} Sekunden und versuche es dann erneut.",
-  "network": "Keine Verbindung zum Gastgeber. Bist du noch im selben WLAN? Hilft das nicht, schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf ‚Ja‘.",
+  "network": "Keine Verbindung zum Gastgeber. Bist du noch mit dem WLAN des Gastgebers verbunden? Hilft das nicht, schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf ‚Ja‘.",
   "connecting": "Verbindung wird hergestellt…",
-  "unreachableHint": "Gastgeber nicht erreichbar. Bist du im selben WLAN? Ist die App des Gastgebers geöffnet? Hilft das nicht, schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf ‚Ja‘.",
+  "unreachableHint": "Gastgeber nicht erreichbar. Bist du mit dem WLAN des Gastgebers verbunden? Ist die App des Gastgebers geöffnet? Hilft das nicht, schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf ‚Ja‘.",
   "rejoin": "Neu beitreten",
   "rejoinConfirm": "Die gespeicherte Sitzung für diesen Space wird auf diesem Gerät gelöscht. Danach kannst du neu beitreten.",
   "genericError": "Das hat nicht geklappt. Bitte versuche es erneut.",
@@ -155,6 +155,6 @@
   "uploadAnnouncePausedAll": "Uploads pausiert",
   "uploadAnnounceResumed": "{name} wird ab {percent} % fortgesetzt",
   "uploadErrorUnreadable": "Die Datei lässt sich nicht mehr lesen. Bitte wähle sie neu aus.",
-  "hostUnproven": "Dieses Gerät konnte nicht nachweisen, dass es dein Gastgeber ist. Deshalb sendet die Seite nichts – weder deine Anmeldung noch Dateien. Prüfe, ob du im richtigen WLAN bist, oder scanne den QR-Code des Gastgebers neu.",
+  "hostUnproven": "Dieses Gerät konnte nicht nachweisen, dass es dein Gastgeber ist. Deshalb sendet die Seite nichts – weder deine Anmeldung noch Dateien. Prüfe, ob du mit dem WLAN des Gastgebers verbunden bist, oder scanne den QR-Code des Gastgebers neu.",
   "uploadErrorUnproven": "Nicht gesendet: Die Gegenstelle ist nicht nachweislich dein Gastgeber."
 }

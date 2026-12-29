@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
-import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -51,8 +51,6 @@ data class SpaceRunningUiState(
     val startQueued: Boolean = false,
     /** Der Hotspot ließ sich für diesen Space nicht öffnen. */
     val hotspotFailure: HotspotFailure? = null,
-    /** Netzart des letzten Starts dieses Space. */
-    val savedMode: HostMode = HostMode.EXISTING_WIFI,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -153,23 +151,20 @@ class SpaceRunningViewModel
                         startQueued = queued,
                     )
                 }
-            val network =
-                combine(SpaceServerService.hotspotFailure, SpaceServerService.runState) { failure, _ ->
-                    failure?.takeIf { it.spaceId == id }?.failure to controller.savedMode(id)
-                }
+            val failures =
+                SpaceServerService.hotspotFailure.map { failure -> failure?.takeIf { it.spaceId == id }?.failure }
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
             return combine(
                 base,
                 runs.observeParticipants(id),
                 hostActions.changes(),
-                network,
-            ) { state, participants, _, (failure, mode) ->
+                failures,
+            ) { state, participants, _, failure ->
                 state.copy(
                     participants = participants,
                     invite = inviteFor(state.runState, id),
                     hotspotFailure = failure,
-                    savedMode = mode,
                 )
             }
         }
@@ -259,39 +254,24 @@ class SpaceRunningViewModel
             return problem
         }
 
-        /** Bestätigt den Wechsel in ein neues WLAN. */
-        fun confirmNetwork() {
-            controller.confirmNetwork()
-        }
-
         /** Setzt einen unterbrochenen Space fort. Scheitert der Start, bleibt der Space aktiv und die Oberfläche sagt es. */
         fun resume() {
             val id = state.value.record?.id ?: spaceId ?: return
-            resume(controller.savedMode(id))
-        }
-
-        /** Fortsetzen in der ausdrücklich gewählten Netzart. */
-        fun resume(mode: HostMode) {
-            val id = state.value.record?.id ?: spaceId ?: return
             viewModelScope.launch {
-                resumeFailure.value = starter.resume(id, mode).takeUnless { it == StartOutcome.Started }
+                resumeFailure.value = starter.resume(id).takeUnless { it == StartOutcome.Started }
             }
         }
 
-        /** Startet den Entwurf nach einem gescheiterten Hotspot-Start neu, in der gewählten Netzart. */
-        fun startAgain(mode: HostMode) {
+        /** Startet den Entwurf nach einem gescheiterten Hotspot-Start neu. */
+        fun startAgain() {
             val id = state.value.record?.id ?: spaceId ?: return
             viewModelScope.launch {
-                resumeFailure.value = starter.start(id, mode).takeUnless { it == StartOutcome.Started }
+                resumeFailure.value = starter.start(id).takeUnless { it == StartOutcome.Started }
             }
         }
 
         fun restartHotspot() {
             controller.restartHotspot()
-        }
-
-        fun switchToWifi() {
-            controller.switchToWifi()
         }
 
         /** Der Hinweis zur Pause ist gesehen. */

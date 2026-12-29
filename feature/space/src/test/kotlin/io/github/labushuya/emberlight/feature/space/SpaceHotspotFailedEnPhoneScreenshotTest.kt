@@ -16,8 +16,7 @@ class SpaceHotspotFailedEnPhoneScreenshotTest : SpaceRunScreenshotSupport() {
     @Test
     fun golden() {
         capture({
-            HotspotFailedCard(HotspotFailure.UNSUPPORTED, onRetry = {
-            }, onUseWifi = {})
+            HotspotFailedCard(HotspotFailure.UNSUPPORTED, onRetry = {})
         }, "src/test/screenshots/SpaceHotspotFailed_phone_en.png")
     }
 }

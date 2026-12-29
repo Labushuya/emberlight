@@ -8,8 +8,6 @@ import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.server.SpaceServerService
-import io.github.labushuya.emberlight.share.server.WifiAddress
-import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceVaults
@@ -26,9 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -61,7 +57,6 @@ class SpaceRunningViewModelTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val clock = FixedClock(NOW)
     private val id = SpaceId.generate()
-    private var wifi: WifiAddress? = WIFI
     private lateinit var database: SpacesDatabase
     private lateinit var runs: SpaceRunRepository
     private lateinit var collector: Job
@@ -146,34 +141,7 @@ class SpaceRunningViewModelTest {
         }
 
     @Test
-    fun confirmingANewNetworkForwardsTheCommand() =
-        runBlocking {
-            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
-            val vm = viewModel()
-            awaitState { it.loaded }
-
-            vm.confirmNetwork()
-
-            assertEquals(SpaceServerService.ACTION_CONFIRM_NETWORK, nextStartedService().action)
-        }
-
-    @Test
-    fun resumingWithoutWifiReportsTheReasonAndKeepsTheSpaceActive() =
-        runBlocking {
-            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
-            wifi = null
-            val vm = viewModel()
-            awaitState { it.loaded }
-
-            vm.resume()
-            awaitState { it.resumeFailure == StartOutcome.NoWifi }
-
-            assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
-            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
-        }
-
-    @Test
-    fun resumingWithWifiStartsTheServiceInResumeMode() =
+    fun resumingStartsTheServiceInResumeMode() =
         runBlocking {
             seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
             val vm = viewModel()
@@ -217,7 +185,7 @@ class SpaceRunningViewModelTest {
                 spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
                 runs = runs,
                 controller = SpaceRunController(context),
-                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, FixedWifi { wifi }),
+                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
                 clock = clock,
                 hostActions = SpaceHostActions(SpaceVaults.create(database, spacesDir), FakeInviteSecretCipher()),
             )
@@ -320,14 +288,6 @@ class SpaceRunningViewModelTest {
         override fun uptimeMillis(): Long = wall
     }
 
-    private class FixedWifi(
-        private val current: () -> WifiAddress?,
-    ) : WifiNetworkProvider {
-        override fun currentAddress(): WifiAddress? = current()
-
-        override fun changes(): Flow<WifiAddress?> = flowOf(current())
-    }
-
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val MINUTE = 60_000L
@@ -337,6 +297,5 @@ class SpaceRunningViewModelTest {
         const val FREE_BYTES = 100 * GIB
         const val TIMEOUT_MS = 5_000L
         const val POLL_MS = 10L
-        val WIFI = WifiAddress("192.168.1.20", 24, gateway = "192.168.1.1")
     }
 }

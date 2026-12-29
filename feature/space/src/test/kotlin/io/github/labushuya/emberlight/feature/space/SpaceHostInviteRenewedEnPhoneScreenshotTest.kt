@@ -17,7 +17,7 @@ class SpaceHostInviteRenewedEnPhoneScreenshotTest : SpaceRunScreenshotSupport() 
     @Test
     fun inviteRenewedPhoneEnglish() {
         capture(
-            { Running(hostState(inviteRenewed = true)) },
+            { InviteStep(inviteRenewed = true) },
             "src/test/screenshots/SpaceHostInviteRenewed_phone_en.png",
         )
     }

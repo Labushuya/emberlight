@@ -43,7 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,12 +53,12 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Foreground-Service für den lokalen Server (ADR 0012, ADR 0013, ADR 0017). Typ `connectedDevice`, weil `dataSync` ein
  * Zeitlimit hat. Der Dienst selbst ist dünn: Er übersetzt Intents in Befehle für den [SpaceRunner], der Start, Stopp,
- * Pausen und Fortsetzen seriell abarbeitet. Er stellt die Umgebung bereit: Sperren, Wecker, Netz, Benachrichtigungen.
+ * Pausen und Fortsetzen seriell abarbeitet. Er stellt die Umgebung bereit: Sperren, Wecker, Hotspot, Benachrichtigungen.
  *
  * Solange der Server läuft, halten CPU-Wakelock und WLAN-Lock den Betrieb wach. Der Dienst startet nach einem
  * Prozess-Tod neu (`START_STICKY`, ADR 0017, Neustart). Ein Prozess-Tod oder ein Abbruch durch das System beendet den
- * Space nie. Der Neustart setzt ihn fort, wenn die Akku-Ausnahme besteht. Sonst bleibt er aktiv und unterbrochen, bis
- * der Gastgeber ihn in der App fortsetzt.
+ * Space nie. Er bleibt aktiv und unterbrochen, bis der Gastgeber ihn in der App fortsetzt: Die App öffnet nie von selbst
+ * einen neuen Hotspot (ADR 0028).
  */
 class SpaceServerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -78,16 +77,12 @@ class SpaceServerService : Service() {
     @Volatile
     private var locks: ServerLocks? = null
 
-    private val networkProvider: WifiNetworkProvider by lazy { networkFactory(this) }
-
     /** Der wartende Start im Nachlauf, über Prozess-Tod hinweg gemerkt (ADR 0017, Nachtrag 22.10.2026). */
     private val queuedStarts: QueuedStartStore by lazy {
         QueuedStartStore(getSharedPreferences(QUEUED_START_PREFS, MODE_PRIVATE))
     }
 
     private val hotspot: Hotspot by lazy { hotspotFactory(this) }
-
-    private val modes: HostModeStore by lazy { HostModeStore(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -123,19 +118,9 @@ class SpaceServerService : Service() {
                 return START_STICKY
             }
 
-            ACTION_SWITCH_TO_WIFI -> {
-                runner.submit(RunCommand.SwitchToWifi)
-                return START_STICKY
-            }
-
             ACTION_CANCEL_START -> {
                 runner.cancelHotspotStart()
                 if (runState.value is RunState.Idle) stopSelf(startId)
-                return START_STICKY
-            }
-
-            ACTION_CONFIRM_NETWORK -> {
-                runner.submit(RunCommand.ConfirmNetwork)
                 return START_STICKY
             }
 
@@ -169,7 +154,7 @@ class SpaceServerService : Service() {
         val port = intent.getIntExtra(EXTRA_PORT, 0)
         val resume = intent.getBooleanExtra(EXTRA_RESUME, false)
         hotspotFailureFlow.value = null
-        runner.submit(RunCommand.Start(spaceId, port, resume, HostModeStore.parse(intent.getStringExtra(EXTRA_MODE))))
+        runner.submit(RunCommand.Start(spaceId, port, resume))
         return START_STICKY
     }
 
@@ -237,8 +222,6 @@ class SpaceServerService : Service() {
             runs.savePort(spaceId, port)
         }
 
-        override fun batteryExempt(): Boolean = batteryExemptFactory(this@SpaceServerService)
-
         override suspend fun openServer(
             setup: ServerSetup,
             closure: SpaceClosure,
@@ -253,10 +236,6 @@ class SpaceServerService : Service() {
             )
         }
 
-        override fun currentWifi(): WifiAddress? = networkProvider.currentAddress()
-
-        override fun wifiChanges(): Flow<WifiAddress?> = networkProvider.changes()
-
         override suspend fun startHotspot(): HotspotState = hotspot.start()
 
         override fun stopHotspot() = hotspot.stop()
@@ -270,13 +249,6 @@ class SpaceServerService : Service() {
         }
 
         override fun hotspotState(): StateFlow<HotspotState> = hotspot.state
-
-        override fun rememberMode(
-            spaceId: SpaceId,
-            mode: HostMode,
-        ) = modes.save(spaceId, mode)
-
-        override fun savedMode(spaceId: SpaceId): HostMode = modes.load(spaceId)
 
         override fun acquireLocks() {
             val current = locks ?: locksFactory(this@SpaceServerService).also { locks = it }
@@ -352,10 +324,6 @@ class SpaceServerService : Service() {
                     postAlert(getString(R.string.space_server_not_startable))
                 }
 
-                RunEvent.NoWifi -> {
-                    postAlert(getString(R.string.space_server_no_wifi))
-                }
-
                 RunEvent.StartFailed -> {
                     postAlert(getString(R.string.space_server_start_failed))
                 }
@@ -368,17 +336,6 @@ class SpaceServerService : Service() {
                     postAlert(
                         getString(R.string.space_server_pause_detected, minutesOf(event.event)),
                         route = null,
-                    )
-                }
-
-                RunEvent.NetworkLost -> {
-                    postAlert(getString(R.string.space_server_network_lost))
-                }
-
-                is RunEvent.NetworkChanged -> {
-                    postAlert(
-                        getString(R.string.space_server_network_changed_prompt),
-                        route = ROUTE_CONFIRM_NETWORK,
                     )
                 }
 
@@ -691,13 +648,10 @@ class SpaceServerService : Service() {
         const val ACTION_START = "io.github.labushuya.emberlight.share.server.START"
         const val ACTION_STOP = "io.github.labushuya.emberlight.share.server.STOP"
         const val ACTION_EXPIRE = "io.github.labushuya.emberlight.share.server.EXPIRE"
-        const val ACTION_CONFIRM_NETWORK = "io.github.labushuya.emberlight.share.server.CONFIRM_NETWORK"
         const val ACTION_INVITE_SETTLED = "io.github.labushuya.emberlight.share.server.INVITE_SETTLED"
         const val ACTION_EXTEND = "io.github.labushuya.emberlight.share.server.EXTEND"
         const val ACTION_RESTART_HOTSPOT = "io.github.labushuya.emberlight.share.server.RESTART_HOTSPOT"
-        const val ACTION_SWITCH_TO_WIFI = "io.github.labushuya.emberlight.share.server.SWITCH_TO_WIFI"
         const val ACTION_CANCEL_START = "io.github.labushuya.emberlight.share.server.CANCEL_START"
-        const val EXTRA_MODE = "io.github.labushuya.emberlight.share.server.MODE"
         const val EXTRA_PORT = "io.github.labushuya.emberlight.share.server.PORT"
         const val EXTRA_SPACE_ID = "io.github.labushuya.emberlight.share.server.SPACE_ID"
         const val EXTRA_RESUME = "io.github.labushuya.emberlight.share.server.RESUME"
@@ -707,7 +661,6 @@ class SpaceServerService : Service() {
         const val EXTRA_ROUTE = "io.github.labushuya.emberlight.share.server.ROUTE"
         const val ROUTE_OPEN_SPACE = "open_space"
         const val ROUTE_CONFIRM_END = "confirm_end"
-        const val ROUTE_CONFIRM_NETWORK = "confirm_network"
 
         private const val TAG = "EmberlightServer"
         private const val WAKE_LOCK_TAG = "emberlight:space-server"
@@ -759,12 +712,6 @@ class SpaceServerService : Service() {
         /** Der letzte gescheiterte Hotspot-Start, bis zum nächsten Start. Die Oberfläche bietet dann Auswege an. */
         val hotspotFailure: StateFlow<HotspotStartFailure?> = hotspotFailureFlow.asStateFlow()
 
-        /** Die zuletzt gewählte Netzart eines Space. */
-        fun savedMode(
-            context: Context,
-            spaceId: SpaceId,
-        ): HostMode = HostModeStore(context).load(spaceId)
-
         /** Test-Nähte. Produktion nutzt die Standardwerte. */
         internal var serverFactory: (SpaceRuntime, ServerSetup, SpaceClosure) -> LocalServer =
             { runtime, setup, closure ->
@@ -778,9 +725,6 @@ class SpaceServerService : Service() {
                     closure = closure,
                 )
             }
-        internal var networkFactory: (Context) -> WifiNetworkProvider = { context ->
-            ConnectivityWifiNetworkProvider(context)
-        }
         internal var hotspotFactory: (Context) -> Hotspot = { context -> Hotspots.shared(context) }
         internal var locksFactory: (SpaceServerService) -> ServerLocks = { service -> service.createServerLocks() }
 
@@ -790,10 +734,6 @@ class SpaceServerService : Service() {
         /** Speicher für den letzten Herzschlag. Tests setzen einen Speicher im Arbeitsspeicher. */
         internal var beatStoreFactory: (Context) -> RunBeatStore = { context -> PrefsRunBeatStore(context) }
 
-        /** Ausnahme von der Akku-Optimierung. Tests setzen einen festen Wert. */
-        internal var batteryExemptFactory: (Context) -> Boolean = { context ->
-            context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
-        }
         internal var foregroundStarter: ForegroundStarter =
             ForegroundStarter { service, notification, type ->
                 ServiceCompat.startForeground(service, NOTIFICATION_ID, notification, type)
@@ -808,11 +748,9 @@ class SpaceServerService : Service() {
             spaceId: SpaceId? = null,
             port: Int = 0,
             resume: Boolean = false,
-            mode: HostMode = HostMode.EXISTING_WIFI,
         ): Intent =
             Intent(context, SpaceServerService::class.java)
                 .setAction(ACTION_START)
-                .putExtra(EXTRA_MODE, mode.name)
                 .putExtra(EXTRA_PORT, port)
                 .putExtra(EXTRA_RESUME, resume)
                 .apply { spaceId?.let { putExtra(EXTRA_SPACE_ID, it.value) } }
@@ -825,17 +763,9 @@ class SpaceServerService : Service() {
         fun expireIntent(context: Context): Intent =
             Intent(context, SpaceServerService::class.java).setAction(ACTION_EXPIRE)
 
-        /** Bestätigt den Wechsel in ein neues WLAN, wenn der Dienst darauf wartet. */
-        fun confirmNetworkIntent(context: Context): Intent =
-            Intent(context, SpaceServerService::class.java).setAction(ACTION_CONFIRM_NETWORK)
-
         /** Startet den verlorenen Hotspot neu. Nur aus der sichtbaren Oberfläche. */
         fun restartHotspotIntent(context: Context): Intent =
             Intent(context, SpaceServerService::class.java).setAction(ACTION_RESTART_HOTSPOT)
-
-        /** Führt den Space nach dem Verlust des Hotspots im vorhandenen WLAN weiter. Nur aus der sichtbaren Oberfläche. */
-        fun switchToWifiIntent(context: Context): Intent =
-            Intent(context, SpaceServerService::class.java).setAction(ACTION_SWITCH_TO_WIFI)
 
         /** Bricht einen laufenden Hotspot-Start ab. Beendet keinen laufenden Space. */
         fun cancelStartIntent(context: Context): Intent =

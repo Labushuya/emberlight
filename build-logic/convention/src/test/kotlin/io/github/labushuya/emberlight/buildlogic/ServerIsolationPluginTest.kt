@@ -87,6 +87,38 @@ class ServerIsolationPluginTest {
         )
     }
 
+    @Test
+    fun askingForAJoinedNetworkBreaksBuild() {
+        val dir = fixture("own-network")
+        dir.writeServerBuild(dependencies = "")
+        dir.writeSource(
+            "share/server/src/main/java/Leak.java",
+            "class Leak {\n    android.net.ConnectivityManager joined;\n}\n",
+        )
+
+        val result = runner(dir, "checkServerOwnNetwork").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":share:server:checkServerOwnNetwork")?.outcome)
+        assertTrue(
+            result.output.contains("src/main/java/Leak.java:2: ConnectivityManager"),
+            "Meldung nennt Datei und Zeile nicht:\n${result.output}",
+        )
+    }
+
+    @Test
+    fun testSourcesMayUseLocalTestAddresses() {
+        val dir = fixture("own-network-tests")
+        dir.writeServerBuild(dependencies = "")
+        dir.writeSource(
+            "share/server/src/test/java/Probe.java",
+            "class Probe {\n    java.net.NetworkInterface local;\n}\n",
+        )
+
+        val result = runner(dir, "checkServerOwnNetwork").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":share:server:checkServerOwnNetwork")?.outcome)
+    }
+
     private fun fixture(name: String): File {
         val dir = fixtureRoot.resolve(name)
         dir.deleteRecursively()

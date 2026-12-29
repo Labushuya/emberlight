@@ -10,9 +10,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
-import io.github.labushuya.emberlight.share.server.PauseCause
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
+import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.RunState
-import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
@@ -97,59 +99,82 @@ class HostFlowStateTest {
     }
 
     @Test
-    fun aLostHotspotOffersTheExistingWifiAndExplainsAMissingOne() {
-        var switched = 0
+    fun aLostHotspotOffersOnlyARestart() {
+        var restarted = 0
         composeRule.setContent {
             EmberlightTheme {
                 Running(
                     SpaceRunningUiState(
                         record = record,
                         loaded = true,
-                        runState =
-                            RunState.Paused(record.id, "Test", PauseCause.HOTSPOT_LOST, null, null, wifiMissing = true),
+                        runState = RunState.Paused(record.id, "Test", null),
                     ),
-                    onSwitchToWifi = { switched++ },
+                    onRestartHotspot = { restarted++ },
                 )
             }
         }
 
-        composeRule.onNodeWithText("Restart hotspot").assertExists()
-        composeRule.onNodeWithText("No Wi-Fi connected", substring = true).assertExists()
-        composeRule.onNodeWithText("Continue on existing Wi-Fi").performScrollTo().performClick()
+        assertAbsent("Open setup")
+        composeRule.onNodeWithText("Restart hotspot").performScrollTo().performClick()
 
-        assertEquals(1, switched)
+        assertEquals(1, restarted)
     }
 
     @Test
-    fun afterTheSwitchTheGuestsAreAskedToScanAgain() {
+    fun aRestartThatLacksThePermissionLeadsToTheSetup() {
+        var setups = 0
         composeRule.setContent {
             EmberlightTheme {
                 Running(
                     SpaceRunningUiState(
                         record = record,
                         loaded = true,
-                        runState =
-                            RunState.Running(
-                                record.id,
-                                "Test",
-                                8787,
-                                WifiAddress("192.168.1.20", 24),
-                                0L,
-                                null,
-                                switchedToWifi = true,
-                            ),
+                        runState = RunState.Paused(record.id, "Test", null, HotspotFailure.PERMISSION_DENIED),
                     ),
+                    onSetup = { setups++ },
                 )
             }
         }
 
-        composeRule.onNodeWithText("scan the new invitation QR code", substring = true).assertExists()
+        composeRule.onNodeWithText("Open setup").performScrollTo().performClick()
+
+        assertEquals(1, setups)
+    }
+
+    @Test
+    fun anInterruptedSpaceWithoutThePermissionLeadsToTheSetup() {
+        var setups = 0
+        composeRule.setContent {
+            EmberlightTheme {
+                Running(
+                    SpaceRunningUiState(
+                        record = record,
+                        loaded = true,
+                        hotspotFailure = HotspotFailure.PERMISSION_DENIED,
+                    ),
+                    onSetup = { setups++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Open setup").performScrollTo().performClick()
+
+        assertEquals(1, setups)
     }
 
     @Test
     fun listAndDetailFollowTheRunningServer() {
         fun live(state: RunState) = LiveRun(state).stateOf(record)
-        val running = RunState.Running(record.id, "Test", 8787, WifiAddress("192.168.1.20", 24), 0L, null)
+        val running =
+            RunState.Running(
+                record.id,
+                "Test",
+                8787,
+                HotspotAddress("ap0", "192.168.43.1", 24),
+                0L,
+                null,
+                hotspot = HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
+            )
         val other = RunState.Starting(SpaceId.parse(SpaceFixtures.ID_GEBURTSTAG)!!)
 
         assertEquals(running, live(running))
@@ -176,14 +201,14 @@ class HostFlowStateTest {
     private fun Running(
         state: SpaceRunningUiState,
         onCancelStart: () -> Unit = {},
-        onSwitchToWifi: () -> Unit = {},
+        onRestartHotspot: () -> Unit = {},
+        onSetup: () -> Unit = {},
     ) {
         SpaceRunningContent(
             state = state,
             onEnd = {},
-            onConfirmNetwork = {},
             onAcknowledgePause = {},
-            onSetup = {},
+            onSetup = onSetup,
             onResume = {},
             onRemoveRequest = {},
             onRotateRequest = {},
@@ -193,7 +218,7 @@ class HostFlowStateTest {
             onMediaFilter = {},
             onMediaOpen = {},
             onExtend = {},
-            onSwitchToWifi = onSwitchToWifi,
+            onRestartHotspot = onRestartHotspot,
         )
     }
 

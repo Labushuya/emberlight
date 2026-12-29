@@ -22,10 +22,10 @@
       </noscript>
       <p id="embedded-hint" class="note" data-i18n="embeddedHint" hidden>This page seems to run inside another app. Downloads and your session often get lost there. Scan the QR code with the camera and open it in Safari or Chrome.</p>
 
-      <p id="unproven" class="lost" role="alert" data-i18n="hostUnproven" hidden>This device could not prove that it is your host, so the page sends nothing: neither your session nor files. Check that you are on the right Wi-Fi, or scan the host's QR code again.</p>
+      <p id="unproven" class="lost" role="alert" data-i18n="hostUnproven" hidden>This device could not prove that it is your host, so the page sends nothing: neither your session nor files. Check that you are connected to the host's Wi-Fi, or scan the host's QR code again.</p>
 
       <div id="unreachable" hidden>
-        <p class="note" data-i18n="unreachableHint">Host not reachable. Are you on the same Wi-Fi? Is the host's app open? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</p>
+        <p class="note" data-i18n="unreachableHint">Host not reachable. Are you connected to the host's Wi-Fi? Is the host's app open? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</p>
         <button type="button" id="rejoin-button" class="secondary" data-i18n="rejoin">Join again</button>
       </div>
 
@@ -78,7 +78,7 @@
             </div>
             <input id="file-input" class="sr-only" type="file" multiple accept="image/*,video/*" tabindex="-1" aria-hidden="true" disabled>
             <p id="upload-stalled" class="lost" hidden>
-              <span data-i18n="network">No connection to the host. Are you still on the same Wi-Fi? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</span>
+              <span data-i18n="network">No connection to the host. Are you still connected to the host's Wi-Fi? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</span>
               <span data-i18n="uploadStalled">It will continue by itself after that.</span>
             </p>
             <p id="upload-notice" class="warn"></p>
