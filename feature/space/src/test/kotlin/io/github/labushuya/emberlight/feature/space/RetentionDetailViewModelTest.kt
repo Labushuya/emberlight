@@ -39,6 +39,8 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class RetentionDetailViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -64,6 +66,7 @@ class RetentionDetailViewModelTest {
 
     @After
     fun tearDown() {
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -71,18 +74,24 @@ class RetentionDetailViewModelTest {
     @Test
     fun theConfirmationOpensWhenTheRouteAsksForIt() {
         val vm =
-            SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID, "confirmPurge" to true)), repository, retention)
+            viewModels.add(
+                SpaceDetailViewModel(
+                    SavedStateHandle(mapOf("id" to ID, "confirmPurge" to true)),
+                    repository,
+                    retention,
+                ),
+            )
 
         assertTrue(vm.confirmPurgeRequested)
-        assertFalse(
-            SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention).confirmPurgeRequested,
-        )
+        val plain =
+            viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
+        assertFalse(plain.confirmPurgeRequested)
     }
 
     @Test
     fun purgingAnEndedSpaceRemovesItAndReturns() {
         insertEnded()
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
         var done = false
 
@@ -96,7 +105,7 @@ class RetentionDetailViewModelTest {
     @Test
     fun removingADeletedSpaceFromTheListGoesBackAndRemovesIt() {
         insertEnded()
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
         vm.purge(onDone = {})
         eventually { runBlocking { repository.find(SpaceId.parse(ID)!!) }?.status?.name == "DELETED" }
@@ -111,7 +120,7 @@ class RetentionDetailViewModelTest {
     @Test
     fun purgingAnActiveSpaceIsRefusedAndShowsAFailure() {
         insertEnded(status = "ACTIVE")
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
         var done = false
 
@@ -125,7 +134,7 @@ class RetentionDetailViewModelTest {
     @Test
     fun changingTheRetentionStoresTheNewPeriod() {
         insertEnded()
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
 
         vm.changeRetention(days = 3)
@@ -138,7 +147,7 @@ class RetentionDetailViewModelTest {
     @Test
     fun aRetentionChangeThatIsRefusedIsReportedAndCanBeConsumed() {
         insertEnded(status = "ACTIVE")
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
 
         vm.changeRetention(days = 3)
@@ -150,7 +159,7 @@ class RetentionDetailViewModelTest {
 
     @Test
     fun changingTheRetentionOfAMissingSpaceIsReportedAsNotFound() {
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
 
         vm.changeRetention(days = 3)
@@ -161,7 +170,7 @@ class RetentionDetailViewModelTest {
     @Test
     fun removingAnEndedSpaceFromTheListIsRefusedAndReported() {
         insertEnded()
-        val vm = SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention)
+        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
         var done = false
 

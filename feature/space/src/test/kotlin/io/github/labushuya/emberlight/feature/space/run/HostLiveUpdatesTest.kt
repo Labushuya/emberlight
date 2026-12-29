@@ -5,6 +5,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.TestViewModels
 import io.github.labushuya.emberlight.feature.space.media.HostMediaStore
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
@@ -53,6 +54,8 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 class HostLiveUpdatesTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -104,6 +107,7 @@ class HostLiveUpdatesTest {
     @After
     fun tearDown() {
         collectors.forEach { it.cancel() }
+        viewModels.finish()
         vaults.close()
         database.close()
         Dispatchers.resetMain()
@@ -139,10 +143,12 @@ class HostLiveUpdatesTest {
             assertTrue(result is IngestResult.Created)
 
             val media =
-                HostMediaViewModel(
-                    SpaceRunRepository(database, clock),
-                    SpaceHostActions(vaults, cipher, TestHostKeys),
-                    HostMediaStore(vaults, cipher),
+                viewModels.add(
+                    HostMediaViewModel(
+                        SpaceRunRepository(database, clock),
+                        SpaceHostActions(vaults, cipher, TestHostKeys),
+                        HostMediaStore(vaults, cipher),
+                    ),
                 )
             media.show(space)
             val grid = track(media.state, HostMediaUiState())
@@ -161,10 +167,12 @@ class HostLiveUpdatesTest {
         runBlocking {
             val vault = vaults.vaultOf(space, cipher)!!
             val media =
-                HostMediaViewModel(
-                    SpaceRunRepository(database, clock),
-                    SpaceHostActions(vaults, cipher, TestHostKeys),
-                    HostMediaStore(vaults, cipher),
+                viewModels.add(
+                    HostMediaViewModel(
+                        SpaceRunRepository(database, clock),
+                        SpaceHostActions(vaults, cipher, TestHostKeys),
+                        HostMediaStore(vaults, cipher),
+                    ),
                 )
             media.show(space)
             val grid = track(media.state, HostMediaUiState())
@@ -191,14 +199,16 @@ class HostLiveUpdatesTest {
 
     private fun runningViewModel(): SpaceRunningViewModel {
         val runs = SpaceRunRepository(database, clock)
-        return SpaceRunningViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("id" to space.value)),
-            spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
-            runs = runs,
-            controller = SpaceRunController(context),
-            starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
-            clock = clock,
-            hostActions = SpaceHostActions(vaults, cipher, TestHostKeys),
+        return viewModels.add(
+            SpaceRunningViewModel(
+                savedStateHandle = SavedStateHandle(mapOf("id" to space.value)),
+                spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
+                runs = runs,
+                controller = SpaceRunController(context),
+                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
+                clock = clock,
+                hostActions = SpaceHostActions(vaults, cipher, TestHostKeys),
+            ),
         )
     }
 
