@@ -173,4 +173,15 @@ class HostProofApiTest {
 
             assertEquals(HttpStatusCode.OK, client.proof().status)
         }
+
+    @Test
+    fun aThrottledJoinDoesNotCutOffTheProof() =
+        testApplication {
+            install()
+            val wrong = """{"inviteSecret":"falsch","displayName":"Anna"}"""
+            repeat(JoinLimiter.PER_ADDRESS) { client.postJson("/api/v1/join", wrong) }
+            assertEquals(HttpStatusCode.TooManyRequests, client.postJson("/api/v1/join", wrong).status)
+
+            assertEquals(HttpStatusCode.OK, client.proof().status)
+        }
 }
