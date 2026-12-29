@@ -323,6 +323,7 @@
     <string name="space_invite_title">Einladung</string>
     <string name="space_invite_qr_description">QR-Code zum Beitritt zum Space</string>
     <string name="space_invite_hint">Gäste scannen den Code oder öffnen den Link im Browser im selben WLAN.</string>
+    <string name="space_guest_page_hint">Lädt die Seite nicht? Schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf \'Ja\'.</string>
     <string name="space_invite_share">Link teilen</string>
     <string name="space_invite_copy">Kopieren</string>
     <string name="space_invite_copied">Link kopiert</string>
