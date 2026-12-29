@@ -33,7 +33,10 @@ internal class BodyChunkSource(
         length: Int,
     ): Int {
         while (true) {
-            val count = withTimeoutOrNull(pollMillis) { channel.readAvailable(buffer, offset, length) }
+            // Die Frist umschließt nur das Warten. Ein Lesen darin verlöre Bytes, wenn die Frist im selben Moment abläuft:
+            // `withTimeoutOrNull` verwirft dann das Ergebnis, obwohl die Bytes schon aus dem Kanal entnommen sind.
+            val ready = withTimeoutOrNull(pollMillis) { channel.awaitContent() }
+            val count = if (ready == null) null else channel.readAvailable(buffer, offset, length)
             val now = clock.nanos()
             when {
                 count == null -> {

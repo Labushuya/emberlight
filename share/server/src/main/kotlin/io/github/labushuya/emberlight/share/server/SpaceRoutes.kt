@@ -5,12 +5,14 @@ import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.MediaCursor
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.MediaListEntry
+import io.github.labushuya.emberlight.share.space.MediaRecord
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.RejectReason
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.StorageWarning
+import io.github.labushuya.emberlight.share.space.UploadFileName
 import io.github.labushuya.emberlight.share.space.participants.JoinOutcome
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
@@ -36,6 +38,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -56,6 +59,12 @@ data class UploadTuning(
 
 /** Größe des Beitritts-Körpers in Bytes. Mehr ist kein gültiger Beitritt (ADR 0018). */
 internal const val JOIN_MAX_BODY_BYTES = 4_096L
+
+/**
+ * Höchstdauer für das Lesen eines Beitritts-Körpers. Er ist höchstens [JOIN_MAX_BODY_BYTES] groß und kommt im lokalen Netz
+ * sofort an. CIO lässt einen tröpfelnden Körper sonst offen (ADR 0013).
+ */
+internal const val JOIN_BODY_TIMEOUT_MS = 10_000L
 
 private val json = Json { ignoreUnknownKeys = true }
 
@@ -338,12 +347,16 @@ private suspend fun ApplicationCall.respondMedia(
         respondContent(
             file = file.path.toFile(),
             contentType = ContentType.parse(file.record.mime),
-            disposition = if (inline) "inline" else ContentDispositionHeader.attachment(file.record.originalName),
+            disposition = if (inline) "inline" else downloadDisposition(file.record),
         )
     } finally {
         gates.leaveMedia()
     }
 }
+
+/** Anhang mit Namen. Auch Namen aus älteren Uploads bekommen beim Ausliefern die Endung des erkannten Typs. */
+private fun downloadDisposition(record: MediaRecord): String =
+    ContentDispositionHeader.attachment(UploadFileName.forType(record.originalName, record.mime))
 
 /**
  * Ansicht (`/view`). Bei HEIC und HEIF liefert sie die 1600-px-JPEG-Ansicht, sobald sie bereit ist. Sonst `404` mit
@@ -417,15 +430,7 @@ private suspend fun ApplicationCall.handleJoin(access: SpaceAccess) {
         refuseEarly(HttpStatusCode.UnsupportedMediaType, "unsupported_media_type")
         return
     }
-    val text = receiveBoundedText(JOIN_MAX_BODY_BYTES)
-    if (text == null) {
-        refuseEarly(
-            HttpStatusCode.PayloadTooLarge,
-            "payload_too_large",
-            mapOf("limit" to JsonPrimitive(JOIN_MAX_BODY_BYTES)),
-        )
-        return
-    }
+    val text = receiveInviteBody() ?: return
     val body =
         try {
             json.decodeFromString<JoinRequest>(text)
@@ -485,15 +490,7 @@ private suspend fun ApplicationCall.handleJoinPreview(access: SpaceAccess) {
         refuseEarly(HttpStatusCode.UnsupportedMediaType, "unsupported_media_type")
         return
     }
-    val text = receiveBoundedText(JOIN_MAX_BODY_BYTES)
-    if (text == null) {
-        refuseEarly(
-            HttpStatusCode.PayloadTooLarge,
-            "payload_too_large",
-            mapOf("limit" to JsonPrimitive(JOIN_MAX_BODY_BYTES)),
-        )
-        return
-    }
+    val text = receiveInviteBody() ?: return
     val body =
         try {
             json.decodeFromString<PreviewRequest>(text)
@@ -515,6 +512,32 @@ private suspend fun ApplicationCall.handleJoinPreview(access: SpaceAccess) {
             ),
         ),
     )
+}
+
+/**
+ * Körper einer Beitritts-Anfrage mit Zeit- und Größengrenze. Liefert `null`, wenn die Anfrage schon abgelehnt ist: `408`
+ * nach [JOIN_BODY_TIMEOUT_MS], `413` über [JOIN_MAX_BODY_BYTES]. Beide Ablehnungen schließen die Verbindung.
+ */
+private suspend fun ApplicationCall.receiveInviteBody(): String? {
+    // Eigene Hülle um das Ergebnis, damit sich Zeitablauf und zu großer Körper unterscheiden lassen.
+    val read = withTimeoutOrNull(JOIN_BODY_TIMEOUT_MS) { Result.success(receiveBoundedText(JOIN_MAX_BODY_BYTES)) }
+    if (read == null) {
+        refuseEarly(
+            HttpStatusCode.RequestTimeout,
+            "request_timeout",
+            mapOf("reason" to JsonPrimitive(TransferViolation.TOO_SLOW.wireName)),
+        )
+        return null
+    }
+    val text = read.getOrThrow()
+    if (text == null) {
+        refuseEarly(
+            HttpStatusCode.PayloadTooLarge,
+            "payload_too_large",
+            mapOf("limit" to JsonPrimitive(JOIN_MAX_BODY_BYTES)),
+        )
+    }
+    return text
 }
 
 /** Liest den Körper bis [limit] Bytes. Liefert `null`, wenn er größer ist (ohne ihn ganz zu lesen). */
@@ -620,7 +643,7 @@ private suspend fun handleUpload(
 }
 
 private suspend fun ApplicationCall.respondUploaded(
-    record: io.github.labushuya.emberlight.share.space.MediaRecord,
+    record: MediaRecord,
     warning: StorageWarning?,
     duplicate: Boolean,
 ) {

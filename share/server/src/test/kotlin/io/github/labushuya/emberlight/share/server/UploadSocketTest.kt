@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.Socket
 import java.security.MessageDigest
 
 /**
@@ -302,6 +303,50 @@ class UploadSocketTest {
             )
 
         assertEquals(401, response.status)
+        assertEquals(0, storedFiles())
+    }
+
+    /** Ein langsamer Upload, der die Mindestregeln einhält, läuft durch, auch wenn er viele Pausen macht. */
+    @Test
+    fun slowButSteadyUploadIsStored() {
+        val body = MediaFixtures.jpeg(1_000)
+        val head = RawHttp.request("POST", "/api/v1/media", headers("Content-Length" to body.size.toString()))
+
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 10_000
+            val out = socket.getOutputStream()
+            out.write(head)
+            body.asList().chunked(100).forEach { part ->
+                out.write(part.toByteArray())
+                out.flush()
+                Thread.sleep(100)
+            }
+            val answer = socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+
+            assertTrue("Antwort: $answer", answer.startsWith("HTTP/1.1 201"))
+        }
+    }
+
+    /** Ein stillstehender Upload wird mit 408 beendet, die Verbindung geschlossen und die Teildatei gelöscht. */
+    @Test
+    fun stalledUploadIsAbortedAsIdleAndLeavesNoFile() {
+        runBlocking { server.stop() }
+        val gates = ServerGates()
+        val tuning = UploadTuning(policy = TransferPolicy(idleNanos = TransferPolicy.seconds(1)), pollMillis = 50)
+        server = KtorLocalServer(routes = spaceRoutes(access, gates, tuning), authorizer = access.live, gates = gates)
+        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        val partial =
+            RawHttp.request("POST", "/api/v1/media", headers("Content-Length" to "1000"), MediaFixtures.jpeg(300))
+
+        Socket("127.0.0.1", port).use { socket ->
+            // Die Antwort kommt nach etwa 1 s. Die Verbindung zu einem stummen Client schließt CIO erst rund 15 s danach.
+            socket.soTimeout = 30_000
+            socket.getOutputStream().write(partial)
+            val answer = socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+
+            assertTrue("Antwort: $answer", answer.startsWith("HTTP/1.1 408"))
+            assertTrue(answer.contains("\"reason\":\"idle\""))
+        }
         assertEquals(0, storedFiles())
     }
 

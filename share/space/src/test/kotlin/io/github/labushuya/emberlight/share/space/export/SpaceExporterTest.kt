@@ -185,6 +185,15 @@ class SpaceExporterTest {
     }
 
     @Test
+    fun aForeignExtensionIsReplacedByTheDetectedTypeOnExport() {
+        addMedium(MEDIUM_A, MediaFixtures.jpeg(), "rechnung.exe", "image/jpeg")
+
+        runBlocking { exporter().export(SpaceId(ID), setOf(MEDIUM_A)) }
+
+        assertEquals("rechnung.jpg", sink.created.single().fileName)
+    }
+
+    @Test
     fun aSpaceThatIsNotEndedOrIsGoingAwayIsRefusedWithoutAnyWrite() {
         addMedium(MEDIUM_A, MediaFixtures.jpeg(), "a.jpg", "image/jpeg")
         insertSpace(OTHER, "DELETED", name = "Alt")

@@ -232,7 +232,7 @@ class SpaceExporter(
             }
         if (!source.isFile) return CopyOutcome.Failed(ExportFailureReason.MISSING_SOURCE)
 
-        val fileName = freeFileName(folder, ExportNames.fileName(medium.originalName, extensionOf(medium.mime)))
+        val fileName = freeFileName(folder, ExportNames.fileName(medium.originalName, medium.mime))
         val meta =
             ExportFileMeta(
                 folderName = folder,
@@ -321,20 +321,6 @@ class SpaceExporter(
     private companion object {
         const val READY = "READY"
         const val BUFFER_BYTES = 64 * 1024
-
-        fun extensionOf(mime: String): String? =
-            when (mime) {
-                "image/jpeg" -> "jpg"
-                "image/png" -> "png"
-                "image/webp" -> "webp"
-                "image/gif" -> "gif"
-                "image/heic" -> "heic"
-                "image/heif" -> "heif"
-                "video/mp4" -> "mp4"
-                "video/webm" -> "webm"
-                "video/3gpp" -> "3gp"
-                else -> null
-            }
 
         fun copyCounting(
             source: File,
