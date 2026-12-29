@@ -26,4 +26,6 @@
     <string name="space_server_warning_text">Space ‚%1$s‘ ends in 10 minutes.</string>
     <string name="space_server_ended_title">Space ended</string>
     <string name="space_server_ended_text">Space ‚%1$s‘ has ended – kept until %2$s</string>
+    <string name="space_server_hotspot_failed">The hotspot could not be started. Open the space in emberlight.</string>
+    <string name="space_server_hotspot_lost">The hotspot is off. Guests cannot reach the space. Open emberlight to restart it.</string>
 </resources>

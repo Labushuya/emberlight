@@ -27,6 +27,7 @@ Eine Android-App aus zwei Teilen:
 2. **Eigenes WLAN der App**: Gibt es kein gemeinsames WLAN, spannt die App per `WifiManager.startLocalOnlyHotspot()` ein eigenes auf.
    - Hat nichts mit dem Tethering-Hotspot aus den Einstellungen zu tun, mobile Daten werden nicht geteilt.
    - SSID und Passwort vergibt Android zufällig, sie sind nicht anpassbar. Der QR-Code enthält sie im Format `WIFI:T:WPA;S:…;P:…;;`.
+   > **Ergänzt (Paket 4.1):** Gäste mit App bekommen einen einzigen QR-Code im Format 2 mit signierter Vorschau und, beim eigenen Hotspot, dem WLAN-Zugang ([ADR 0023](adr/0023-qr-format-v2.md)). Das `WIFI:`-Format bleibt für Browser-Gäste vorgesehen (Paket 4.7).
    - Gäste haben, solange sie verbunden sind, kein Internet. Manche Geräte melden „Kein Internet“ und wechseln zurück. Die Gäste-Seite muss erklären, dass man verbunden bleiben soll.
    - Viele Host-Geräte verlieren währenddessen ihr eigenes WLAN. Abhängig vom Chip.
    - Berechtigung `NEARBY_WIFI_DEVICES` ab Android 13, darunter Standort.
@@ -203,3 +204,5 @@ Details und Messwerte stehen in den ADRs 0006 bis 0011.
 22.10.2026: Paket 3.7 (ADR 0022). Gezielte Übernahme in die Galerie: Die Auswahl startet leer, „Alle“ und „Nichts“ wählen aus. Kopiert wird die gespeicherte Space-Datei nach `Pictures/Emberlight/<Space-Name>`, jede Kopie wird per SHA-256 geprüft. Videos gehen in denselben Ordner (`Pictures/` ist für Videos zulässig). Die Übernahme läuft im Hintergrund mit Benachrichtigung und wartet bei einer Löschung auf die laufende Datei. Kopien in der Galerie bleiben bei der Löschung des Space unberührt.
 
 25.10.2026: Konzept für Meilenstein 4 (Netz, Hotspot, Gast-Modus, Stufenmodell, Browser-Grenze, Profil) in [KONZEPT-M4.md](KONZEPT-M4.md). Nutzervorgaben vom selben Tag. Die mit „überholt“, „präzisiert“ oder „offen“ markierten Stellen oben verweisen dorthin. Der Text bleibt zur Nachvollziehbarkeit stehen.
+
+Paket 4.2: Hotspot-Modus beim Gastgeber ist umgesetzt, Gerätetests stehen aus ([ADR 0024](adr/0024-hotspot-mode.md)).

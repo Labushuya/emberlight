@@ -132,6 +132,27 @@ class SpaceServerServiceTest {
         }
 
     @Test
+    fun aStopOfAnInterruptedSpaceEndsItInTheDatabase() =
+        runBlocking {
+            val now = System.currentTimeMillis()
+            seedActive(startedAt = now - 10 * MINUTE, expiresAt = now + HOUR)
+            val service = create()
+
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 1)
+
+            awaitTrue { Shadows.shadowOf(service).isStoppedBySelf }
+            assertEquals(
+                SpaceStatus.ENDED.name,
+                SpacesDatabase
+                    .shared(context)
+                    .spaces()
+                    .find(spaceId.value)
+                    ?.status,
+            )
+            assertEquals(0, serverStarts)
+        }
+
+    @Test
     fun aRestartWithoutAStoredRunNeverEntersTheForeground() =
         runBlocking {
             var foregroundCalls = 0
@@ -227,6 +248,24 @@ class SpaceServerServiceTest {
                     ?.endedAt,
             )
             assertEquals(0, serverStarts)
+        }
+
+    @Test
+    fun removingTheTaskOrUnbindingDoesNotEndTheSpace() =
+        runBlocking {
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId), 0, 1)
+            awaitState<RunState.Running>()
+
+            service.onTaskRemoved(null)
+            service.onUnbind(null)
+
+            assertTrue(SpaceServerService.runState.value is RunState.Running)
+            assertTrue(locks.cpuHeld)
+            // Der Zustand gilt prozessweit: Der Space endet, damit die folgenden Tests frei starten.
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
+            awaitLocksReleased()
         }
 
     /** Ein aktiver Space in der Datenbank, wie ihn der Start über die Oberfläche hinterlässt. */

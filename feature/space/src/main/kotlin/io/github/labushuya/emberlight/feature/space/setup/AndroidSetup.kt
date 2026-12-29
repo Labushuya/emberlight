@@ -6,10 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.location.LocationManagerCompat
 
 /**
  * Speicher der Einrichtung: Selbstbestätigung der Hersteller-Freigabe und die Frage, ob eine Berechtigung schon einmal
@@ -81,6 +83,18 @@ class AndroidSetupEnvironment(
 
     override val oemConfirmed: Boolean
         get() = store.oemConfirmed()
+
+    override val hotspotSupported: Boolean
+        get() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)
+
+    override val hotspotPermissionGranted: Boolean
+        get() = granted(SetupPermissions.hotspot(Build.VERSION.SDK_INT).first())
+
+    override val locationEnabled: Boolean
+        get() {
+            val manager = context.getSystemService(LocationManager::class.java) ?: return false
+            return LocationManagerCompat.isLocationEnabled(manager)
+        }
 
     override fun wasAsked(permission: String): Boolean = store.wasAsked(permission)
 

@@ -14,6 +14,8 @@ android {
 dependencies {
     // Space-Domäne und Speicher (ADR 0014). Der Server ruft nur deren öffentliche Typen auf.
     implementation(project(":share:space"))
+    // Hotspot des Gastgebers (Paket 4.2). Seine Typen stehen im Zustand des Betriebs, den die Oberfläche liest.
+    api(project(":share:network"))
     // Eingebetteter Server (ADR 0012, ADR 0013). Nur CIO, keine weiteren Engines. partial-content für Range-Antworten.
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)

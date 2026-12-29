@@ -7,11 +7,13 @@ import io.ktor.server.engine.applicationEnvironment
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.routing.Route
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -89,7 +91,10 @@ class KtorLocalServer(
                         .first { it.type == ConnectorType.HTTP }
                         .port
                 } catch (failure: Throwable) {
-                    server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
+                    // Auch nach einem Abbruch muss der Port frei werden. Der Abbruch wird danach weitergereicht.
+                    withContext(NonCancellable) {
+                        server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
+                    }
                     throw failure
                 }
             // Erst nach dem Start steht der Port fest. Davor ist jede Anfrage mit 403 abgewiesen.

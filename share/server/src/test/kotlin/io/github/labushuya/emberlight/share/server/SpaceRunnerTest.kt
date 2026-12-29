@@ -1,9 +1,15 @@
 package io.github.labushuya.emberlight.share.server
 
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
+import io.github.labushuya.emberlight.share.network.HotspotFailure
+import io.github.labushuya.emberlight.share.network.HotspotState
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.run.ActiveSpan
 import io.github.labushuya.emberlight.share.space.run.MemoryRunBeatStore
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
+import io.github.labushuya.emberlight.share.space.run.RunBeat
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunPolicy
 import kotlinx.coroutines.CancellationException
@@ -39,6 +45,96 @@ class SpaceRunnerTest {
     private val otherWifi = WifiAddress("10.0.0.7", 24, gateway = "10.0.0.1")
     private val spaceId = SpaceId.generate()
     private val expires = START + HOUR
+
+    @Test
+    fun aStopOfAnInterruptedSpaceEndsItWithoutServerOrHotspot() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.host.modes[spaceId] = HostMode.HOTSPOT
+            env.beats.save(RunBeat(spaceId, START, 0L, START, 0L, FIXED_PORT))
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId to clock.wallMillis()), env.host.ended)
+            assertEquals(1, env.host.pauses.size)
+            assertEquals(1, env.host.expiryCancelled.size)
+            assertEquals(1, env.host.alertDismissals)
+            assertNull(env.beats.load())
+            assertTrue(env.servers.isEmpty())
+            assertEquals(0, env.host.hotspotStarts)
+            assertEquals(RunState.Idle, env.state.value)
+            assertTrue(env.host.idles > 0)
+        }
+
+    @Test
+    fun aSecondStopOfAnInterruptedSpaceDoesNothing() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(1, env.host.ended.size)
+        }
+
+    @Test
+    fun aStopAfterTheEndTimePassedDuringTheInterruptionEndsAtThatTime() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(expiresAtMillis = START - 1)
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId to START - 1), env.host.ended)
+        }
+
+    @Test
+    fun aDestroyedServiceNeverEndsAnInterruptedSpace() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertTrue(env.host.ended.isEmpty())
+        }
+
+    @Test
+    fun aStopOfAQueuedStartThatDiedRevertsItToDraft() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.host.queued = spaceId
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+
+            assertEquals(listOf(spaceId), env.host.aborted)
+            assertTrue(env.host.ended.isEmpty())
+            assertNull(env.host.queued)
+        }
+
+    @Test
+    fun aStopRightAfterResumeEndsTheSpaceOnce() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Start(spaceId, port = 0, resume = true))
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+
+            assertEquals(1, env.host.ended.size)
+            assertEquals(1, env.servers.single().stops)
+            assertEquals(RunState.Idle, env.state.value)
+        }
 
     @Test
     fun theFixedPortOfTheSpaceIsUsedAndNotSavedAgain() =
@@ -603,6 +699,28 @@ class SpaceRunnerTest {
                     .single()
                     .state.value,
             )
+            assertEquals(listOf(spaceId), env.host.aborted)
+        }
+
+    @Test
+    fun aCancelWhileOpeningTheFixedPortRethrowsAndNeverFallsBackToAnotherPort() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup().copy(port = FIXED_PORT)
+            env.cancelledPort = FIXED_PORT
+
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            assertTrue("Der Abbruch muss den Verarbeiter beenden.", checkNotNull(env.runJob).isCancelled)
+            assertFalse("Ein Abbruch darf keinen Lauf starten.", env.state.value is RunState.Running)
+            val server = env.servers.single()
+            assertEquals(
+                "Nach einem Abbruch darf kein Ausweichport versucht werden.",
+                listOf(FIXED_PORT),
+                server.requestedPorts,
+            )
+            assertEquals(ServerState.Stopped, server.state.value)
             assertEquals(listOf(spaceId), env.host.aborted)
         }
 
@@ -1294,6 +1412,174 @@ class SpaceRunnerTest {
         )
 
     /** Umgebung eines Tests: Verarbeiter, Fakes und ein kleiner Zustandsspiegel. */
+    private fun hotspotRunning(passphrase: String = "geheim123") =
+        HotspotState.Running(
+            HotspotCredentials("Testnetz", passphrase, HotspotEncryption.WPA2),
+            HotspotAddress("ap0", "192.168.43.1", 24),
+        )
+
+    private fun TestScope.hotspotEnv(prepare: Env.() -> Unit = {}): Env {
+        val env = Env(this)
+        env.setup = persistedSetup()
+        env.prepare()
+        env.submit(RunCommand.Start(spaceId, port = 0, mode = HostMode.HOTSPOT))
+        runCurrent()
+        return env
+    }
+
+    @Test
+    fun aHotspotStartNeedsNoWifiAndBindsToTheHotspotSubnet() =
+        runTest {
+            val env = hotspotEnv { wifiNow = null }
+
+            val running = env.state.value as RunState.Running
+            assertEquals("192.168.43.1", running.address.ipv4)
+            assertEquals("geheim123", running.hotspot?.passphrase)
+            assertFalse(running.ownWifiLost)
+            assertEquals(HostMode.HOTSPOT, env.host.modes[spaceId])
+            assertFalse(running.toString().contains("geheim123"))
+        }
+
+    @Test
+    fun aFailedHotspotRevertsTheDraftAndNeverFallsBackToWifi() =
+        runTest {
+            val env = hotspotEnv { host.hotspotResult = HotspotState.Failed(HotspotFailure.NO_CHANNEL) }
+
+            assertEquals(RunState.Idle, env.state.value)
+            assertEquals(listOf(RunEvent.HotspotFailed(spaceId, HotspotFailure.NO_CHANNEL)), env.host.events)
+            assertEquals(listOf(spaceId), env.host.aborted)
+            assertTrue(env.servers.isEmpty())
+        }
+
+    @Test
+    fun aLostHotspotPausesAndARestartShowsNewCredentials() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+            val paused = env.state.value as RunState.Paused
+            assertEquals(PauseCause.HOTSPOT_LOST, paused.cause)
+            assertTrue(RunEvent.HotspotLost in env.host.events)
+
+            val dismissedBefore = env.host.hotspotAlertDismissals
+            env.host.hotspotResult = hotspotRunning("anders456")
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+            assertEquals(dismissedBefore + 1, env.host.hotspotAlertDismissals)
+
+            val running = env.state.value as RunState.Running
+            assertEquals("anders456", running.hotspot?.passphrase)
+            assertTrue(running.hotspotRestarted)
+        }
+
+    @Test
+    fun aFailedRestartKeepsTheSpacePausedWithTheReason() =
+        runTest {
+            val env = hotspotEnv()
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+
+            val dismissedBefore = env.host.hotspotAlertDismissals
+            env.host.hotspotResult = HotspotState.Failed(HotspotFailure.INCOMPATIBLE_MODE)
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+            // Der Ausfall gilt weiter, der Hinweis bleibt stehen.
+            assertEquals(dismissedBefore, env.host.hotspotAlertDismissals)
+
+            val paused = env.state.value as RunState.Paused
+            assertEquals(HotspotFailure.INCOMPATIBLE_MODE, paused.hotspotFailure)
+        }
+
+    @Test
+    fun losingTheOwnWifiIsOnlyAHint() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.wifiFlow.emit(null)
+            runCurrent()
+            assertTrue((env.state.value as RunState.Running).ownWifiLost)
+
+            env.wifiFlow.emit(WIFI)
+            runCurrent()
+            assertFalse((env.state.value as RunState.Running).ownWifiLost)
+            assertEquals(0, env.servers.single().stops)
+        }
+
+    @Test
+    fun theHotspotStaysForTheGraceAndThenStops() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+            assertEquals(0, env.host.hotspotStops)
+
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+            runCurrent()
+            assertEquals(1, env.host.hotspotStops)
+        }
+
+    @Test
+    fun theEndOfTheServiceStopsTheHotspot() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertEquals(1, env.host.hotspotStops)
+        }
+
+    @Test
+    fun aRestartAfterProcessDeathNeitherOpensAHotspotNorSwitchesToWifi() =
+        runTest {
+            val env = hotspotEnv()
+
+            env.restartRunner(this).submit(RunCommand.Restart)
+            runCurrent()
+
+            assertEquals(1, env.host.hotspotStarts)
+            assertEquals(1, env.servers.size)
+            assertTrue(RunEvent.Interrupted in env.host.events)
+        }
+
+    @Test
+    fun aCancellationWhileOpeningTheServerIsPassedOn() =
+        runTest {
+            val env = hotspotEnv { host.cancelOpen = true }
+
+            assertEquals(true, env.runJob?.isCancelled)
+            assertEquals(listOf(spaceId), env.host.aborted)
+            assertEquals(1, env.host.hotspotStops)
+        }
+
+    @Test
+    fun aCancellationWhileStoppingForAPauseIsPassedOnAndReleases() =
+        runTest {
+            val env = hotspotEnv()
+            env.servers.single().cancelStop = true
+
+            env.host.hotspot.value = HotspotState.Lost
+            runCurrent()
+
+            assertEquals(true, env.runJob?.isCancelled)
+            assertEquals(1, env.host.released)
+        }
+
+    @Test
+    fun aCancellationWhileClosingIsPassedOnAndReleases() =
+        runTest {
+            val env = hotspotEnv()
+            env.servers.single().cancelStop = true
+
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertEquals(true, env.runJob?.isCancelled)
+            assertEquals(1, env.host.released)
+        }
+
     private inner class Env(
         testScope: TestScope,
     ) {
@@ -1306,6 +1592,9 @@ class SpaceRunnerTest {
 
         /** Ein Port, der belegt ist: Bindung schlägt fehl. */
         var busyPort: Int? = null
+
+        /** Auf diesem Port kommt der Abbruch des Dienstes während des Öffnens an. */
+        var cancelledPort: Int? = null
         var inviteRenewed: Boolean = false
         private val stateFlow = MutableStateFlow<RunState>(RunState.Idle)
         val state: StateFlow<RunState> get() = stateFlow.asStateFlow()
@@ -1398,7 +1687,52 @@ class SpaceRunnerTest {
         override suspend fun openServer(
             setup: ServerSetup,
             closure: SpaceClosure,
-        ): OpenedServer = OpenedServer(env.newServer(), release = {}, inviteRenewed = env.inviteRenewed)
+        ): OpenedServer {
+            if (cancelOpen) throw CancellationException("Dienst beendet.")
+            return OpenedServer(env.newServer(), release = { released++ }, inviteRenewed = env.inviteRenewed)
+        }
+
+        var cancelOpen = false
+        var released = 0
+
+        val hotspot = MutableStateFlow<HotspotState>(HotspotState.Off)
+        var hotspotResult: HotspotState = hotspotRunning()
+        var hotspotStarts = 0
+        var hotspotStops = 0
+        var hotspotAlertDismissals = 0
+        var alertDismissals = 0
+
+        override fun dismissAlert() {
+            alertDismissals++
+        }
+
+        override fun dismissHotspotAlert() {
+            hotspotAlertDismissals++
+        }
+
+        val modes = mutableMapOf<SpaceId, HostMode>()
+
+        override suspend fun startHotspot(): HotspotState {
+            hotspotStarts++
+            hotspot.value = hotspotResult
+            return hotspotResult
+        }
+
+        override fun stopHotspot() {
+            hotspotStops++
+            hotspot.value = HotspotState.Off
+        }
+
+        override fun hotspotState(): StateFlow<HotspotState> = hotspot
+
+        override fun rememberMode(
+            spaceId: SpaceId,
+            mode: HostMode,
+        ) {
+            modes[spaceId] = mode
+        }
+
+        override fun savedMode(spaceId: SpaceId): HostMode = modes[spaceId] ?: HostMode.EXISTING_WIFI
 
         override fun currentWifi(): WifiAddress? = env.wifiNow
 
@@ -1495,6 +1829,8 @@ class SpaceRunnerTest {
         private val startCount = AtomicInteger()
         private val stopCount = AtomicInteger()
         var refuseStarts = false
+        var cancelStop = false
+        val requestedPorts = mutableListOf<Int>()
         val starts: Int get() = startCount.get()
         val stops: Int get() = stopCount.get()
 
@@ -1502,8 +1838,10 @@ class SpaceRunnerTest {
 
         override suspend fun start(config: ServerConfig): Int {
             startCount.incrementAndGet()
+            requestedPorts += config.port
             if (env.failStart || refuseStarts) throw IllegalStateException("Bindung verweigert")
             if (config.port != 0 && config.port == env.busyPort) throw IllegalStateException("Port belegt")
+            if (config.port != 0 && config.port == env.cancelledPort) throw CancellationException("Dienst beendet.")
             val port = if (config.port != 0) config.port else FAKE_PORT
             running.value = ServerState.Running(port)
             return port
@@ -1511,6 +1849,7 @@ class SpaceRunnerTest {
 
         override suspend fun stop() {
             stopCount.incrementAndGet()
+            if (cancelStop) throw CancellationException("Dienst beendet.")
             running.value = ServerState.Stopped
         }
     }

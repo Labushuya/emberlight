@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.labushuya.emberlight.share.network.HotspotFailure
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -47,6 +49,10 @@ data class SpaceRunningUiState(
     val invite: String? = null,
     /** Der Start dieses Space wartet auf den Nachlauf des vorigen (bis zu 60 s). Der Server läuft dann noch nicht. */
     val startQueued: Boolean = false,
+    /** Der Hotspot ließ sich für diesen Space nicht öffnen. */
+    val hotspotFailure: HotspotFailure? = null,
+    /** Netzart des letzten Starts dieses Space. */
+    val savedMode: HostMode = HostMode.EXISTING_WIFI,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -147,10 +153,24 @@ class SpaceRunningViewModel
                         startQueued = queued,
                     )
                 }
+            val network =
+                combine(SpaceServerService.hotspotFailure, SpaceServerService.runState) { failure, _ ->
+                    failure?.takeIf { it.spaceId == id }?.failure to controller.savedMode(id)
+                }
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
-            return combine(base, runs.observeParticipants(id), hostActions.changes()) { state, participants, _ ->
-                state.copy(participants = participants, invite = inviteFor(state.runState, id))
+            return combine(
+                base,
+                runs.observeParticipants(id),
+                hostActions.changes(),
+                network,
+            ) { state, participants, _, (failure, mode) ->
+                state.copy(
+                    participants = participants,
+                    invite = inviteFor(state.runState, id),
+                    hotspotFailure = failure,
+                    savedMode = mode,
+                )
             }
         }
 
@@ -241,9 +261,27 @@ class SpaceRunningViewModel
         /** Setzt einen unterbrochenen Space fort. Scheitert der Start, bleibt der Space aktiv und die Oberfläche sagt es. */
         fun resume() {
             val id = state.value.record?.id ?: spaceId ?: return
+            resume(controller.savedMode(id))
+        }
+
+        /** Fortsetzen in der ausdrücklich gewählten Netzart. */
+        fun resume(mode: HostMode) {
+            val id = state.value.record?.id ?: spaceId ?: return
             viewModelScope.launch {
-                resumeFailure.value = starter.resume(id).takeUnless { it == StartOutcome.Started }
+                resumeFailure.value = starter.resume(id, mode).takeUnless { it == StartOutcome.Started }
             }
+        }
+
+        /** Startet den Entwurf nach einem gescheiterten Hotspot-Start neu, in der gewählten Netzart. */
+        fun startAgain(mode: HostMode) {
+            val id = state.value.record?.id ?: spaceId ?: return
+            viewModelScope.launch {
+                resumeFailure.value = starter.start(id, mode).takeUnless { it == StartOutcome.Started }
+            }
+        }
+
+        fun restartHotspot() {
+            controller.restartHotspot()
         }
 
         /** Der Hinweis zur Pause ist gesehen. */

@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.run.SpaceStarter
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.SpaceEntity
@@ -125,6 +126,7 @@ class SpaceSetupViewModelTest {
             seed()
             wifi = null
             val vm = viewModel(id)
+            vm.selectMode(HostMode.EXISTING_WIFI)
             var started = false
 
             vm.start { started = true }
@@ -155,6 +157,7 @@ class SpaceSetupViewModelTest {
             seed()
             wifi = null
             val vm = viewModel(id)
+            vm.selectMode(HostMode.EXISTING_WIFI)
             vm.start {}
             awaitTrue { vm.state.value.outcome != null }
 
@@ -163,8 +166,56 @@ class SpaceSetupViewModelTest {
             assertNull(vm.state.value.outcome)
         }
 
-    private fun viewModel(spaceId: SpaceId?): SpaceSetupViewModel {
-        val handle = SavedStateHandle(listOfNotNull(spaceId?.let { "id" to it.value }).toMap())
+    @Test
+    fun theHotspotIsTheDefaultAndTheChoiceSurvivesARefresh() {
+        val vm = viewModel(id, startMode = true)
+        val env = FakeEnvironment(sdkInt = 34, targetSdk = 34, localNetworkGranted = true)
+
+        vm.refresh(env)
+        assertEquals(HostMode.HOTSPOT, vm.state.value.mode)
+
+        vm.selectMode(HostMode.EXISTING_WIFI)
+        vm.refresh(env)
+        assertEquals(HostMode.EXISTING_WIFI, vm.state.value.mode)
+        assertTrue(
+            vm.state.value.items
+                .none { it.kind == CheckKind.HOTSPOT_PERMISSION },
+        )
+    }
+
+    @Test
+    fun aDeniedHotspotPermissionBlocksOnlyTheHotspot() {
+        val vm = viewModel(id, startMode = true)
+        val env =
+            FakeEnvironment(sdkInt = 34, targetSdk = 34, localNetworkGranted = true, hotspotPermissionGranted = false)
+
+        vm.refresh(env)
+        assertTrue(vm.state.value.gate.blocked)
+
+        vm.selectMode(HostMode.EXISTING_WIFI)
+        assertFalse(vm.state.value.gate.blocked)
+    }
+
+    @Test
+    fun aDeviceWithoutHotspotOffersTheExistingWifi() {
+        val vm = viewModel(id, startMode = true)
+
+        vm.refresh(
+            FakeEnvironment(sdkInt = 34, targetSdk = 34, localNetworkGranted = true, hotspotSupported = false),
+        )
+
+        assertEquals(HostMode.EXISTING_WIFI, vm.state.value.mode)
+        assertFalse(vm.state.value.hotspotSupported)
+    }
+
+    private fun viewModel(
+        spaceId: SpaceId?,
+        startMode: Boolean = false,
+    ): SpaceSetupViewModel {
+        val handle =
+            SavedStateHandle(
+                listOfNotNull(spaceId?.let { "id" to it.value }, "startMode" to startMode).toMap(),
+            )
         val starter =
             SpaceStarter(
                 context = context,
@@ -210,6 +261,8 @@ class SpaceSetupViewModelTest {
         override val backgroundRestricted: Boolean = false,
         override val standbyRestricted: Boolean = false,
         override val oemConfirmed: Boolean = false,
+        override val hotspotSupported: Boolean = true,
+        override val hotspotPermissionGranted: Boolean = true,
     ) : SetupEnvironment {
         override fun wasAsked(permission: String): Boolean = false
 
