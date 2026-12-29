@@ -512,6 +512,13 @@ class SpaceVault internal constructor(
             outcome
         }
 
+    /**
+     * Token-Hash eines Teilnehmers dieses Space für den Nachweis des Gastgebers (ADR 0027), auch nach dem Entfernen: Die
+     * Seite soll den Gastgeber erkennen und dann erfahren, dass ihre Sitzung nicht mehr gilt.
+     */
+    suspend fun proofKey(id: ParticipantId): String? =
+        participants.findById(id.value)?.takeIf { it.spaceId == storage.spaceId.value }?.tokenHash
+
     /** Aktive Zugangsschlüssel für die Zugriffsprüfung. Entfernte fehlen. */
     suspend fun credentials(): List<Credential> = roster.activeCredentials()
 

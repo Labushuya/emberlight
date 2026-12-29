@@ -131,6 +131,11 @@ fun spaceRoutes(
                 )
             }
 
+            post("/host-proof") {
+                call.routeTemplate(HOST_PROOF_PATH)
+                call.handleHostProof(access)
+            }
+
             post("/join") {
                 call.routeTemplate(JOIN_PATH)
                 call.handleJoin(access)

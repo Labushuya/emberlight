@@ -159,9 +159,23 @@ class GuestSiteTest {
 
     @Test
     fun stylesheetAndScriptsUseNoExternalSources() {
-        (scripts() + File(assetDir, "guest.css")).forEach { file ->
+        // sha256.js ist unverändert übernommen (Test unten). Die eine Adresse steht in ihrem Kopfkommentar.
+        (scripts().filterNot { it.name == "sha256.js" } + File(assetDir, "guest.css")).forEach { file ->
             assertFalse("${file.name} lädt extern", Regex("https?://").containsMatchIn(file.readText()))
         }
+    }
+
+    @Test
+    fun theHashLibraryIsTheUnchangedUpstreamFileWithItsLicense() {
+        // js-sha256 0.11.1, `src/sha256.js` aus dem npm-Paket. Jede Änderung muss hier bewusst nachgezogen werden.
+        val bytes = File(assetDir, "sha256.js").readText().replace("\r\n", "\n").toByteArray(Charsets.UTF_8)
+        val hash =
+            java.security.MessageDigest
+                .getInstance("SHA-256")
+                .digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        assertEquals("2db6c8e554fbee14672368a0d7551a8ddd841ee96c91526eb7987a0179cfc717", hash)
+        assertTrue(File("src/main/assets/licenses/js-sha256_MIT.txt").readText().contains("MIT License"))
     }
 
     @Test

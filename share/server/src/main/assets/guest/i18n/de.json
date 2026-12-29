@@ -153,5 +153,7 @@
   "uploadAnnouncePaused": "Pausiert: {name}",
   "uploadAnnouncePausedAll": "Uploads pausiert",
   "uploadAnnounceResumed": "{name} wird ab {percent} % fortgesetzt",
-  "uploadErrorUnreadable": "Die Datei lässt sich nicht mehr lesen. Bitte wähle sie neu aus."
+  "uploadErrorUnreadable": "Die Datei lässt sich nicht mehr lesen. Bitte wähle sie neu aus.",
+  "hostUnproven": "Dieses Gerät konnte nicht nachweisen, dass es dein Gastgeber ist. Deshalb sendet die Seite nichts – weder deine Anmeldung noch Dateien. Prüfe, ob du im richtigen WLAN bist, oder scanne den QR-Code des Gastgebers neu.",
+  "uploadErrorUnproven": "Nicht gesendet: Die Gegenstelle ist nicht nachweislich dein Gastgeber."
 }

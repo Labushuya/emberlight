@@ -176,7 +176,8 @@ internal fun Application.installEmberlightModule(
     }
     intercept(ApplicationCallPipeline.Setup) {
         // Nach dem Ablauf antwortet jede Anfrage mit 410, auch ohne gültigen Schlüssel. Der Betrieb stoppt danach (ADR 0017).
-        if (!context.isPublicSite() && env.closure.isClosed()) {
+        // Der Nachweis bleibt im Nachlauf erreichbar, sonst erführe die Seite das Ende nie: Sie fragt erst mit Token weiter.
+        if (!context.isPublicSite() && context.request.path() != HOST_PROOF_PATH && env.closure.isClosed()) {
             env.closure.onClosedRequest()
             val endedAt = env.closure.endedAtMillis()
             val extra =
@@ -240,7 +241,8 @@ private suspend fun ApplicationCall.refuseBusy() {
 internal fun ApplicationCall.isInviteRequest(): Boolean =
     request.local.method == HttpMethod.Post && request.path() in INVITE_PATHS
 
-private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_PREVIEW_PATH)
+// Ohne Schlüssel erreichbar, mit denselben Grenzen: Beitritt, Vorschau und Nachweis des Gastgebers (ADR 0027).
+private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_PREVIEW_PATH, HOST_PROOF_PATH)
 
 /** Gäste-Seite und ihre Dateien. Ohne Zugriffsprüfung, weil die Dateien keine Daten des Space enthalten (ADR 0018). */
 internal fun ApplicationCall.isPublicSite(): Boolean =

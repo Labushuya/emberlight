@@ -153,5 +153,7 @@
   "uploadAnnouncePaused": "Paused: {name}",
   "uploadAnnouncePausedAll": "Uploads paused",
   "uploadAnnounceResumed": "{name} resumes at {percent} %",
-  "uploadErrorUnreadable": "The file can no longer be read. Please choose it again."
+  "uploadErrorUnreadable": "The file can no longer be read. Please choose it again.",
+  "hostUnproven": "This device could not prove that it is your host, so the page sends nothing: neither your session nor files. Check that you are on the right Wi-Fi, or scan the host's QR code again.",
+  "uploadErrorUnproven": "Not sent: the other end has not proven to be your host."
 }

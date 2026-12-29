@@ -37,6 +37,7 @@ internal object GuestSite {
             "/" to ("index.html" to HTML),
             "/guest.css" to ("guest.css" to CSS),
             "/guest-check.js" to ("guest-check.js" to JS),
+            "/sha256.js" to ("sha256.js" to JS),
             "/guest-core.js" to ("guest-core.js" to JS),
             "/guest-space.js" to ("guest-space.js" to JS),
             "/guest-upload.js" to ("guest-upload.js" to JS),

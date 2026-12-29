@@ -241,6 +241,27 @@ internal class BrowserScene(
         return id
     }
 
+    private var impostor: ImpostorServer? = null
+
+    /** Anfragen, die bei falschen Gegenstellen ankamen. */
+    val impostorRequests = mutableListOf<String>()
+
+    /** Ersetzt den Server unter derselben Adresse durch eine falsche Gegenstelle. */
+    fun startImpostor() {
+        stopServer()
+        impostor = ImpostorServer(host, port)
+    }
+
+    /** Beendet die falsche Gegenstelle und startet den echten Server wieder. */
+    fun stopImpostor() {
+        impostor?.let {
+            it.close()
+            impostorRequests += it.requests
+        }
+        impostor = null
+        start()
+    }
+
     /** Prüfsummen der gespeicherten Dateien aller Medien. */
     fun storedHashes(): Set<String> =
         runBlocking {

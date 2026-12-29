@@ -348,6 +348,46 @@ class GuestBrowserTest {
         }
     }
 
+    @Test
+    fun aWrongOtherEndGetsNeitherTokenNorFile() {
+        val files = folder.newFolder("proof-files")
+        val big = File(files, "video.mp4").also { writeVideo(it, 9, seed = 4) }
+        val small = File(files, "foto.jpg").also { it.writeBytes(BrowserScene.jpeg(0x3366CC)) }
+        var token = ""
+        runScenario(
+            file = "proof.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+            verify = { scene ->
+                val seen = scene.impostorRequests
+                assertTrue(
+                    "Die falsche Gegenstelle wurde gefragt",
+                    seen.any { it.startsWith("POST /api/v1/host-proof") },
+                )
+                val others =
+                    seen.filterNot {
+                        it.startsWith(
+                            "POST /api/v1/host-proof",
+                        ) || it.startsWith("GET /favicon")
+                    }
+                assertEquals("Nur die Frage nach dem Nachweis", emptyList<String>(), others)
+                assertTrue("Kein Token", seen.none { it.contains(token) || it.contains("Authorization", true) })
+            },
+        ) { scene ->
+            val lena = scene.join("Lena")
+            token = lena.token
+            mapOf(
+                "session" to session(scene, lena),
+                "fixtures" to
+                    buildJsonObject {
+                        put("video", big.absolutePath)
+                        put("foto", small.absolutePath)
+                    },
+            )
+        }
+    }
+
     /** Ein MP4 aus Zufallsbytes ohne Standortangaben, stückweise geschrieben. */
     private fun writeVideo(
         target: File,
@@ -581,6 +621,8 @@ internal class NodeBrowserRun(
                     "fill-storage" -> scene.fillStorage()
                     "stop-server" -> scene.stopServer()
                     "start-server" -> scene.start()
+                    "start-impostor" -> scene.startImpostor()
+                    "stop-impostor" -> scene.stopImpostor()
                     "add-photo" -> scene.addPhoto()
                     else -> error("unbekannte Steuerung: $name")
                 }

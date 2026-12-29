@@ -75,6 +75,7 @@
     busy: "uploadErrorBusy",
     bad_filename: "uploadErrorFilename",
     unreadable: "uploadErrorUnreadable",
+    host_unproven: "uploadErrorUnproven",
     too_many_open_uploads: "uploadErrorBusy"
   };
 
@@ -439,6 +440,29 @@
     }
     item.state = ST.UPLOADING;
     item.sent = 0;
+    var run = { token: session.token };
+    item.run = run;
+    renderRow(item);
+    // Vor jedem Upload eine frische Frage an den Gastgeber (ADR 0027).
+    proveThen(item, run, true, function () {
+      sendWhole(item, session);
+    });
+  }
+
+  function proveThen(item, run, fresh, next) {
+    core.proveHost(run.token, fresh).then(
+      function () {
+        if (item.run === run) next();
+      },
+      function (failure) {
+        if (item.run !== run) return;
+        if (failure && failure.unproven) fail(item, "host_unproven");
+        else onNetworkFailure(item);
+      }
+    );
+  }
+
+  function sendWhole(item, session) {
     var xhr = new XMLHttpRequest();
     item.xhr = xhr;
     xhr.open("POST", "/api/v1/media", true);
@@ -464,7 +488,6 @@
       onNetworkFailure(item);
     };
     xhr.ontimeout = xhr.onerror;
-    renderRow(item);
     try {
       xhr.send(item.file);
     } catch (ignored) {
@@ -479,6 +502,12 @@
    * Eine Anfrage eines Laufs. `run` wechselt bei Abbruch, Pause und Neustart, verspätete Antworten werden dann ignoriert.
    */
   function request(item, run, options, onload) {
+    proveThen(item, run, options.fresh === true, function () {
+      transmit(item, run, options, onload);
+    });
+  }
+
+  function transmit(item, run, options, onload) {
     var xhr = new XMLHttpRequest();
     item.xhr = xhr;
     xhr.open(options.method, options.url, true);
@@ -512,7 +541,7 @@
     item.sent = item.offset;
     renderRow(item);
     var body = JSON.stringify({ name: item.name, size: item.size, fingerprint: item.fingerprint });
-    var options = { method: "POST", url: "/api/v1/uploads", type: "application/json", body: body, timeout: REQUEST_TIMEOUT_MS };
+    var options = { method: "POST", url: "/api/v1/uploads", type: "application/json", body: body, timeout: REQUEST_TIMEOUT_MS, fresh: true };
     request(item, run, options, function (xhr, data) {
       if (xhr.status === 200 && ID_PATTERN.test(data.uploadId) && data.offset >= 0 && data.offset <= item.size) {
         // Steht beim Gastgeber schon etwas, ist es ein Fortsetzen (auch nach dem Neuladen der Seite).
@@ -731,6 +760,7 @@
   }
 
   function onNetworkFailure(item) {
+    core.distrust();
     if (item.networkRetries >= NETWORK_BACKOFF_MS.length) {
       fail(item, "network");
       // Die Abfrage merkt so den Verlust. Kommt die Verbindung zurück, ruft sie connectionBack() auf.
@@ -982,7 +1012,7 @@
         clearTimer(item);
         item.state = ST.WAITING;
         renderRow(item);
-      } else if (item.state === ST.FAILED && item.reason === "network") {
+      } else if (item.state === ST.FAILED && (item.reason === "network" || item.reason === "host_unproven")) {
         requeue(item);
         resumed = true;
       }

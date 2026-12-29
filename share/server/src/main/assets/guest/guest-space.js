@@ -315,6 +315,7 @@
   /** Öffnet die Space-Ansicht für eine Sitzung. Der Aufrufer zeigt die Statuszeile. */
   function open(session) {
     stopTimers();
+    core.trust(session);
     state.session = session;
     state.active = true;
     state.ended = false;
