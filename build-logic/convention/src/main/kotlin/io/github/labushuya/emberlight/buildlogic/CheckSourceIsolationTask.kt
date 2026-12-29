@@ -5,6 +5,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
@@ -17,6 +18,14 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
     /** Tokens, die im Quelltext des geschützten Moduls nicht vorkommen dürfen. */
     @get:Input
     abstract val forbiddenTokens: ListProperty<String>
+
+    /** Welche Regel verletzt ist. Steht am Ende der Meldung. */
+    @get:Input
+    abstract val rule: Property<String>
+
+    init {
+        rule.convention("Galerie-Trennung: $ISOLATION_ADR_REFERENCE. Nur lokal: CLAUDE.md (Harte Grenzen).")
+    }
 
     /** Alle zu prüfenden Dateien (Quelltext, Ressourcen, Manifest). */
     @get:InputFiles
@@ -43,9 +52,7 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
                 buildString {
                     appendLine("Verbotener Quelltext im geschützten Modul (Datei:Zeile: Token):")
                     violations.forEach { appendLine("  - $it") }
-                    append(
-                        "Galerie-Trennung: $ISOLATION_ADR_REFERENCE. Nur lokal: CLAUDE.md (Harte Grenzen).",
-                    )
+                    append(rule.get())
                 },
             )
         }

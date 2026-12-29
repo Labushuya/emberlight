@@ -55,7 +55,7 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S5 | Detail, Entwurf löschen | `SpaceDetailScreen`, `SpaceDetailViewModel` | `SpaceDetailScreenTest`, `SpaceDetailViewModelTest`, `SpaceRepositoryTest` | nein | grenzt an |
 | S6 | Jeder Gastgeber-Bildschirm erreichbar, Zurück führt zurück | `SpacesNavigation`, `EmberlightApp` | **neu** `app` `EverySpaceScreenReachableTest` | nein | grenzt an (Navigation) |
 | S7 | Einrichtung: Benachrichtigung, lokales Netz, Akku, Hersteller-Einstellung | `SpaceSetupScreen`, `SetupChecks`, `OemSettings`, `AndroidSetup` | `SetupChecksTest`, `HotspotSetupChecksTest`, `AndroidSetupTest`, `OemSettingsLauncherTest`, `SpaceSetupViewModelTest`, **neu** `StoredSpaceSettingsUpgradeTest` | Gerät (Hersteller-Dialoge) | grenzt an (Berechtigungen) |
-| S8 | Starten im eigenen Hotspot, Abbruch bei Fehler | `SpaceStarter`, `SpaceRunner`, `share:network` | `SpaceStarterTest`, `SpaceRunnerTest`, `HotspotControllerTest`, `AndroidHotspotPlatformTest` | Gerät (echter Hotspot) | grenzt an (Dienst) |
+| S8 | Starten im eigenen Hotspot (einziger Netzweg, ADR 0028), Abbruch bei Fehler, Hilfe bei Fehlern | `SpaceStarter`, `SpaceRunner`, `share:network` | `SpaceStarterTest`, `SpaceRunnerTest`, `HotspotControllerTest`, `AndroidHotspotPlatformTest`, `HostFlowStateTest`, `ServerIsolationPluginTest` | Gerät (echter Hotspot) | grenzt an (Dienst) |
 | S9 | WLAN-QR-Code und Zugangsdaten des Hotspots | `HotspotSections`, `WifiQrCode` | `HotspotSectionsTest`, `WifiQrCodeTest`, `SpaceHotspot*ScreenshotTest` | nein | grenzt an |
 | S10 | Einladung als QR-Code, erneuern | `InviteQr`, `SpaceHostSections`, `share:space/invite` | `InviteQrTest`, `InviteQrFormatTwoTest`, `InviteCodecTest`, `SpaceHostInvite*ScreenshotTest` | Keystore: Gerät | grenzt an |
 | S11 | Laufender Space: Zustand, Restzeit, Speicher, Adresse | `SpaceRunningScreen`, `SpaceRunningViewModel` | `SpaceRunningUiStateTest`, `SpaceRunningViewModelTest`, `HostLiveUpdatesTest`, `SpaceRun*ScreenshotTest` | nein | grenzt an |
@@ -81,7 +81,7 @@ Diese Funktionen bekommen keine neuen Tests. Vorhandene Tests verschwinden zusam
 
 | Nr | Funktion | Wichtigste Dateien |
 |---|---|---|
-| E1 | Modus "Vorhandenes WLAN": Wahl in der Einrichtung, WLAN-Prüfung, "WLAN weg", "Neues WLAN erkannt" | `HostModeChoice`, `HostModeStore`, `WifiNetworkProvider`, `NetworkPolicy` |
+| E1 | **Entfernt (29.12.2026, ADR 0028):** Modus "Vorhandenes WLAN" mit Wahl in der Einrichtung, WLAN-Prüfung, "WLAN weg", "Neues WLAN erkannt" | früher `HostModeChoice`, `HostModeStore`, `WifiNetworkProvider`, `NetworkPolicy` |
 | E2 | Gästeseite im Browser: Beitritt, Medien ansehen, Upload, Download | `share/server/src/main/assets/guest`, `GuestSite`, `SpaceRoutes` |
 | E3 | Einladung als Link: kopieren, teilen, `#i=` | `SpaceHostSections`, `InviteCodec` |
 

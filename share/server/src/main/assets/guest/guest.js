@@ -6,9 +6,14 @@
 (function () {
   "use strict";
 
+  if (window.emberlightUnsupported) return;
+
   var core = window.emberlightGuest;
   var text = core.text;
   var INVITE_FRAGMENT = /^#i=([A-Za-z0-9_-]{43})$/;
+  var INVITE_V2_FRAGMENT = /^#e2=([A-Za-z0-9_-]{1,2048})$/;
+  // Eingebettete Ansichten (Android WebView, bekannte Apps, iOS ohne „Safari“ in der Kennung). Nur ein Hinweis.
+  var EMBEDDED_AGENT = /; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger|(iPhone|iPad|iPod)(?!.*Safari)/;
 
   // Das Einladungsgeheimnis lebt nur in dieser Variable. Es steht nie im Speicher des Browsers.
   var invite = null;
@@ -94,6 +99,7 @@
       core.space.showEnded(ended);
       return Promise.resolve(true);
     }
+    core.trust(stored);
     var run = { stored: stored, cancelled: false, clock: null };
     activeRun = run;
     run.clock = setTimeout(function () {
@@ -153,13 +159,21 @@
           return retryStored(run, attempt, "connecting");
         }
         if (status === 403) {
-          // Der Server lehnt Ort oder Adresse ab (falsches WLAN, andere Adresse). Die Sitzung bleibt.
+          // Der Server lehnt Ort oder Adresse ab (nicht im WLAN des Gastgebers, andere Adresse). Die Sitzung bleibt.
           return retryStored(run, attempt, "network");
         }
         // Alles andere ist unerwartet. Die Sitzung bleibt, die Seite prüft weiter.
         return retryStored(run, attempt, "generic");
       },
-      function () {
+      function (failure) {
+        if (failure && failure.unproven) {
+          // Mit neuer Einladung führt der Beitritt weiter. Die alte Sitzung bleibt, bis er gelingt. Gesendet wird sie nie.
+          if (failure.unproven === "unknown" && invite) {
+            document.getElementById("unproven").hidden = true;
+            return false;
+          }
+          showUnreachable();
+        }
         return retryStored(run, attempt, "connecting");
       }
     );
@@ -247,6 +261,10 @@
             accentColor: previewAccent,
             endsAt: null
           };
+          // Der Beitritt ersetzt ältere Sitzungen dieser Adresse, sonst bliebe nach dem Neuladen die alte vorn.
+          core.storedSessions().forEach(function (entry) {
+            core.forgetSession(entry.value.spaceId);
+          });
           core.saveSession(joined);
           hidePreview();
           core.space.open(joined);
@@ -291,10 +309,55 @@
     }
   }
 
+  /**
+   * Holt das Einladungsgeheimnis aus dem QR-Format 2 (ADR 0023). Liest nur den Aufbau. Die Signatur prüft die Seite nicht
+   * (ohne sicheren Kontext fehlt `crypto.subtle`), deshalb nutzt sie weder Namen noch Ende aus dem Code und nennt nichts
+   * davon geprüft. Ob das Geheimnis gilt, entscheidet der Server. `null` bei jedem abweichenden Aufbau.
+   */
+  function secretFromV2(encoded) {
+    var standard = encoded.replace(/-/g, "+").replace(/_/g, "/");
+    var data;
+    try {
+      data = window.atob(standard);
+    } catch (ignored) {
+      return null;
+    }
+    // Nur die kanonische Schreibweise.
+    if (window.btoa(data).replace(/=+$/, "") !== standard) return null;
+    var at = 0;
+    function byte() {
+      return at < data.length ? data.charCodeAt(at++) : -1;
+    }
+    function skipField(min, max) {
+      var length = byte();
+      if (length < min || length > max) return false;
+      at += length;
+      return true;
+    }
+    var wifi = byte();
+    if (wifi === 1) {
+      if (!skipField(1, 32) || !skipField(8, 63)) return null;
+      var security = byte();
+      if (security < 0 || security > 3) return null;
+    } else if (wifi !== 0) {
+      return null;
+    }
+    at += 2; // TLS-Port
+    var secret = data.substr(at, 32);
+    at += 32;
+    if (byte() !== 4) return null; // unkomprimierter P-256-Punkt
+    at += 64 + 4; // Rest des Schlüssels, Ende
+    if (!skipField(1, 80) || !skipField(0, 48)) return null;
+    if (secret.length !== 32 || at >= data.length) return null; // die Signatur muss folgen
+    return window.btoa(secret).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
   function boot() {
     var fragment = window.location.hash || "";
     var match = INVITE_FRAGMENT.exec(fragment);
     if (match) invite = match[1];
+    var second = INVITE_V2_FRAGMENT.exec(fragment);
+    if (second) invite = secretFromV2(second[1]);
     // Das Geheimnis verlässt die Adresse sofort. Es bleibt nicht in Verlauf oder Lesezeichen (ADR 0018).
     if (fragment) window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
@@ -318,6 +381,7 @@
 
     core.loadTexts().then(function () {
       core.applyTexts();
+      document.getElementById("embedded-hint").hidden = !EMBEDDED_AGENT.test(navigator.userAgent || "");
       // Eine gespeicherte Sitzung gewinnt. Ein Fragment wird dann ignoriert (ADR 0018).
       return resumeStored().then(function (resumed) {
         if (resumed) return;

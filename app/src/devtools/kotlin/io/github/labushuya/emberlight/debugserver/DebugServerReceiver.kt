@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.labushuya.emberlight.share.server.ParticipantSeed
+import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.ServerSetup
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.ParticipantId
@@ -22,6 +23,9 @@ import io.github.labushuya.emberlight.share.space.SpaceId
  * kommen auf dem Gerät nie an. Extras und Hashes erscheinen nie im Log.
  *
  * STOP beendet den Server über den Dienst.
+ *
+ * Der Server läuft wie jeder Space nur im eigenen Hotspot des Geräts (ADR 0028). STATUS liefert dem Aufrufer Adresse und
+ * Zugangsdaten als Ergebnis des Broadcasts, damit der PC beitreten kann. Sie gehen an `adb`, nie ins Log.
  */
 class DebugServerReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -31,6 +35,7 @@ class DebugServerReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_START -> start(context, intent)
             ACTION_STOP -> context.startService(SpaceServerService.stopIntent(context))
+            ACTION_STATUS -> if (isOrderedBroadcast) resultData = status(SpaceServerService.runState.value)
             else -> Log.w(TAG, "Unbekannte Aktion ignoriert.")
         }
     }
@@ -79,6 +84,26 @@ class DebugServerReceiver : BroadcastReceiver() {
         Log.i(TAG, "Debug-Server gestartet, Port $port, ${participants.size} Teilnehmer. Tokens stehen nicht im Log.")
     }
 
+    private fun status(state: RunState): String =
+        when (state) {
+            is RunState.Running -> {
+                "laeuft adresse=${state.address.ipv4}:${state.port} " +
+                    "netz=${state.hotspot.ssid} passwort=${state.hotspot.passphrase}"
+            }
+
+            is RunState.Starting -> {
+                "startet"
+            }
+
+            is RunState.Paused -> {
+                "pausiert"
+            }
+
+            RunState.Idle -> {
+                "aus"
+            }
+        }
+
     /** Ein Teilnehmer. Der Hash kommt fertig vom PC und wird hier nur übernommen. */
     private fun seed(
         role: Role,
@@ -94,6 +119,7 @@ class DebugServerReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_START = "io.github.labushuya.emberlight.DEBUG_SERVER_START"
         const val ACTION_STOP = "io.github.labushuya.emberlight.DEBUG_SERVER_STOP"
+        const val ACTION_STATUS = "io.github.labushuya.emberlight.DEBUG_SERVER_STATUS"
         const val EXTRA_PORT = "port"
         const val EXTRA_HOST_TOKEN_SHA256 = "host_token_sha256"
         const val EXTRA_GUEST_TOKEN_SHA256 = "guest_token_sha256"

@@ -62,7 +62,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
-import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.space.run.StartProblem
 
 /**
@@ -201,9 +200,7 @@ internal fun SpaceSetupScreen(
                 }
             },
             modifier = Modifier.padding(padding),
-            mode = state.mode.takeIf { viewModel.startMode },
             hotspotSupported = state.hotspotSupported,
-            onMode = viewModel::selectMode,
         )
     }
 
@@ -331,9 +328,7 @@ internal fun SpaceSetupContent(
     onOemConfirm: (Boolean) -> Unit,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
-    mode: HostMode? = null,
     hotspotSupported: Boolean = true,
-    onMode: (HostMode) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -346,14 +341,26 @@ internal fun SpaceSetupContent(
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(8.dp))
+            if (!hotspotSupported) {
+                Text(
+                    text = stringResource(R.string.space_hotspot_error_unsupported),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                return@Column
+            }
             Text(
                 text = stringResource(R.string.space_setup_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-            if (mode != null) {
-                HostModeChoice(mode = mode, hotspotSupported = hotspotSupported, onMode = onMode)
+            if (startMode) {
+                Text(
+                    text = stringResource(R.string.space_setup_network_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Spacer(Modifier.height(16.dp))
             }
             items.forEachIndexed { index, item ->
@@ -603,10 +610,6 @@ private fun outcomeText(outcome: StartOutcome): String =
         when (outcome) {
             StartOutcome.Started -> {
                 R.string.space_setup_error_ok
-            }
-
-            StartOutcome.NoWifi -> {
-                R.string.space_setup_error_no_wifi
             }
 
             StartOutcome.ServiceRefused -> {

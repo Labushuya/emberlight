@@ -69,37 +69,38 @@ To be honest: guests see the pictures in their browser and can save and pass on 
 ## How it works
 
 1. **Create a space** on the host's phone: name, lifetime, storage limit.
-2. **Start the space.** The app opens a server on the phone's Wi-Fi network and shows a QR code.
-3. **Guests scan the code** with their camera. The space opens in their browser, where they enter a display name.
+2. **Start the space.** The phone opens its own hotspot without internet, starts a server on it and shows the codes.
+3. **Guests scan twice** with their camera: first to join the host's hotspot, then the invitation. The space opens in their browser, where they enter a display name.
 4. **Guests share.** Photos and videos are uploaded and location data is removed. Everyone sees the shared view and can download.
 5. **End.** The space closes at the set time. After the retention period the media are deleted.
 
 ```mermaid
 flowchart LR
-  subgraph WLAN["Shared Wi-Fi"]
+  subgraph WLAN["Hotspot of the host's phone"]
     host["Host's phone<br/>runs the space server"]
     g1["Guest's browser"]
     g2["Guest's browser"]
   end
-  host <-->|"HTTP via the phone's Wi-Fi address"| g1
-  host <-->|"HTTP via the phone's Wi-Fi address"| g2
+  host <-->|"HTTP via the hotspot address"| g1
+  host <-->|"HTTP via the hotspot address"| g2
 ```
 
 ## Requirements and network tips
 
-- **Everyone on the same Wi-Fi.** A space needs a Wi-Fi connection with an IPv4 address. Mobile data alone is not enough. Without Wi-Fi the app says: "No Wi-Fi with an IPv4 address."
-- **Guest and company Wi-Fi often keep devices apart.** Then the phones cannot find each other. The most reliable choice is a Wi-Fi you trust, with a password.
-- **VPN and work phones.** A VPN on the guest's phone, or company policies (MDM), can prevent the connection. The server only accepts requests from the Wi-Fi network it runs on.
+- **Only the host's own network.** A space runs exclusively in the hotspot the host's phone opens itself, never in someone else's Wi-Fi, not even the one at home. Guests have to be present.
+- **Phones that cannot open their own hotspot** cannot host a space. There is no fallback.
+- **If the hotspot will not start,** try again and turn off the phone's regular hotspot (internet tethering).
+- **VPN and work phones.** A VPN on the guest's phone, or company policies (MDM), can prevent the connection.
 - **"Local network" permission.** From Android 17 on, the app asks for it. Without it the server accepts no connections.
-- **Network changes.** If the Wi-Fi or its address changes, the space pauses. If the same network comes back, it continues. Otherwise you confirm the new state, and the QR code changes.
+- **Hotspot lost.** The space pauses until you restart the hotspot. A new hotspot has new access details, so guests scan again.
 - **Battery.** Exclude emberlight from battery optimisation, otherwise Android may stop the service during the event. The app guides you there.
-- An **own Wi-Fi of the app** for places without a shared network does not exist yet (planned).
+- This describes the current source. The pre-release `v0.3.0-alpha.2` still uses an existing Wi-Fi.
 
 ## Security and privacy, honestly
 
 **Protected** (according to the source code and the tests of the project):
 
-- The server listens only on the Wi-Fi address of the host's phone, not on all networks. Requests from other networks are refused.
+- The server listens only on the address of the hotspot the phone opened itself, not on all networks. Requests from other networks are refused.
 - The invitation code sits in the link after the `#`. Browsers do not send this part to the server, and the page removes it from the address bar after reading it.
 - Each guest has their own access key. The host's phone stores only the SHA-256 hash of each key.
 - Media links are signed and expire after 10 to 30 minutes.
@@ -109,7 +110,7 @@ flowchart LR
 
 **Limits, please read:**
 
-- **The connection inside the Wi-Fi is unencrypted HTTP.** Anyone on the same Wi-Fi who can capture the traffic sees photos and access keys. Only use trusted, password-protected Wi-Fi networks.
+- **The connection inside the hotspot is unencrypted HTTP.** Anyone who knows the hotspot password and captures the traffic sees photos and access keys. Only show the codes to people you want to let in.
 - Browsers cannot offer trusted HTTPS for a local device without a server of someone else. An encrypted connection between two apps is planned.
 - The host trusts their own device. Guests can save and pass on pictures they see.
 - Location data cannot be removed safely for every file format. In that case the app refuses the upload or asks per file. Known residual risks are described in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
@@ -121,7 +122,7 @@ flowchart LR
 - **Milestone 2, gallery:** stable with [v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0).
 - **Milestone 3, spaces in an existing Wi-Fi:** pre-release [v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2), meant for testing. The plan is in [docs/PLAN-M3.md](docs/PLAN-M3.md).
 - **Next:** taking selected media into the gallery (package 3.7), then version 0.3.0.
-- **Planned, no date set:** encrypted connection between two apps, joining directly in the app, an own Wi-Fi for the app.
+- **Planned, no date set:** encrypted connection between two apps, joining directly in the app.
 
 ## Installation
 

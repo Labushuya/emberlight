@@ -15,7 +15,9 @@ const browser = useBrowser();
 // Texte der Seite in Englisch (Locale en-US), wie in en.json.
 const CONNECTING = "Connecting to the host…";
 const NO_INVITE = "Scan the host's QR code to join.";
-const HINT = "Host not reachable. Are you on the same Wi-Fi? Is the host's app open?";
+const HINT =
+  "Host not reachable. Are you connected to the host's Wi-Fi? Is the host's app open? If that does not help, turn off mobile data " +
+  "for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.";
 const REJOIN = "Join again";
 const OTHER_SPACE = "fremder-space-ohne-bezug";
 

@@ -10,12 +10,6 @@ data class ActiveSpan(
     val expiresAtMillis: Long?,
 )
 
-/** Grund, warum ein aktiver Space nach einem Neustart nicht wieder startet. */
-enum class InterruptReason {
-    /** Keine Ausnahme von der Akku-Optimierung. Das System würde den Dienst im Hintergrund wieder beenden. */
-    NO_BATTERY_EXEMPTION,
-}
-
 /** Was nach einem Neustart des Dienstes (ohne Auftrag) oder beim Wecker geschieht (ADR 0017, Neustart). */
 sealed interface RestartDecision {
     /** Kein aktiver Space: der Dienst endet. */
@@ -27,15 +21,12 @@ sealed interface RestartDecision {
         val endedAtMillis: Long,
     ) : RestartDecision
 
-    /** Der Space ist aktiv und nicht abgelaufen, die Voraussetzungen sind erfüllt: der Server startet wieder. */
-    data class Resume(
-        val spaceId: SpaceId,
-    ) : RestartDecision
-
-    /** Der Space ist aktiv, aber der Dienst darf nicht laufen. Der Space bleibt `ACTIVE`, der Lauf ist unterbrochen. */
+    /**
+     * Der Space ist aktiv und nicht abgelaufen, aber kein Server läuft. Er bleibt `ACTIVE` und unterbrochen, bis der
+     * Gastgeber ihn fortsetzt: Die App öffnet nie von selbst einen neuen Hotspot (ADR 0028).
+     */
     data class Interrupted(
         val spaceId: SpaceId,
-        val reason: InterruptReason,
     ) : RestartDecision
 }
 
@@ -50,17 +41,13 @@ object RestartPolicy {
         beat: RunBeat?,
         nowWallMillis: Long,
         nowElapsedMillis: Long,
-        batteryExempt: Boolean,
     ): RestartDecision {
         if (active == null) return RestartDecision.NothingToDo
         val expires = active.expiresAtMillis
         if (expires != null && isExpired(active, expires, beat, nowWallMillis, nowElapsedMillis)) {
             return RestartDecision.Expired(active.spaceId, endedAtMillis = minOf(nowWallMillis, expires))
         }
-        if (!batteryExempt) {
-            return RestartDecision.Interrupted(active.spaceId, InterruptReason.NO_BATTERY_EXEMPTION)
-        }
-        return RestartDecision.Resume(active.spaceId)
+        return RestartDecision.Interrupted(active.spaceId)
     }
 
     private fun isExpired(

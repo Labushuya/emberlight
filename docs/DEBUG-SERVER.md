@@ -19,7 +19,9 @@ Beide Pakete haben denselben Ablauf. Der Benchmark-Build ist nicht debuggable. D
 - Jeder Hash ist 64 Zeichen `0-9` und `a-f`. Gültig ist nur Kleinschreibung.
 - Die App speichert nur den Hash (ADR 0013). Das gilt für den Speicher des Servers und für den Space-Index unter `noBackupFilesDir/spaces`. Klartext-Tokens liegen nirgends auf dem Gerät.
 - Hashes und Extras erscheinen nie im Log der App.
-- Der Server bindet an die WLAN-Adresse des Geräts und läuft als Vordergrunddienst. Port standardmäßig 8787.
+- Der Server öffnet den eigenen Hotspot des Geräts und bindet nur an dessen Adresse ([ADR 0028](adr/0028-nur-eigenes-netz.md)). Er läuft als Vordergrunddienst. Port standardmäßig 8787.
+- Dafür braucht die App die Hotspot-Berechtigung: ab API 33 `adb shell pm grant <paket> android.permission.NEARBY_WIFI_DEVICES`, darunter `ACCESS_FINE_LOCATION` und eingeschalteter Standort.
+- STATUS (`io.github.labushuya.emberlight.DEBUG_SERVER_STATUS`) liefert Adresse, Netzname und Passwort als Ergebnis des Broadcasts an `adb`. Nichts davon steht im Log. Diese Ausgabe nicht speichern und nicht weitergeben.
 - STOP beendet den Server.
 
 ### Ablehnung
@@ -101,13 +103,13 @@ Start, mit Gast: zusätzlich `--es guest_token_sha256 <guest-hash>` angeben. Die
 
 Der Port ist optional (`--ei port`, Standard 8787).
 
-WLAN-Adresse ermitteln. Der Dienst protokolliert sie im Debug- und Benchmark-Build. Der Befehl ist für beide Pakete gleich, der Logeintrag hängt nicht am Paketnamen:
+Zugang und Adresse abfragen (nach wenigen Sekunden, Paketname wie oben):
 
 ```
-adb logcat -s EmberlightServer:I
+adb shell am broadcast -a io.github.labushuya.emberlight.DEBUG_SERVER_STATUS -n <paket>/io.github.labushuya.emberlight.debugserver.DebugServerReceiver
 ```
 
-Die Zeile „Debug: gebunden an `<ip>:<port>`“ nennt Adresse und Port. Ablehnungen stehen als Fehler unter `EmberlightServer:E`.
+Die Ausgabe nennt `adresse=<ip>:<port>`, `netz=<Netzname>` und `passwort=<Passwort>`. Der PC verbindet sich mit diesem Netz. Ablehnungen stehen als Fehler unter `EmberlightServer:E`.
 
 Stop:
 
@@ -128,13 +130,13 @@ adb shell am broadcast -a io.github.labushuya.emberlight.DEBUG_SERVER_STOP -n io
 1. Zwei Tokens erzeugen und in Shell-Variablen halten (`HOST_TOKEN`, `GUEST_TOKEN`).
 2. Die Hashes bilden (`HOST_HASH`, `GUEST_HASH`, Abschnitt oben).
 3. Den Start-Broadcast mit `--es host_token_sha256 $HOST_HASH` und `--es guest_token_sha256 $GUEST_HASH` senden.
-4. Die WLAN-Adresse aus dem Logcat lesen.
+4. Zugang und Adresse mit STATUS abfragen, den PC mit dem Hotspot verbinden.
 5. Tests mit dem Klartext-Token im Header `Authorization` ausführen (nächster Abschnitt).
 6. Stop-Broadcast senden, Shell schließen.
 
 Die Klartext-Tokens verlassen den PC nur im HTTP-Header. Sie gehen nicht in `adb`-Befehle, nicht in Dateien und nicht ins Gerät.
 
-## Testaufrufe vom PC im selben WLAN
+## Testaufrufe vom PC im Hotspot des Geräts
 
 Der Host-Header muss exakt `<ip>:<port>` sein. Sonst antwortet der Server mit `403`. Als Bearer-Token den Klartext-Token des Teilnehmers verwenden, den man testen will: `<host-token>` für den Gastgeber, `<guest-token>` für den Gast. Der Token passt nur zu seinem Hash, den der Start übergeben hat.
 
@@ -159,7 +161,7 @@ Nicht getestet: das Verhalten gegenüber einer echten Drittapp (ohne Testapp auf
 ## Bekannte Grenzen
 
 - Der Start über den Broadcast kann auf Android 12 und neuer scheitern, wenn die App im Hintergrund ist und der Systemstart keine Ausnahme hat. In dem Fall steht der Grund im Logcat (`startForeground verweigert`). Dann die App einmal öffnen und den Befehl wiederholen.
-- Der Dienst startet nach einem Prozess-Tod neu (`START_STICKY`). Ein aktiver Space geht dabei wieder an den Server, wenn die Akku-Ausnahme besteht. Sonst bleibt er unterbrochen, bis er in der App fortgesetzt wird (ADR 0017). Ein Netzwechsel pausiert den Server (ADR 0013). Dasselbe Netz mit derselben IPv4-Adresse setzt ihn automatisch fort. Ein anderes Netz braucht die Bestätigung in der App (ADR 0017, Paket 3.3).
+- Nach einem Prozess-Tod öffnet der Dienst nie von selbst einen Hotspot. Ein gespeicherter Space bleibt unterbrochen ([ADR 0028](adr/0028-nur-eigenes-netz.md)). Geht der Hotspot aus, pausiert der Server.
 - Die Hashes der Test-Teilnehmer bleiben im Space-Index, bis die App-Daten gelöscht werden. Klartext-Tokens gibt es auf dem Gerät nicht. Wer einen Token verliert, startet den Test mit einem neuen.
 - Die Medien im Test-Space bleiben im App-Speicher, bis die App-Daten gelöscht werden.
 

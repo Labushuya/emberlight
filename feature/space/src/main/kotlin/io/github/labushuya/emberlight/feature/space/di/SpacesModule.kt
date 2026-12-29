@@ -8,8 +8,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.labushuya.emberlight.feature.space.setup.SetupStore
-import io.github.labushuya.emberlight.share.server.ConnectivityWifiNetworkProvider
-import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
@@ -112,12 +110,6 @@ object SpacesModule {
 
     @Provides
     fun provideRunClock(): RunClock = SystemRunClock
-
-    @Provides
-    @Singleton
-    fun provideWifiNetworkProvider(
-        @ApplicationContext context: Context,
-    ): WifiNetworkProvider = ConnectivityWifiNetworkProvider(context)
 
     @Provides
     @Singleton

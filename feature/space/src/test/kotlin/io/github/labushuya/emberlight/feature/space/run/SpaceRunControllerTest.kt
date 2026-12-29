@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 
-/** Befehle der Oberfläche an den Dienst: Ende, Netzbestätigung und Ablauf. Das Ende geht nie direkt, nur als Auftrag. */
+/** Befehle der Oberfläche an den Dienst: Ende, Einladung und Ablauf. Das Ende geht nie direkt, nur als Auftrag. */
 @RunWith(RobolectricTestRunner::class)
 class SpaceRunControllerTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -22,13 +22,6 @@ class SpaceRunControllerTest {
         SpaceRunController(context).end()
 
         assertEquals(SpaceServerService.ACTION_STOP, shadow.nextStartedService.action)
-    }
-
-    @Test
-    fun confirmNetworkSendsTheConfirmationCommand() {
-        SpaceRunController(context).confirmNetwork()
-
-        assertEquals(SpaceServerService.ACTION_CONFIRM_NETWORK, shadow.nextStartedService.action)
     }
 
     @Test

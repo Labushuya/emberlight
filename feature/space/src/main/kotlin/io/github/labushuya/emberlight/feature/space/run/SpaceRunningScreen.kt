@@ -53,8 +53,7 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
-import io.github.labushuya.emberlight.share.server.HostMode
-import io.github.labushuya.emberlight.share.server.PauseCause
+import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
@@ -121,8 +120,7 @@ internal fun SpaceRunningScreen(
         SpaceRunningContent(
             state = state,
             onEnd = { showEndDialog = true },
-            onCancelStart = viewModel::cancelQueuedStart,
-            onConfirmNetwork = viewModel::confirmNetwork,
+            onCancelStart = viewModel::cancelStart,
             onAcknowledgePause = viewModel::acknowledgePauses,
             onResume = viewModel::resume,
             onSetup = {
@@ -147,7 +145,6 @@ internal fun SpaceRunningScreen(
             onMediaOpen = { openMediaId = it.id },
             onExtend = { showExtendDialog = true },
             onRestartHotspot = viewModel::restartHotspot,
-            onResumeWith = viewModel::resume,
             onStartAgain = viewModel::startAgain,
             modifier = Modifier.padding(padding),
         )
@@ -246,7 +243,6 @@ internal fun SpaceRunningScreen(
 internal fun SpaceRunningContent(
     state: SpaceRunningUiState,
     onEnd: () -> Unit,
-    onConfirmNetwork: () -> Unit,
     onAcknowledgePause: () -> Unit,
     onSetup: () -> Unit,
     onResume: () -> Unit,
@@ -263,8 +259,7 @@ internal fun SpaceRunningContent(
     media: HostMediaUiState = HostMediaUiState(),
     onPickMedia: (() -> Unit)? = null,
     onRestartHotspot: () -> Unit = {},
-    onResumeWith: (HostMode) -> Unit = {},
-    onStartAgain: (HostMode) -> Unit = {},
+    onStartAgain: () -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -279,6 +274,7 @@ internal fun SpaceRunningContent(
             return@Surface
         }
         val running = record.status == SpaceStatus.ACTIVE
+        val starting = (state.runState as? RunState.Starting)?.spaceId == record.id
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
@@ -295,19 +291,23 @@ internal fun SpaceRunningContent(
             )
             Spacer(Modifier.height(16.dp))
 
+            // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
+            if (starting) {
+                OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.space_running_cancel_queued))
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
             if (state.startQueued && state.runState !is RunState.Running) {
                 QueuedStartCard(seconds = SpaceServerService.closeGraceSeconds)
                 Spacer(Modifier.height(16.dp))
             }
 
-            // Ein gescheiterter Start im Hotspot lässt den Entwurf zurück. Die Auswege wählt der Gastgeber selbst.
+            // Ein gescheiterter Start des Hotspots lässt den Entwurf zurück. Der Gastgeber versucht es selbst erneut.
             if (record.status == SpaceStatus.DRAFT) {
                 state.hotspotFailure?.let { failure ->
-                    HotspotFailedCard(
-                        failure = failure,
-                        onRetry = { onStartAgain(HostMode.HOTSPOT) },
-                        onUseWifi = { onStartAgain(HostMode.EXISTING_WIFI) },
-                    )
+                    HotspotFailedCard(failure = failure, onRetry = onStartAgain)
                     failureTextRes(state.resumeFailure)?.let {
                         Text(
                             text = stringResource(it),
@@ -320,18 +320,12 @@ internal fun SpaceRunningContent(
             }
 
             if (state.interrupted) {
-                if (state.savedMode == HostMode.HOTSPOT) {
-                    state.hotspotFailure?.let { HotspotFailureText(it) }
-                }
+                state.hotspotFailure?.let { HotspotFailureText(it) }
                 InterruptedCard(
                     failure = state.resumeFailure,
                     onResume = onResume,
-                    onResumeInWifi =
-                        if (state.savedMode == HostMode.HOTSPOT) {
-                            { onResumeWith(HostMode.EXISTING_WIFI) }
-                        } else {
-                            null
-                        },
+                    // Ohne Berechtigung oder Standort hilft nur die Einrichtung, etwa bei einem Space aus einer früheren Version.
+                    onSetup = onSetup.takeIf { state.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
                 )
                 Spacer(Modifier.height(16.dp))
             }
@@ -342,17 +336,11 @@ internal fun SpaceRunningContent(
             }
 
             val paused = state.runState as? RunState.Paused
-            if (paused != null && paused.cause == PauseCause.NETWORK_CHANGED && paused.pendingAddress != null) {
-                NetworkChangedCard(onConfirm = onConfirmNetwork)
-                Spacer(Modifier.height(16.dp))
-            } else if (paused != null && paused.cause == PauseCause.HOTSPOT_LOST) {
-                HotspotLostCard(failure = paused.hotspotFailure, onRestart = onRestartHotspot)
-                Spacer(Modifier.height(16.dp))
-            } else if (paused != null && paused.cause == PauseCause.NETWORK_LOST) {
-                Text(
-                    text = stringResource(R.string.space_running_network_lost),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (paused != null) {
+                HotspotLostCard(
+                    failure = paused.hotspotFailure,
+                    onRestart = onRestartHotspot,
+                    onSetup = onSetup.takeIf { paused.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
                 )
                 Spacer(Modifier.height(16.dp))
             }
@@ -360,27 +348,14 @@ internal fun SpaceRunningContent(
             val address = (state.runState as? RunState.Running)
             if (address != null) {
                 val link = state.invite
-                val hotspot = address.hotspot
-                if (address.ownWifiLost) {
-                    OwnWifiLostHint()
-                    Spacer(Modifier.height(16.dp))
-                }
-                if (link != null && hotspot != null) {
+                if (link != null) {
                     HotspotInviteSection(
-                        credentials = hotspot,
+                        credentials = address.hotspot,
                         link = link,
                         restarted = address.hotspotRestarted,
                         addressChanged = state.addressChanged,
                         inviteRenewed = state.inviteRenewed,
                         onRotate = onRotateRequest,
-                        onAcknowledgeInvite = onAcknowledgeInvite,
-                    )
-                } else if (link != null) {
-                    InviteSection(
-                        link = link,
-                        addressChanged = state.addressChanged,
-                        onRotate = onRotateRequest,
-                        inviteRenewed = state.inviteRenewed,
                         onAcknowledgeInvite = onAcknowledgeInvite,
                     )
                 } else {
@@ -466,7 +441,7 @@ internal fun SpaceRunningContent(
                 ) {
                     Text(stringResource(R.string.space_running_cancel_queued))
                 }
-            } else if (running) {
+            } else if (running && !starting) {
                 OutlinedButton(
                     onClick = onEnd,
                     modifier = Modifier.fillMaxWidth(),
@@ -548,7 +523,7 @@ private fun QueuedStartCard(seconds: Int) {
 private fun InterruptedCard(
     failure: StartOutcome?,
     onResume: () -> Unit,
-    onResumeInWifi: (() -> Unit)?,
+    onSetup: (() -> Unit)?,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -576,8 +551,8 @@ private fun InterruptedCard(
             }
             Spacer(Modifier.height(8.dp))
             Button(onClick = onResume) { Text(stringResource(R.string.space_interrupted_resume)) }
-            if (onResumeInWifi != null) {
-                TextButton(onClick = onResumeInWifi) { Text(stringResource(R.string.space_hotspot_use_wifi_resume)) }
+            if (onSetup != null) {
+                TextButton(onClick = onSetup) { Text(stringResource(R.string.space_running_pause_setup)) }
             }
         }
     }
@@ -586,34 +561,9 @@ private fun InterruptedCard(
 /** Text zum Scheitern des Fortsetzens. Die Texte stehen in `strings.xml`, dieselben wie beim Start. */
 private fun failureTextRes(failure: StartOutcome?): Int? =
     when (failure) {
-        StartOutcome.NoWifi -> R.string.space_setup_error_no_wifi
         StartOutcome.ServiceRefused -> R.string.space_setup_error_service
         else -> null
     }
-
-@Composable
-private fun NetworkChangedCard(onConfirm: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.space_running_network_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Text(
-                text = stringResource(R.string.space_running_network_text),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onConfirm) { Text(stringResource(R.string.space_running_network_continue)) }
-        }
-    }
-}
 
 @Composable
 private fun statusLine(

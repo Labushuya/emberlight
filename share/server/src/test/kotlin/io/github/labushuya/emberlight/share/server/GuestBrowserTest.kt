@@ -1,6 +1,10 @@
 package io.github.labushuya.emberlight.share.server
 
 import io.github.labushuya.emberlight.share.space.SpaceLimits
+import io.github.labushuya.emberlight.share.space.invite.HotspotSecurity
+import io.github.labushuya.emberlight.share.space.invite.InviteContent
+import io.github.labushuya.emberlight.share.space.invite.InviteWriter
+import io.github.labushuya.emberlight.share.space.invite.WifiAccess
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -17,6 +21,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.nio.ByteBuffer
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.spec.ECGenParameterSpec
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -243,6 +253,218 @@ class GuestBrowserTest {
         runScenario(file = "formats.test.mjs", spaceName = SPACE_NAME, endsInSeconds = null) { emptyMap() }
     }
 
+    @Test
+    fun retryByButtonAndByItselfAfterALostConnectionOnAnInsecureOrigin() {
+        val files = folder.newFolder("retry-files")
+        runScenario(
+            file = "retry.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+        ) { scene ->
+            mapOf(
+                "session" to session(scene, scene.join("Lena")),
+                "fixtures" to
+                    fixtures(
+                        files,
+                        mapOf(
+                            "netz" to BrowserScene.photo(1, 1000, 800),
+                            "eins" to BrowserScene.jpeg(0x3366CC),
+                            "zwei" to BrowserScene.jpeg(0xCC6633),
+                        ),
+                    ),
+            )
+        }
+    }
+
+    @Test
+    fun bothInviteFormatsOldBrowsersAndEmbeddedViews() {
+        runScenario(
+            file = "entry.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = 3_600,
+            host = lanAddress(),
+        ) { scene ->
+            val keyPair =
+                KeyPairGenerator
+                    .getInstance(
+                        "EC",
+                    ).apply { initialize(ECGenParameterSpec("secp256r1")) }
+                    .generateKeyPair()
+
+            // Echte Links des App-Erzeugers. Die Adresse im Link ist hier ohne Belang, die Seite liest nur das Fragment.
+            fun secondFormat(wifi: WifiAccess?): JsonPrimitive {
+                val content =
+                    InviteContent(
+                        hostIpv4 = "192.168.43.1",
+                        port = 8787,
+                        tlsPort = 8788,
+                        wifi = wifi,
+                        inviteSecret = scene.inviteSecret,
+                        spaceName = "Name aus dem Code",
+                        hostName = "Testhandy",
+                        endsAtEpochSeconds = System.currentTimeMillis() / 1_000 + 3_600,
+                    )
+                return JsonPrimitive("#" + InviteWriter.write(content, keyPair).substringAfter('#'))
+            }
+            mapOf(
+                "withWifi" to
+                    secondFormat(WifiAccess("AndroidShare_0000", "testpass-123456", HotspotSecurity.WPA2_WPA3)),
+                "withoutWifi" to secondFormat(null),
+            )
+        }
+    }
+
+    @Test
+    fun stalledUploadsAreExplainedAndSlowOnesAreLeftAlone() {
+        val files = folder.newFolder("stall-files")
+        val video = File(files, "video.mp4").also { writeVideo(it, 9, seed = 1) }
+        val slow = BrowserScene.photo(1, 1600, 1200)
+        runScenario(
+            file = "stall.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+        ) { scene ->
+            mapOf(
+                "session" to session(scene, scene.join("Lena")),
+                // Rund 30 s für die eine Datei: länger als die Schwelle für den Hinweis, über der Mindestrate des Servers.
+                "slowBytesPerSecond" to JsonPrimitive(slow.size / 30),
+                "fixtures" to
+                    JsonObject(
+                        fixtures(files, mapOf("klein" to BrowserScene.jpeg(0x225588), "langsam" to slow)) +
+                            ("video" to JsonPrimitive(video.absolutePath)),
+                    ),
+            )
+        }
+    }
+
+    @Test
+    fun largeFilesGoInChunksAndContinueAfterPauseOutageAndReload() {
+        val files = folder.newFolder("chunk-files")
+        // Für einen Lauf mit großer Datei: EMBERLIGHT_BROWSER_BIG_MIB=500. Die CI nimmt 24 MiB.
+        val bigMib = System.getenv("EMBERLIGHT_BROWSER_BIG_MIB")?.toIntOrNull() ?: DEFAULT_BIG_MIB
+        val big = File(files, "video.mp4").also { writeVideo(it, bigMib, seed = 1) }
+        val second = File(files, "zweites.mp4").also { writeVideo(it, 9, seed = 2) }
+        val third = File(files, "drittes.mp4").also { writeVideo(it, 9, seed = 3) }
+        runScenario(
+            file = "chunked.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+            verify = { scene ->
+                // Bytegleich angekommen, nichts Angefangenes liegt mehr im Space.
+                assertEquals(setOf(sha256(big), sha256(second)), scene.storedHashes())
+                assertEquals(emptyList<String>(), scene.partialFiles())
+            },
+        ) { scene ->
+            mapOf(
+                "session" to session(scene, scene.join("Lena")),
+                // So langsam, dass zwischen den Eingriffen noch Stücke übrig sind.
+                "bytesPerSecond" to JsonPrimitive(bigMib.toLong() * 1024 * 1024 / 16),
+                "fixtures" to
+                    buildJsonObject {
+                        put("video", big.absolutePath)
+                        put("zweites", second.absolutePath)
+                        put("drittes", third.absolutePath)
+                    },
+            )
+        }
+    }
+
+    @Test
+    fun aWrongOtherEndGetsNeitherTokenNorFile() {
+        val files = folder.newFolder("proof-files")
+        val big = File(files, "video.mp4").also { writeVideo(it, 9, seed = 4) }
+        val small = File(files, "foto.jpg").also { it.writeBytes(BrowserScene.jpeg(0x3366CC)) }
+        var token = ""
+        runScenario(
+            file = "proof.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+            verify = { scene ->
+                val seen = scene.impostorRequests
+                assertTrue(
+                    "Die falsche Gegenstelle wurde gefragt",
+                    seen.any { it.startsWith("POST /api/v1/host-proof") },
+                )
+                val others =
+                    seen.filterNot {
+                        it.startsWith(
+                            "POST /api/v1/host-proof",
+                        ) || it.startsWith("GET /favicon")
+                    }
+                assertEquals("Nur die Frage nach dem Nachweis", emptyList<String>(), others)
+                assertTrue("Kein Token", seen.none { it.contains(token) || it.contains("Authorization", true) })
+            },
+        ) { scene ->
+            val lena = scene.join("Lena")
+            token = lena.token
+            mapOf(
+                "session" to session(scene, lena),
+                "fixtures" to
+                    buildJsonObject {
+                        put("video", big.absolutePath)
+                        put("foto", small.absolutePath)
+                    },
+            )
+        }
+    }
+
+    /** Ein MP4 aus Zufallsbytes ohne Standortangaben, stückweise geschrieben. */
+    private fun writeVideo(
+        target: File,
+        mib: Int,
+        seed: Long,
+    ) {
+        val random = java.util.Random(seed)
+        val block = ByteArray(1024 * 1024)
+        val head = MediaFixtures.ftyp("isom") + MediaFixtures.box("moov", MediaFixtures.box("free", ByteArray(8)))
+        target.outputStream().use { out ->
+            out.write(head)
+            out.write(ByteBuffer.allocate(4).putInt(8 + mib * block.size).array())
+            out.write(MediaFixtures.ascii("mdat"))
+            repeat(mib) {
+                random.nextBytes(block)
+                out.write(block)
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Eine eigene private IPv4-Adresse, damit die Seite wie im Betrieb ohne sicheren Kontext läuft (auf Loopback wäre er
+     * sicher). Ohne Netzwerk wird der Fall lokal übersprungen, in der CI schlägt er fehl.
+     */
+    private fun lanAddress(): String {
+        val address =
+            NetworkInterface
+                .getNetworkInterfaces()
+                .toList()
+                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { it.isSiteLocalAddress }
+                ?.hostAddress
+        if (address != null) return address
+        check(System.getenv("CI") != "true") { "Keine private IPv4-Adresse (CI=true, deshalb ein Fehler)" }
+        Assume.assumeTrue("Keine private IPv4-Adresse", false)
+        error("nicht erreichbar")
+    }
+
     /** Schreibt die Testdateien in [dir]. Der Schlüssel ist der Name im Browser-Test, die Endung ergibt sich daraus. */
     private fun fixtures(
         dir: File,
@@ -292,18 +514,19 @@ class GuestBrowserTest {
         spaceName: String,
         endsInSeconds: Long?,
         limits: SpaceLimits = SpaceLimits(),
+        host: String = "127.0.0.1",
         verify: (BrowserScene) -> Unit = {},
         prepare: (BrowserScene) -> Map<String, JsonElement>,
     ) {
         val chrome = requireBrowserTools()
         val endsAt = endsInSeconds?.let { System.currentTimeMillis() + it * 1_000 }
-        BrowserScene(folder.newFolder("spaces"), spaceName, endsAt, limits).use { scene ->
+        BrowserScene(folder.newFolder("spaces"), spaceName, endsAt, limits, host).use { scene ->
             // Der Server läuft vor der Vorbereitung, Gäste und Uploads gehen über die echte Schnittstelle.
             val port = scene.start()
             val extra = prepare(scene)
             val config =
                 buildJsonObject {
-                    put("base", "http://127.0.0.1:$port")
+                    put("base", "http://$host:$port")
                     put("invite", scene.inviteSecret)
                     put("spaceName", spaceName)
                     extra.forEach { (key, value) -> put(key, value) }
@@ -343,6 +566,7 @@ class GuestBrowserTest {
     companion object {
         const val SPACE_NAME = "Sommerfest im Garten"
         private const val LIST_LIMIT = 200
+        private const val DEFAULT_BIG_MIB = 24
     }
 }
 
@@ -420,7 +644,11 @@ internal class NodeBrowserRun(
                     "release-uploads" -> scene.releaseUploadSlots()
                     "fill-storage" -> scene.fillStorage()
                     "stop-server" -> scene.stopServer()
+                    "start-server" -> scene.start()
+                    "start-impostor" -> scene.startImpostor()
+                    "stop-impostor" -> scene.stopImpostor()
                     "add-photo" -> scene.addPhoto()
+                    "drop-partials" -> scene.dropPartials()
                     else -> error("unbekannte Steuerung: $name")
                 }
             }
@@ -434,7 +662,7 @@ internal class NodeBrowserRun(
     private companion object {
         const val CONTROL_PREFIX = "EMBERLIGHT-CONTROL "
         const val HOUR_MILLIS = 3_600_000L
-        const val RUN_TIMEOUT_SECONDS = 240L
+        const val RUN_TIMEOUT_SECONDS = 420L
     }
 }
 

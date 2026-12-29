@@ -1,7 +1,5 @@
 package io.github.labushuya.emberlight.feature.space.setup
 
-import io.github.labushuya.emberlight.share.server.HostMode
-
 /** Die Punkte der Einrichtung (Mockup Abschnitt 3, ADR 0012, ADR 0017). Die Reihenfolge ist die der Anzeige. */
 enum class CheckKind {
     NOTIFICATIONS,
@@ -97,16 +95,13 @@ object SetupPermissions {
 
 /** Auswertung der Einrichtung. Ohne Android, reine Logik. */
 object SetupChecks {
-    fun items(
-        env: SetupEnvironment,
-        mode: HostMode = HostMode.EXISTING_WIFI,
-    ): List<SetupItem> =
+    fun items(env: SetupEnvironment): List<SetupItem> =
         buildList {
             add(SetupItem(CheckKind.NOTIFICATIONS, notifications(env), required = false))
             if (localNetworkApplies(env)) {
                 add(SetupItem(CheckKind.LOCAL_NETWORK, localNetwork(env), required = true))
             }
-            if (mode == HostMode.HOTSPOT) addAll(hotspotItems(env))
+            addAll(hotspotItems(env))
             add(
                 SetupItem(
                     CheckKind.BATTERY,

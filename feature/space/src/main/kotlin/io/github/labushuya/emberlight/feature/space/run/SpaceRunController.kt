@@ -2,13 +2,12 @@ package io.github.labushuya.emberlight.feature.space.run
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
 import javax.inject.Inject
 
 /**
- * Befehle der Oberfläche an den laufenden Dienst: Ende und Bestätigung eines neuen WLAN. Das Ende aus der
+ * Befehle der Oberfläche an den laufenden Dienst: Ende, Hotspot und Verlängern. Das Ende aus der
  * Benachrichtigung geht nie direkt, sondern über die App mit Bestätigung (Paket 3.3).
  */
 class SpaceRunController
@@ -30,17 +29,14 @@ class SpaceRunController
             context.startService(SpaceServerService.stopIntent(context))
         }
 
-        /** Die beim letzten Start gewählte Netzart. */
-        fun savedMode(spaceId: SpaceId): HostMode = SpaceServerService.savedMode(context, spaceId)
-
         /** Startet den verlorenen Hotspot neu. */
         fun restartHotspot() {
             context.startService(SpaceServerService.restartHotspotIntent(context))
         }
 
-        /** Bestätigt den Wechsel in ein neues WLAN. Der Server bindet dann an die neue Adresse. */
-        fun confirmNetwork() {
-            context.startService(SpaceServerService.confirmNetworkIntent(context))
+        /** Bricht den laufenden Hotspot-Start ab. */
+        fun cancelHotspotStart() {
+            context.startService(SpaceServerService.cancelStartIntent(context))
         }
 
         /** Quittiert den Hinweis zur automatisch erneuerten Einladung. Nur aufrufen, solange ein Server läuft. */

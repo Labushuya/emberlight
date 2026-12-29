@@ -4,6 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.network.Hotspot
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
+import io.github.labushuya.emberlight.share.network.HotspotState
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
@@ -13,9 +18,9 @@ import io.github.labushuya.emberlight.share.space.run.RunBeat
 import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
 import io.github.labushuya.emberlight.share.space.run.SystemRunClock
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -31,7 +36,7 @@ import org.robolectric.android.controller.ServiceController
 
 /**
  * Integration des Dienstes unter Robolectric (ADR 0017): Intents, Vordergrund und Übergang in den Betrieb. Server, Sperren
- * und WLAN sind Fakes. Die Logik des Betriebs prüft [SpaceRunnerTest], hier geht es um die Verdrahtung.
+ * und Hotspot sind Fakes. Die Logik des Betriebs prüft [SpaceRunnerTest], hier geht es um die Verdrahtung.
  */
 @RunWith(RobolectricTestRunner::class)
 class SpaceServerServiceTest {
@@ -41,11 +46,10 @@ class SpaceServerServiceTest {
     private var serverStarts = 0
     private val originalSetup = SpaceServerService.serverSetupProvider
     private val originalServer = SpaceServerService.serverFactory
-    private val originalNetwork = SpaceServerService.networkFactory
+    private val originalHotspot = SpaceServerService.hotspotFactory
     private val originalLocks = SpaceServerService.locksFactory
     private val originalForeground = SpaceServerService.foregroundStarter
     private val originalBeats = SpaceServerService.beatStoreFactory
-    private val originalBattery = SpaceServerService.batteryExemptFactory
     private val originalCipher = SpaceServerService.inviteCipherFactory
     private val originalGrace = SpaceServerService.closeGraceMillis
     private var controller: ServiceController<SpaceServerService>? = null
@@ -63,10 +67,9 @@ class SpaceServerServiceTest {
             serverStarts++
             FakeLocalServer()
         }
-        SpaceServerService.networkFactory = { _ -> FixedNetwork(WIFI) }
+        SpaceServerService.hotspotFactory = { _ -> OwnHotspot() }
         SpaceServerService.locksFactory = { _ -> locks }
         SpaceServerService.beatStoreFactory = { MemoryRunBeatStore() }
-        SpaceServerService.batteryExemptFactory = { true }
         SpaceServerService.closeGraceMillis = SHORT_GRACE_MILLIS
     }
 
@@ -80,12 +83,11 @@ class SpaceServerServiceTest {
         SpaceServerService.serverSetupProvider = originalSetup
         SpaceServerService.serverFactory = originalServer
         SpaceServerService.inviteCipherFactory = originalCipher
-        SpaceServerService.networkFactory = originalNetwork
+        SpaceServerService.hotspotFactory = originalHotspot
         SpaceServerService.locksFactory = originalLocks
         SpaceServerService.foregroundStarter = originalForeground
         SpaceServerService.closeGraceMillis = originalGrace
         SpaceServerService.beatStoreFactory = originalBeats
-        SpaceServerService.batteryExemptFactory = originalBattery
     }
 
     @Test
@@ -168,7 +170,7 @@ class SpaceServerServiceTest {
         }
 
     @Test
-    fun aRestartResumesAnActiveSpaceAndRecordsTheInterruption() =
+    fun aResumeFromTheScreenOpensTheHotspotAndRecordsTheInterruption() =
         runBlocking {
             val now = System.currentTimeMillis()
             val elapsed = SystemClock.elapsedRealtime()
@@ -177,10 +179,11 @@ class SpaceServerServiceTest {
             SpaceServerService.serverSetupProvider = { null }
             val service = create()
 
-            service.onStartCommand(null, 0, 1)
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, resume = true), 0, 1)
 
             awaitState<RunState.Running>()
             assertEquals(1, serverStarts)
+            assertEquals(HOTSPOT_IP, (SpaceServerService.runState.value as RunState.Running).address.ipv4)
             val pause =
                 SpacesDatabase
                     .shared(context)
@@ -189,20 +192,22 @@ class SpaceServerServiceTest {
                     .first()
                     .single()
             assertTrue(
-                "Die Unterbrechung reicht vom letzten Herzschlag bis zum Neustart.",
+                "Die Unterbrechung reicht vom letzten Herzschlag bis zum Fortsetzen.",
                 pause.durationMs >= 9 * MINUTE,
             )
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
+            awaitLocksReleased()
         }
 
     @Test
-    fun aRestartWithoutTheBatteryExemptionStaysIdleAndKeepsTheSpaceActive() =
+    fun aRestartAfterAProcessDeathStaysIdleAndKeepsTheSpaceActive() =
         runBlocking {
             val now = System.currentTimeMillis()
             val elapsed = SystemClock.elapsedRealtime()
             seedActive(startedAt = now - 10 * MINUTE, expiresAt = now + HOUR)
             storeBeat(now - 10 * MINUTE, elapsed - 10 * MINUTE, now - 9 * MINUTE, elapsed - 9 * MINUTE)
             SpaceServerService.serverSetupProvider = { null }
-            SpaceServerService.batteryExemptFactory = { false }
             val service = create()
 
             service.onStartCommand(null, 0, 1)
@@ -331,17 +336,25 @@ class SpaceServerServiceTest {
         withTimeout(TIMEOUT_MS) { SpaceServerService.runState.first { it is T } }
     }
 
-    /** Ein WLAN, das ohne Änderung bleibt. */
-    private class FixedNetwork(
-        private val address: WifiAddress,
-    ) : WifiNetworkProvider {
-        override fun currentAddress(): WifiAddress = address
+    /** Ein Hotspot, der sofort läuft. */
+    private class OwnHotspot : Hotspot {
+        private val mutable = MutableStateFlow<HotspotState>(HotspotState.Off)
+        override val state: StateFlow<HotspotState> = mutable
 
-        override fun changes(): Flow<WifiAddress?> = flowOf(address)
+        override suspend fun start(): HotspotState =
+            HotspotState
+                .Running(
+                    HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
+                    HotspotAddress("ap0", HOTSPOT_IP, 24),
+                ).also { mutable.value = it }
+
+        override fun stop() {
+            mutable.value = HotspotState.Off
+        }
     }
 
     private companion object {
-        val WIFI = WifiAddress("192.168.1.20", 24, gateway = "192.168.1.1")
+        const val HOTSPOT_IP = "192.168.43.1"
         const val TIMEOUT_MS = 5_000L
         const val POLL_MS = 10L
         const val SHORT_GRACE_MILLIS = 50L

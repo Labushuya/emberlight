@@ -12,10 +12,11 @@ import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
-import io.github.labushuya.emberlight.share.server.PauseCause
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
-import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.Lifetime
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
@@ -48,7 +49,6 @@ class SpaceRunningBannerTest {
                 SpaceRunningContent(
                     state = state(runState = RunState.Idle),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = { resumed++ },
@@ -75,9 +75,8 @@ class SpaceRunningBannerTest {
         composeRule.setContent {
             EmberlightTheme {
                 SpaceRunningContent(
-                    state = state(runState = RunState.Running(SPACE_ID, "Test", 8787, WIFI, NOW, NOW + HOUR)),
+                    state = state(runState = running()),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -104,10 +103,9 @@ class SpaceRunningBannerTest {
                 SpaceRunningContent(
                     state =
                         state(
-                            runState = RunState.Paused(SPACE_ID, "Test", PauseCause.NETWORK_LOST, NOW + HOUR, null),
+                            runState = RunState.Paused(SPACE_ID, "Test", NOW + HOUR),
                         ),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -131,9 +129,8 @@ class SpaceRunningBannerTest {
         composeRule.setContent {
             EmberlightTheme {
                 SpaceRunningContent(
-                    state = state(runState = RunState.Idle, resumeFailure = StartOutcome.NoWifi),
+                    state = state(runState = RunState.Idle, resumeFailure = StartOutcome.ServiceRefused),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -150,7 +147,7 @@ class SpaceRunningBannerTest {
         }
 
         composeRule
-            .onNodeWithText(context.getString(R.string.space_setup_error_no_wifi))
+            .onNodeWithText(context.getString(R.string.space_setup_error_service))
             .assertIsDisplayed()
     }
 
@@ -161,7 +158,6 @@ class SpaceRunningBannerTest {
                 SpaceRunningContent(
                     state = state(runState = RunState.Idle, startQueued = true),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -202,7 +198,6 @@ class SpaceRunningBannerTest {
                 SpaceRunningContent(
                     state = state(runState = RunState.Idle, startQueued = true),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -230,11 +225,10 @@ class SpaceRunningBannerTest {
                 SpaceRunningContent(
                     state =
                         state(
-                            runState = RunState.Running(SPACE_ID, "Test", 8787, WIFI, NOW, NOW + HOUR),
+                            runState = running(),
                             startQueued = true,
                         ),
                     onEnd = {},
-                    onConfirmNetwork = {},
                     onAcknowledgePause = {},
                     onSetup = {},
                     onResume = {},
@@ -258,6 +252,8 @@ class SpaceRunningBannerTest {
             ),
         )
     }
+
+    private fun running() = RunState.Running(SPACE_ID, "Test", 8787, ADDRESS, NOW, NOW + HOUR, hotspot = HOTSPOT)
 
     /** Der Knoten fehlt im Baum. Ein Knoten mit diesem Text darf nicht da sein. */
     private fun assertAbsent(text: String) {
@@ -301,6 +297,7 @@ class SpaceRunningBannerTest {
         const val DAY = 24 * HOUR
         const val GIB = 1024L * 1024L * 1024L
         val SPACE_ID = SpaceId.generate()
-        val WIFI = WifiAddress("192.168.1.20", 24)
+        val ADDRESS = HotspotAddress("ap0", "192.168.43.1", 24)
+        val HOTSPOT = HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2)
     }
 }

@@ -1,8 +1,9 @@
 package io.github.labushuya.emberlight.feature.space.run
 
-import io.github.labushuya.emberlight.share.server.PauseCause
+import io.github.labushuya.emberlight.share.network.HotspotAddress
+import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.share.network.HotspotEncryption
 import io.github.labushuya.emberlight.share.server.RunState
-import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.Lifetime
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
@@ -47,7 +48,7 @@ class SpaceRunningUiStateTest {
             state(
                 status = SpaceStatus.ACTIVE,
                 expiresAt = NOW + HOUR,
-                runState = RunState.Paused(id, "Test", PauseCause.NETWORK_LOST, NOW + HOUR, null),
+                runState = RunState.Paused(id, "Test", NOW + HOUR),
             )
 
         assertFalse(paused.interrupted)
@@ -106,7 +107,8 @@ class SpaceRunningUiStateTest {
             spaceId = id,
             spaceName = "Test",
             port = 8080,
-            address = WifiAddress("192.168.1.20", 24),
+            address = HotspotAddress("ap0", "192.168.43.1", 24),
+            hotspot = HotspotCredentials("Testnetz", "geheim123", HotspotEncryption.WPA2),
             startedAtMillis = NOW - MINUTE,
             expiresAtMillis = NOW + HOUR,
         )

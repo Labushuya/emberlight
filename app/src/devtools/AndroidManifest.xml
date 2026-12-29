@@ -20,6 +20,7 @@
             <intent-filter>
                 <action android:name="io.github.labushuya.emberlight.DEBUG_SERVER_START" />
                 <action android:name="io.github.labushuya.emberlight.DEBUG_SERVER_STOP" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_SERVER_STATUS" />
             </intent-filter>
         </receiver>
     </application>

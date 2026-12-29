@@ -15,7 +15,9 @@ export function loadConfig(env = process.env) {
   const raw = env.EMBERLIGHT_BROWSER_CONFIG;
   if (!raw) throw new Error("EMBERLIGHT_BROWSER_CONFIG fehlt. Die Browser-Tests laufen nur über den JVM-Test.");
   const config = JSON.parse(raw);
-  if (!config.base || !/^http:\/\/127\.0\.0\.1:\d+$/.test(config.base)) {
+  // Nur Loopback oder eine private Adresse (Seite ohne sicheren Kontext), nie etwas anderes.
+  const local = /^http:\/\/(127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}):\d+$/;
+  if (!config.base || !local.test(config.base)) {
     throw new Error(`Ungültige Basisadresse: ${config.base}`);
   }
   return config;

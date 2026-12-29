@@ -25,7 +25,7 @@ class SpaceHostAddressChangedEnPhoneScreenshotTest : SpaceRunScreenshotSupport()
     @Test
     fun addressChangedPhoneEnglish() {
         capture(
-            { Running(hostState(addressChanged = true)) },
+            { InviteStep(addressChanged = true) },
             "src/test/screenshots/SpaceHostAddressChanged_phone_en.png",
         )
     }

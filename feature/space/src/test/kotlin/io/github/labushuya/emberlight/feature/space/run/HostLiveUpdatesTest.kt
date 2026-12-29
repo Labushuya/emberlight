@@ -8,8 +8,6 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.media.HostMediaStore
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
-import io.github.labushuya.emberlight.share.server.WifiAddress
-import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
 import io.github.labushuya.emberlight.share.space.ChunkSource
 import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.ParticipantId
@@ -31,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -199,7 +196,7 @@ class HostLiveUpdatesTest {
             spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
             runs = runs,
             controller = SpaceRunController(context),
-            starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, NoWifi),
+            starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
             clock = clock,
             hostActions = SpaceHostActions(vaults, cipher),
         )
@@ -226,12 +223,6 @@ class HostLiveUpdatesTest {
         withTimeout(WAIT_MS) {
             while (!check()) delay(POLL_MS)
         }
-    }
-
-    private object NoWifi : WifiNetworkProvider {
-        override fun currentAddress(): WifiAddress? = null
-
-        override fun changes(): Flow<WifiAddress?> = flowOf(null)
     }
 
     /** Liefert die Bytes in Stücken, so wie der Upload sie vom Client bekommt. */

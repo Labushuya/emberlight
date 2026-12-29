@@ -14,7 +14,6 @@ import io.github.labushuya.emberlight.share.space.participants.Secrets
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -157,6 +156,9 @@ class LingeringCloseSocketTest {
      * Gegenprobe (ADR 0014, Umsetzung 3.4): Dieselbe Ablehnung ohne Verwerfen des Körpers. Auf dem Windows-Loopback geht die
      * Statuszeile dann verloren. Der Test hält das fest, damit niemand das Verwerfen unbemerkt entfernt. Das Verhalten hängt
      * am Betriebssystem (auf Linux kommt die Statuszeile an), deshalb läuft die Gegenprobe nur unter Windows.
+     *
+     * Ob das RST die schon empfangene Antwort einholt, hängt am Ablauf: Unter Last liest der Client sie gelegentlich noch
+     * vorher. Belegt werden soll, dass sie verloren gehen kann, deshalb genügt ein Verlust in [LOSS_ATTEMPTS] Versuchen.
      */
     @Test
     fun withoutDrainTheRefusalIsLostOnThisPlatform() {
@@ -179,7 +181,9 @@ class LingeringCloseSocketTest {
                 head("/api/v1/media", total, "Authorization" to "Bearer $guestToken", serverPort = barePort) +
                     MediaFixtures.jpeg(total.toInt())
 
-            assertNull(RawHttp.sendAnsweringEarly(barePort, request))
+            val lost = (1..LOSS_ATTEMPTS).any { RawHttp.sendAnsweringEarly(barePort, request) == null }
+
+            assertTrue("Die Ablehnung kam ohne Verwerfen in allen $LOSS_ATTEMPTS Versuchen an.", lost)
         } finally {
             runBlocking { bare.stop() }
         }
@@ -203,6 +207,7 @@ class LingeringCloseSocketTest {
         const val TIMEOUT_MS = 15_000
         const val MAX_POLLS = 2_000
         const val POLL_MILLIS = 5L
+        const val LOSS_ATTEMPTS = 10
 
         val LIMITS =
             SpaceLimits(

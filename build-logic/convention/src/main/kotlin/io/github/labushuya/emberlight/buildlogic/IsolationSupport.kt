@@ -38,14 +38,17 @@ internal fun Project.registerGraphIsolationCheck(
 internal fun Project.registerSourceIsolationCheck(
     taskName: String,
     forbiddenTokens: List<String>,
+    sources: String = "src",
+    rule: String? = null,
 ) {
     afterEvaluate {
         val check =
             tasks.register<CheckSourceIsolationTask>(taskName) {
                 group = "verification"
-                description = "Bricht ab, wenn der Quelltext von $path verbotene Medien- oder Speicherzugriffe enthält."
+                description = "Bricht ab, wenn der Quelltext von $path verbotene Zugriffe enthält."
                 this.forbiddenTokens.set(forbiddenTokens)
-                sourceFiles.from(fileTree("src"))
+                rule?.let { this.rule.set(it) }
+                sourceFiles.from(fileTree(sources))
                 baseDirectory.set(layout.projectDirectory)
             }
         tasks.named("check") { it.dependsOn(check) }

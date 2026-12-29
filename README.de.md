@@ -69,37 +69,38 @@ Ehrlich gesagt: Gäste sehen die Bilder im Browser und können alles, was sie se
 ## So funktioniert es
 
 1. **Space anlegen** auf dem Handy des Gastgebers: Name, Laufzeit, Speicherlimit.
-2. **Space starten.** Die App öffnet einen Server im WLAN-Netz des Handys und zeigt einen QR-Code.
-3. **Gäste scannen den Code** mit der Kamera. Im Browser öffnet sich der Space, dort geben sie einen Anzeigenamen ein.
+2. **Space starten.** Das Handy öffnet einen eigenen Hotspot ohne Internet, startet darin einen Server und zeigt die Codes.
+3. **Gäste scannen zweimal** mit der Kamera: erst zum Verbinden mit dem Hotspot des Gastgebers, dann die Einladung. Im Browser öffnet sich der Space, dort geben sie einen Anzeigenamen ein.
 4. **Gäste teilen.** Fotos und Videos werden hochgeladen, der Standort entfernt. Alle sehen die gemeinsame Ansicht und können herunterladen.
 5. **Ende.** Der Space schließt zur festgelegten Zeit. Nach der Aufbewahrungsfrist werden die Medien gelöscht.
 
 ```mermaid
 flowchart LR
-  subgraph WLAN["Gemeinsames WLAN"]
+  subgraph WLAN["Hotspot des Gastgeber-Handys"]
     host["Handy des Gastgebers<br/>betreibt den Space-Server"]
     g1["Browser eines Gastes"]
     g2["Browser eines Gastes"]
   end
-  host <-->|"HTTP über die WLAN-Adresse des Handys"| g1
-  host <-->|"HTTP über die WLAN-Adresse des Handys"| g2
+  host <-->|"HTTP über die Hotspot-Adresse"| g1
+  host <-->|"HTTP über die Hotspot-Adresse"| g2
 ```
 
 ## Voraussetzungen und Netzwerk-Tipps
 
-- **Alle im selben WLAN.** Ein Space braucht eine WLAN-Verbindung mit IPv4-Adresse. Mobile Daten allein reichen nicht. Fehlt das WLAN, sagt die App: „Kein WLAN mit IPv4-Adresse verbunden.“
-- **Gast- und Firmen-WLANs trennen Geräte oft voneinander.** Dann finden sich die Handys nicht. Am zuverlässigsten ist ein WLAN, dem du vertraust, mit Passwort.
-- **VPN und Diensthandys.** Ein VPN auf dem Gast-Handy oder Vorgaben der Firma (MDM) können die Verbindung verhindern. Der Server nimmt nur Anfragen aus dem WLAN an, in dem er läuft.
+- **Nur eigenes Netz.** Ein Space läuft ausschließlich im Hotspot, den das Handy des Gastgebers selbst öffnet, nie im WLAN von jemand anderem, auch nicht im Heim-WLAN. Gäste müssen anwesend sein.
+- **Handys ohne eigenen Hotspot** können keinen Space öffnen. Einen Ersatzweg gibt es nicht.
+- **Startet der Hotspot nicht,** versuche es erneut und schalte den normalen Handy-Hotspot (Internet teilen) aus.
+- **VPN und Diensthandys.** Ein VPN auf dem Gast-Handy oder Vorgaben der Firma (MDM) können die Verbindung verhindern.
 - **Berechtigung „Lokales Netzwerk“.** Ab Android 17 fragt die App danach. Ohne sie nimmt der Server keine Verbindungen an.
-- **Wechsel des Netzes.** Wechselt das WLAN oder dessen Adresse, pausiert der Space. Kommt dasselbe Netz zurück, läuft er weiter. Sonst bestätigst du den neuen Stand, und der QR-Code ändert sich.
+- **Hotspot weg.** Der Space pausiert, bis du den Hotspot neu startest. Ein neuer Hotspot hat neue Zugangsdaten, die Gäste scannen neu.
 - **Akku.** Lass emberlight von der Akkuoptimierung ausnehmen, sonst kann Android den Dienst während der Feier beenden. Die App führt dich dorthin.
-- Ein **eigenes WLAN der App** für Orte ohne gemeinsames Netz gibt es noch nicht (geplant).
+- Das beschreibt den aktuellen Quellstand. Die Vorab-Version `v0.3.0-alpha.2` nutzt noch das vorhandene WLAN.
 
 ## Sicherheit und Datenschutz, ehrlich
 
 **Geschützt** (laut Quellcode und Tests des Projekts):
 
-- Der Server hört nur auf die WLAN-Adresse des Gastgeber-Handys, nicht auf alle Netze. Anfragen aus anderen Netzen werden abgewiesen.
+- Der Server hört nur auf die Adresse des Hotspots, den das Handy selbst geöffnet hat, nicht auf alle Netze. Anfragen aus anderen Netzen werden abgewiesen.
 - Der Einladungscode steht im Link hinter dem `#`. Browser senden diesen Teil nicht an den Server, und die Seite entfernt ihn nach dem Lesen aus der Adresszeile.
 - Jeder Gast hat einen eigenen Zugangsschlüssel. Das Gastgeber-Handy speichert davon nur den SHA-256-Hash.
 - Links zu Medien sind signiert und laufen nach 10 bis 30 Minuten ab.
@@ -109,7 +110,7 @@ flowchart LR
 
 **Grenzen, bitte lesen:**
 
-- **Die Verbindung im WLAN ist unverschlüsseltes HTTP.** Wer im selben WLAN den Datenverkehr mitschneiden kann, sieht Fotos und Zugangsschlüssel. Nutze deshalb nur vertrauenswürdige, passwortgeschützte WLANs.
+- **Die Verbindung im Hotspot ist unverschlüsseltes HTTP.** Wer das Hotspot-Passwort kennt und den Verkehr mitschneidet, sieht Fotos und Zugangsschlüssel. Zeige die Codes nur Leuten, die du hereinlassen willst.
 - Browser können für ein lokales Gerät ohne fremden Server kein vertrauenswürdiges HTTPS anbieten. Eine verschlüsselte Verbindung zwischen zwei Apps ist geplant.
 - Der Gastgeber vertraut dem eigenen Gerät. Gäste können gesehene Bilder speichern und weitergeben.
 - Der Standort lässt sich nicht bei jedem Dateiformat sicher entfernen. Dann lehnt die App den Upload ab oder fragt pro Datei nach. Bekannte Restrisiken stehen in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
@@ -121,7 +122,7 @@ flowchart LR
 - **Meilenstein 2, Galerie:** stabil mit [v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0).
 - **Meilenstein 3, Spaces im vorhandenen WLAN:** Vorab-Version [v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2), zum Testen gedacht. Der Plan steht in [docs/PLAN-M3.md](docs/PLAN-M3.md).
 - **Als Nächstes:** Übernahme ausgewählter Medien in die Galerie (Paket 3.7), danach Version 0.3.0.
-- **Geplant, ohne Termin:** verschlüsselte Verbindung zwischen zwei Apps, Beitritt direkt in der App, eigenes WLAN der App.
+- **Geplant, ohne Termin:** verschlüsselte Verbindung zwischen zwei Apps, Beitritt direkt in der App.
 
 ## Installation
 

@@ -1,6 +1,5 @@
 package io.github.labushuya.emberlight.feature.space.setup
 
-import io.github.labushuya.emberlight.share.server.HostMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,7 +28,7 @@ class HotspotSetupChecksTest {
     private fun status(
         device: Device,
         kind: CheckKind,
-    ) = SetupChecks.items(device, HostMode.HOTSPOT).firstOrNull { it.kind == kind }?.status
+    ) = SetupChecks.items(device).firstOrNull { it.kind == kind }?.status
 
     @Test
     fun upToApi32TheLocationIsNeededAndSwitchedOn() {
@@ -54,15 +53,5 @@ class HotspotSetupChecksTest {
 
         assertEquals(CheckStatus.DENIED, status(denied, CheckKind.HOTSPOT_PERMISSION))
         assertEquals(CheckStatus.PERMANENTLY_DENIED, status(permanently, CheckKind.HOTSPOT_PERMISSION))
-    }
-
-    @Test
-    fun theExistingWifiAsksForNothingOfTheHotspot() {
-        val items = SetupChecks.items(Device(sdkInt = 29), HostMode.EXISTING_WIFI)
-
-        assertEquals(
-            0,
-            items.count { it.kind == CheckKind.HOTSPOT_PERMISSION || it.kind == CheckKind.LOCATION_SERVICE },
-        )
     }
 }

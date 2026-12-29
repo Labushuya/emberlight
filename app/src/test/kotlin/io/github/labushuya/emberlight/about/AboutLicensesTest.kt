@@ -86,6 +86,13 @@ class AboutLicensesTest {
 
         assertEquals(listOf("Fraunces", "Inter"), content.fonts.map { it.title })
         assertTrue(content.fonts.all { !it.text.isNullOrBlank() })
+        // Die Bibliothek der Gäste-Seite kommt nicht über Gradle, ihr Lizenztext liegt in den Assets von share:server.
+        assertTrue(
+            content.guestPage
+                .single()
+                .text!!
+                .contains("MIT License"),
+        )
         assertTrue(
             content.gpl.text
                 .orEmpty()

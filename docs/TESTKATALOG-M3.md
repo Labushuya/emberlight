@@ -32,6 +32,8 @@ Aus dem rc.1-Kopf entfallen die Punkte Teilnehmerzahl (5.16, jetzt in Punkt 3) u
 
 **Rückmeldung:** per Punktnummer, etwa „4.28 ok“ oder „9.9 Fehler: …“.
 
+**Seit ADR 0028 (29.12.2026):** Ein Space läuft nur im eigenen Hotspot. Wo ein Fall „im WLAN“, „selbes WLAN“ oder eine WLAN-Adresse nennt, ist der Hotspot des Gastgebers gemeint. Die Fälle in Abschnitt 19 gehen vor.
+
 ## So liest man den Katalog
 
 - **Checkbox**: Punkt abhaken, wenn das erwartete Ergebnis eintritt.
@@ -111,10 +113,10 @@ Quellen: die Testkataloge aus den PR-Beschreibungen von #30 (Paket 3.2), #32 (Pa
 
 ### WLAN
 
-- [ ] **4.12 WLAN aus und wieder an.** Handlung: WLAN am Gerät ausschalten, nach einer Weile wieder einschalten (gleiches Netz). Erwartet: Der Space pausiert, der Status bleibt „Läuft“, ein Banner erscheint. Nach der Rückkehr setzt der Space automatisch fort. Adresse und QR-Code bleiben gleich, ohne Hinweis. *(seit 3.3, PR #32 Punkt 13, mit PR #35 Punkt 16)*
-- [ ] **4.13 Anderes WLAN.** Handlung: Gerät in ein anderes WLAN wechseln. Erwartet: Benachrichtigung „Neues WLAN erkannt – Space hier fortsetzen?“. Erst die Bestätigung in der App ändert die Adresse. *(seit 3.3, PR #32 Punkt 14)*
+- ~~**4.12**~~ *Entfallen: Es gibt kein vorhandenes WLAN mehr (ADR 0028).*
+- ~~**4.13**~~ *Entfallen: Es gibt kein vorhandenes WLAN mehr (ADR 0028).*
 - [ ] **4.13a [Entwickler] Fester Port belegt beim Fortsetzen.** Handlung: Space läuft, WLAN aus. Den festen Port während der Pause durch einen anderen Prozess belegen lassen, dann WLAN wieder an. Auf dem Gerät schwer herstellbar, abgedeckt durch `SpaceRunnerTest.aBusyFixedPortOnResumeMovesTheSpaceSaysSoAndSavesTheNewPort`. Erwartet: Nach der Rückkehr des WLAN läuft der Space auf einem neuen Port, der Hinweis „Neue Adresse. Gäste brauchen den neuen QR-Code.“ steht im Space, der QR-Code zeigt die neue Adresse. *(Fix Port-Fortsetzen, Unit-Test; Gerät offen)*
-- [ ] **4.14 [Entwickler] WLAN-Verlust.** Handlung: `adb shell svc wifi disable`, dann `adb shell svc wifi enable`, Log prüfen. Erwartet: Pause und Fortsetzen im Log, Adresse unverändert. *(seit 3.3, PR #32, Entwickler-Prüfung)*
+- ~~**4.14**~~ *Entfallen: Es gibt kein vorhandenes WLAN mehr (ADR 0028).*
 
 ### Neustart nach Prozess-Tod
 
@@ -417,16 +419,20 @@ Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControl
 - [x] **15.1 Start.** Handlung: Entwurf, „Space starten“, Netzwerk „Eigener Hotspot“, Berechtigung erlauben. Erwartet: WLAN-QR mit Netzname und Passwort, danach „2. Einladung“.
 - [ ] **15.2 Gast.** Handlung: Zweites Handy scannt den WLAN-QR mit der Kamera, dann die Einladung. Erwartet: Beitritt im Browser, Upload und Download gehen.
 - [ ] **15.3 Mobile Daten.** Handlung: Beim Hosten beim Gastgeber eine Internetseite öffnen. Erwartet: lädt über Mobilfunk.
-- [x] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
+- [x] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt.
 - [ ] **15.5 Standort aus (bis Android 12).** Erwartet: Pflicht-Punkt „Standort eingeschaltet“ ist offen.
 - [x] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
 - [x] **15.7 WLAN am Gastgeber aus.** Geräteabhängig. Xperia 1 IV (Android 14): „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen. Note 20 Ultra (Android 10): Der Hotspot läuft weiter, der Gast erreicht den Space, es erscheint nur der Hinweis zum eigenen WLAN.
 - [x] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
-- [x] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
+- ~~**15.9**~~ *Entfallen: Der Hinweis zum eigenen WLAN entfällt (ADR 0028).*
 - [x] **15.10 Ende.** Handlung: „Beenden“. Erwartet: Gast sieht die Ende-Ansicht, nach rund 60 s verschwindet das WLAN.
 - [x] **15.11 Ohne Passwortspuren.** Erwartet: Benachrichtigungen nennen weder Netzname noch Passwort.
 
 - [x] **15.12 Hinweis nach Neustart.** Handlung: Hotspot verlieren (WLAN aus), „Hotspot neu starten“. Erwartet: Die Meldung „Der Hotspot ist aus“ verschwindet, ebenso beim Space-Ende.
+- [ ] **15.13 Zustand nach Prozess-Ende.** Handlung: Space starten, App-Prozess beenden, App öffnen. Erwartet: Liste und Detail zeigen „Unterbrochen“, der Knopf heißt „Zum unterbrochenen Space“. Nach „Beenden“ steht dort „emberlight war nicht aktiv“, nicht „Android hat emberlight pausiert“. *(Unit-Tests `HostFlowStateTest`)*
+- [ ] **15.14 Meldung „wartet“.** Handlung: Space beenden, sofort den nächsten starten, im Nachlauf den App-Prozess beenden. Erwartet: Nach dem Neustart des Dienstes ist die Meldung „wartet“ weg. *(`SpaceRunnerTest`)*
+- [ ] **15.15 Hotspot-Start abbrechen.** Handlung: Start im Hotspot, sofort „Start abbrechen“, danach neu starten. Ebenso beim Fortsetzen und bei „Hotspot neu starten“. Erwartet: Kein Hotspot bleibt an, der neue Start gelingt. *(`SpaceRunnerTest`, `HotspotControllerTest`)*
+- ~~**15.16**~~ *Entfallen: Kein Wechsel ins vorhandene WLAN (ADR 0028).*
 
 Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1 IV (Android 14), beide am USB-Ladekabel, je beide Richtungen. Gast: zweites Handy mit den Daten aus dem WLAN-QR (nicht mit der Kamera gescannt), Gäste-Seite in Chrome, Testbild im Browser erzeugt (ohne Dateiauswahl), Prüfsummen gleich.
 
@@ -439,7 +445,7 @@ Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1
 - 15.10: über „Beenden“ und über die Benachrichtigung (dort mit Rückfrage in der App). Ende-Ansicht beim Gast, das WLAN verschwindet nach rund 60 s.
 - 15.11: Die gezeigten Meldungen nennen weder Netzname noch Passwort.
 - 15.12: Fehler gefunden und behoben (die Meldung blieb stehen). Nachgemessen auf dem Xperia; das Note 20 verliert den Hotspot auf diesem Weg nicht.
-- Vorhandenes WLAN (Regression): Start, Browser-Gast, Upload, Ende auf beiden Geräten. Chrome warnt beim Gast einmal vor der http-Adresse („Weiter zur Website“).
+- Entfallen: Regression im vorhandenen WLAN (ADR 0028).
 - Bildschirm aus (nur Xperia 1 IV als Gastgeber, am Ladekabel): 10 Minuten, 40 von 40 Zugriffen erfolgreich. Akkubetrieb ohne Ladekabel ist nicht geprüft.
 - Behoben nach Paket 4.2 (siehe 4.31): Bei einem unterbrochenen Space (App-Prozess beendet) hatte „Space beenden“ keine Wirkung. Im Hotspot-Modus setzt die App nie von selbst fort, der Zustand tritt dort also eher auf.
 
@@ -450,3 +456,64 @@ Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) 
 - 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund mit zwei Gästen je 120 von 120, gesperrtes Gerät 10 Minuten 40 von 40.
 - 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
 - 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.
+
+## 16 Gäste ohne App: Wiederholen, Hinweise, Einstieg (Paket 4.7)
+
+Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch: `GuestBrowserTest` (`retry`, `entry`), `GuestSiteTest`. Gast jeweils mit Android (Chrome, Samsung Internet) und, falls vorhanden, iPhone (Safari).
+
+- [ ] **16.1 WLAN weg während des Uploads.** Handlung: großes Video senden, beim Gast 60 s das WLAN ausschalten, wieder verbinden, nichts antippen. Erwartet: Der Upload läuft von selbst weiter und endet mit „Fertig“, ohne neue Auswahl.
+- [ ] **16.2 Display aus und App-Wechsel.** Handlung: während eines großen Uploads Display 2 Minuten aus, danach entsperren; ebenso andere App. Festhalten: läuft er weiter, scheitert er, kommt er von selbst zurück?
+- [ ] **16.3 Erneut.** Handlung: Gastgeber-Server beenden, bis eine Datei fehlschlägt, fortsetzen, „Erneut“ bzw. „Alle fehlgeschlagenen erneut“. Erwartet: Dateien laufen ohne neue Auswahl.
+- [ ] **16.4 Verlassen.** Handlung: während eines Uploads Tab schließen und neu laden. Erwartet: Der Browser fragt nach. Auf dem iPhone festhalten, ob eine Nachfrage kommt.
+- [ ] **16.5 Mobile Daten.** Handlung: Hotspot, Gast mit mobilen Daten, QR mit der Kamera scannen. Erwartet: Hinweis steht beim Gastgeber unter beiden QR-Codes; lädt die Seite nicht, hilft er.
+- [ ] **16.6 Alter Browser.** Handlung: Seite auf einem sehr alten Gerät öffnen. Erwartet: Klartext statt leerer Seite.
+- [ ] **16.7 QR-Scanner mit eingebetteter Ansicht.** Erwartet: Hinweis auf Safari bzw. Chrome. Festhalten, welche Scanner ihn zeigen und welche fälschlich nicht.
+
+## 17 Gäste ohne App: Senden in Stücken (Paket 4.7)
+
+Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`, `stall`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
+
+- [ ] **17.1 Display aus.** Handlung: großes Video senden, Display 5 Minuten aus, entsperren. Erwartet: Der Upload läuft weiter oder setzt ab dem Stand fort, nie bei null.
+- [ ] **17.2 WLAN aus.** Handlung: während des Sendens WLAN 2 Minuten aus. Erwartet: Fortsetzen ab dem Stand.
+- [ ] **17.3 Pause und Fortsetzen** je Datei und für alle, auch nach 30 Minuten.
+- [ ] **17.4 Neuladen.** Handlung: Seite bei etwa 50 % neu laden, dieselbe Datei wählen. Erwartet: „Wird fortgesetzt“. Auf dem iPhone festhalten, ob Fotos beim erneuten Wählen umgewandelt werden (dann beginnt es neu).
+- [ ] **17.5 App des Gastgebers neu gestartet.** Handlung: bei 50 % den App-Prozess beenden, Space fortsetzen. Erwartet: Fortsetzen.
+- [ ] **17.6 Abschluss großer Dateien.** Handlung: 2 GiB senden. Erwartet: Nach 100 % folgt „Fertig“; festhalten, wie lange die Prüfung dauert.
+- [ ] **17.7 Speicher.** Erwartet: Der Browser des Gastes und die App bleiben bedienbar, kein Neuladen durch Speichermangel.
+- [ ] **17.8 Ende während eines angehaltenen Uploads.** Erwartet: Ende-Ansicht; im Space-Speicher bleibt nichts Angefangenes.
+- [ ] **17.9 Angefangenes sperrt nicht.** Handlung: Space-Limit knapp über der Dateigröße. Gast A beginnt ein großes Video und pausiert früh, Gast B und der Gastgeber laden kleine Fotos. Erwartet: Beides gelingt.
+- [ ] **17.10 Speicher läuft unterwegs voll.** Handlung: Gast A pausiert bei etwa 50 %, der Gastgeber füllt den Space, Gast A setzt fort. Erwartet: „Der Space ist voll.“, kein selbsttätiger neuer Versuch. Nach dem Löschen von Medien „Erneut“: weiter ab dem Stand.
+- [ ] **17.11 [Entwickler] Viele offene Uploads anderer.** Automatisch: `ChunkedUploadsTest` (vier Teilnehmer an ihrer Grenze, ein fünfter beginnt trotzdem, fremde Teilstände bleiben). `GuestBrowserTest` (`chunked`): Verschwindet der Teilstand beim Gastgeber, in der Pause oder während des Sendens, beginnt die Seite von selbst neu.
+- [ ] **17.12 Hinweis bei stehendem Upload.** Handlung: Hotspot bzw. WLAN des Gastgebers, großes Video und in einem zweiten Lauf ein kleines Foto senden, das Handy des Gasts währenddessen in ein anderes WLAN wechseln, nichts antippen. Erwartet: Nach etwa 15 bis 20 s steht „Keine Verbindung zum Gastgeber. … Es geht danach von selbst weiter.“ Zurück im WLAN verschwindet der Hinweis und der Upload endet mit „Fertig“, ohne neue Auswahl. Festhalten: Dauer bis zum Hinweis und bis zum Weiterlaufen, auch nach mehr als 5 Minuten Abwesenheit.
+- [ ] **17.13 Langsame Verbindung.** Handlung: weit vom Gastgeber entfernt ein großes Video senden. Erwartet: Solange der Fortschritt steigt, kein Hinweis und kein Neubeginn.
+
+## 18 Gäste ohne App: Nachweis des Gastgebers (Paket 4.7)
+
+Beschreibung: [ADR 0027](adr/0027-guest-host-proof.md). Automatisch: `HostProofApiTest`, `GuestBrowserTest` (`proof`), `GuestSiteTest`.
+
+- [ ] **18.1 Anderer Space unter derselben Adresse.** Handlung: Gast-Seite offen lassen, Space beenden, neuen Space starten. Erwartet: Die Seite erklärt, dass sie nichts sendet; nach Scan des neuen Codes normaler Beitritt.
+- [ ] **18.2 Anderes WLAN mit gleicher Adresse.** Handlung: offene Seite, Gast wechselt das WLAN. Erwartet: nichts wird gesendet; zurück im alten WLAN läuft alles ohne neuen Scan weiter.
+- [ ] **18.3 Normalbetrieb.** Erwartet: Die Erklärung erscheint nie, auch nicht nach Display aus, WLAN kurz weg oder App-Neustart des Gastgebers.
+- [ ] **18.4 Entfernen und Ende.** Erwartet: wie bisher („Sitzung nicht mehr gültig“ bzw. Ende-Ansicht).
+- [ ] **18.5 Älteres iPhone und Android.** Erwartet: Seite und Upload funktionieren; keine spürbare Verzögerung.
+- [ ] **18.6 Über & Lizenzen** zeigt unter „Gäste-Webseite“ js-sha256 mit Lizenztext.
+- [ ] **18.7 Gedrosselter Beitritt.** Handlung: Gast tritt bei. Auf demselben Gerät im privaten Fenster einen alten QR-Code elfmal abschicken, bis „Zu viele Versuche“ erscheint. Erwartet: Die angemeldete Seite zeigt, lädt hoch und lädt herunter wie zuvor.
+- [ ] **18.8 [Entwickler] Hängende Anfragen.** Automatisch: `JoinBodySocketTest` (tröpfelnde Beitritts- und Nachweis-Körper). Erwartet: Der Nachweis antwortet weiter.
+
+## 19 Nur eigenes Netz (ADR 0028)
+
+### 19a Automatisierte Tests (`./gradlew check`)
+
+- [x] **19.1 Jeder Startweg.** `SpaceRunnerTest`: frischer Start, Neustart des Hotspots, Fortsetzen und wartender Start binden nur an die Hotspot-Adresse. Ohne Hotspot wird kein Server gebunden.
+- [x] **19.2 Wächter.** Build-Prüfung `checkServerOwnNetwork` mit `ServerIsolationPluginTest`: Der Hauptquelltext des Servers fragt kein beigetretenes Netz ab.
+- [x] **19.3 Oberfläche.** `SpaceSetupViewModelTest`, `HostFlowStateTest`: kein Hotspot möglich, Berechtigung fehlt, Hotspot verloren.
+
+### 19b Gerätetests (offen)
+
+- [ ] **19.4 Ein Knopf.** Space anlegen, „Space starten“. Erwartet: keine Netzwahl, der Hotspot öffnet, WLAN-Code, danach Einladung.
+- [ ] **19.5 Heim-WLAN verbunden.** Gastgeber ist im WLAN. Starten. Erwartet: Der Einladungslink trägt die Hotspot-Adresse. Ein Gerät im WLAN erreicht den Server weder über die Hotspot-Adresse noch über die WLAN-Adresse des Gastgebers.
+- [ ] **19.6 Normaler Handy-Hotspot an.** Erwartet: Start scheitert mit der Hilfe, ihn auszuschalten, oder der Space läuft trotzdem im eigenen Hotspot. Nie im WLAN.
+- [ ] **19.7 Hotspot verlieren** (WLAN aus am Xperia). Erwartet: Pause, nur „Hotspot neu starten“, kein Ausweichen ins WLAN.
+- [ ] **19.8 Update mit altem Space.** Vorher mit dem alten Stand einen Space im vorhandenen WLAN anlegen und unterbrechen, dann `install -r`. Erwartet: Space, Medien und Teilnehmer sind da, „Fortsetzen“ öffnet den Hotspot. Fehlt die Berechtigung, führt „Einrichtung öffnen“ zum Erlauben.
+- [ ] **19.9 App beendet.** Prozess während des Betriebs beenden, auch mit Akku-Ausnahme. Erwartet: kein Hotspot von selbst, Hinweis „unterbrochen“, „Fortsetzen“ geht.
+- [ ] **19.10 Debug-Einstieg.** Start und `DEBUG_SERVER_STATUS` nach [DEBUG-SERVER.md](DEBUG-SERVER.md). Erwartet: Adresse, Netzname und Passwort in der adb-Ausgabe, nicht im Logcat.

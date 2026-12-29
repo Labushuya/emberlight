@@ -1,14 +1,9 @@
 package io.github.labushuya.emberlight.share.server
 
+import io.github.labushuya.emberlight.share.network.HotspotAddress
 import io.github.labushuya.emberlight.share.network.HotspotCredentials
 import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.space.SpaceId
-
-/** Über welches Netz der Gastgeber den Space anbietet. Die Wahl trifft er beim Start, nie die App von sich aus. */
-enum class HostMode {
-    EXISTING_WIFI,
-    HOTSPOT,
-}
 
 /** Der Hotspot ließ sich beim Start nicht öffnen. */
 data class HotspotStartFailure(
@@ -31,7 +26,8 @@ sealed interface RunState {
         val spaceId: SpaceId,
         val spaceName: String,
         val port: Int,
-        val address: WifiAddress,
+        /** Adresse des Gastgebers in seinem eigenen Netz. Nur daran lauscht der Server (ADR 0028). */
+        val address: HotspotAddress,
         val startedAtMillis: Long,
         /** Geplantes Ende in UTC-Millisekunden, `null` ohne Ende (Debug-Einstieg). */
         val expiresAtMillis: Long?,
@@ -39,39 +35,23 @@ sealed interface RunState {
         val addressChanged: Boolean = false,
         /** `true`, wenn die Einladung nach einem Neustart neu entstand, weil das Geheimnis nicht lesbar war (ADR 0018). */
         val inviteRenewed: Boolean = false,
-        /** Zugangsdaten des eigenen Hotspots, `null` im vorhandenen WLAN. Geheim. */
-        val hotspot: HotspotCredentials? = null,
+        /** Zugangsdaten des eigenen Hotspots. Geheim. */
+        val hotspot: HotspotCredentials,
         /** `true` nach einem Neustart des Hotspots: Alle Gäste müssen neu scannen. */
         val hotspotRestarted: Boolean = false,
-        /** Der Gastgeber hat beim Hosten im Hotspot sein eigenes WLAN verloren. Nur ein Hinweis. */
-        val ownWifiLost: Boolean = false,
     ) : RunState
 
     /**
-     * Der Server nimmt keine Anfragen an, der Space bleibt aktiv (ADR 0013, Netz). [cause] sagt, warum.
-     * [pendingAddress] ist das neue WLAN, wenn der Gastgeber den Wechsel bestätigen muss.
+     * Der eigene Hotspot ist aus: Der Server nimmt keine Anfragen an, der Space bleibt aktiv. Der Gastgeber startet den
+     * Hotspot selbst neu. Ein anderes Netz nimmt der Server nie (ADR 0028).
      */
     data class Paused(
         val spaceId: SpaceId,
         val spaceName: String,
-        val cause: PauseCause,
         val expiresAtMillis: Long?,
-        val pendingAddress: WifiAddress?,
         /** Der letzte Versuch, den Hotspot neu zu starten, ist gescheitert. */
         val hotspotFailure: HotspotFailure? = null,
     ) : RunState
-}
-
-/** Grund einer Pause durch das Netz. */
-enum class PauseCause {
-    /** Das WLAN ist weg. Kommt dasselbe Netz zurück, setzt der Server automatisch fort. */
-    NETWORK_LOST,
-
-    /** Ein anderes Netz. Der Gastgeber bestätigt den Wechsel in der App, weil sich die Adresse ändert. */
-    NETWORK_CHANGED,
-
-    /** Der eigene Hotspot ist aus. Der Gastgeber startet ihn selbst neu. */
-    HOTSPOT_LOST,
 }
 
 /**

@@ -205,4 +205,29 @@ class HotspotControllerTest {
             assertTrue(late.closed)
             assertEquals(HotspotState.Off, controller.state.value)
         }
+
+    @Test
+    fun aStartAfterACancelledOneWaitsUntilTheOldRequestIsAnswered() =
+        runTest {
+            val controller = controller()
+            val cancelled = async { controller.start() }
+            runCurrent()
+            cancelled.cancel()
+            runCurrent()
+
+            val next = async { controller.start() }
+            runCurrent()
+            // Android erlaubt je Prozess nur einen offenen Auftrag. Ein zweiter käme als „läuft noch“ zurück.
+            assertEquals(1, platform.callbacks.size)
+            val late = FakeReservation()
+            platform.callbacks.single().onStarted(late)
+            runCurrent()
+
+            assertTrue(late.closed)
+            assertEquals(2, platform.callbacks.size)
+            interfaces.list = listOf(hotspotAddress)
+            platform.callbacks.last().onStarted(FakeReservation())
+            runCurrent()
+            assertTrue(next.getCompleted() is HotspotState.Running)
+        }
 }

@@ -3,7 +3,7 @@
 
     <!-- Liste -->
     <string name="space_empty_title">Noch kein Space</string>
-    <string name="space_empty_text">Ein Space ist ein Ort für den Abend. Gäste im selben WLAN laden Fotos und Videos hoch, und nach Ablauf entscheidest du, was du behältst. Leg einen an, um loszulegen.</string>
+    <string name="space_empty_text">Ein Space ist ein Ort für den Abend. Gäste verbinden sich mit dem Hotspot deines Handys und laden Fotos und Videos hoch, und nach Ablauf entscheidest du, was du behältst. Leg einen an, um loszulegen.</string>
     <string name="space_create">Space anlegen</string>
     <string name="space_card_cover_description">Titelbild von %1$s</string>
     <string name="space_status_draft">Entwurf</string>
@@ -220,19 +220,22 @@
     <string name="space_discard_dismiss">Weiter bearbeiten</string>
     <string name="space_not_editable">Dieser Space ist kein Entwurf mehr und lässt sich nicht bearbeiten.</string>
     <string name="space_status_active">Läuft</string>
+    <string name="space_status_interrupted">Unterbrochen</string>
     <string name="space_status_ended">Beendet</string>
     <string name="space_detail_setup">Einrichtung</string>
     <string name="space_detail_start">Space starten</string>
     <string name="space_detail_open_running">Zum laufenden Space</string>
+    <string name="space_detail_open_interrupted">Zum unterbrochenen Space</string>
     <string name="space_detail_ended_at">Beendet am %1$s</string>
     <string name="space_setup_title">Einrichtung</string>
     <string name="space_setup_intro">Damit der Space auch im Hintergrund läuft, prüft emberlight diese Punkte. Pflicht-Punkte müssen erfüllt sein.</string>
+    <string name="space_setup_network_hint">Beim Start öffnet dein Handy einen eigenen Hotspot ohne Internet. Nur wer damit verbunden ist, erreicht den Space. Deine mobilen Daten bleiben nutzbar.</string>
     <string name="space_setup_required">Pflicht</string>
     <string name="space_setup_recommended">Empfohlen</string>
     <string name="space_setup_notifications_title">Benachrichtigungen</string>
-    <string name="space_setup_notifications_text">Zeigt den laufenden Space und Hinweise, etwa bei Pausen oder einem neuen WLAN. Ohne sie bleibt die Meldung unsichtbar. Der Server läuft trotzdem weiter.</string>
+    <string name="space_setup_notifications_text">Zeigt den laufenden Space und Hinweise, etwa bei Pausen oder wenn der Hotspot ausgeht. Ohne sie bleibt die Meldung unsichtbar. Der Server läuft trotzdem weiter.</string>
     <string name="space_setup_local_network_title">Lokales Netzwerk</string>
-    <string name="space_setup_local_network_text">Android verlangt diese Erlaubnis, damit Gäste den Server im WLAN erreichen. Ohne sie nimmt der Server keine Verbindungen an.</string>
+    <string name="space_setup_local_network_text">Android verlangt diese Erlaubnis, damit Gäste den Server über deinen Hotspot erreichen. Ohne sie nimmt der Server keine Verbindungen an.</string>
     <string name="space_setup_battery_title">Akku-Ausnahme</string>
     <string name="space_setup_battery_text">Verhindert, dass Android den Server im Akkubetrieb schlafen legt. emberlight braucht dafür keine Play-Dienste und kein Konto.</string>
     <string name="space_setup_oem_title">Hintergrund-Freigabe deines Geräts</string>
@@ -265,7 +268,7 @@
     <string name="space_setup_action_battery">Ausnahme erlauben</string>
     <string name="space_setup_action_app_info">App-Info öffnen</string>
     <string name="space_setup_rationale_title">Lokales Netzwerk erlauben?</string>
-    <string name="space_setup_rationale_text">Gäste erreichen den Space nur, wenn emberlight im WLAN Verbindungen annehmen darf. Die Erlaubnis dient nur diesem Zweck.</string>
+    <string name="space_setup_rationale_text">Gäste erreichen den Space nur, wenn emberlight in deinem Hotspot Verbindungen annehmen darf. Die Erlaubnis dient nur diesem Zweck.</string>
     <string name="space_setup_rationale_confirm">Weiter</string>
     <string name="space_setup_start">Space starten</string>
     <string name="space_setup_start_blocked">Erfülle zuerst die Pflicht-Punkte, dann lässt sich der Space starten.</string>
@@ -273,7 +276,6 @@
     <string name="space_setup_start_anyway_text">Diese Punkte sind offen. Ohne sie kann der Space im Hintergrund gestoppt werden, oder Benachrichtigungen bleiben aus.</string>
     <string name="space_setup_start_anyway_confirm">Trotzdem starten</string>
     <string name="space_setup_error_title">Der Space startet nicht</string>
-    <string name="space_setup_error_no_wifi">Kein WLAN mit IPv4-Adresse verbunden. Verbinde das Gerät mit einem WLAN und versuche es erneut.</string>
     <string name="space_setup_error_another_active">Ein anderer Space läuft bereits. Es darf nur einer gleichzeitig laufen.</string>
     <string name="space_setup_error_storage">Das Speicherlimit ist größer als der freie Speicher abzüglich 2 GiB. Passe das Limit im Entwurf an.</string>
     <string name="space_setup_error_end_past">Das feste Ende liegt in der Vergangenheit. Lege ein neues Ende fest.</string>
@@ -289,7 +291,7 @@
     <string name="space_running_remaining_under_minute">unter 1 Min.</string>
     <string name="space_running_remaining_m">%1$d Min.</string>
     <string name="space_running_remaining_hm">%1$d Std. %2$d Min.</string>
-    <string name="space_running_address_label">Adresse im WLAN</string>
+    <string name="space_running_address_label">Adresse im Hotspot</string>
     <string name="space_running_storage_label">Speicher</string>
     <string name="space_running_storage_value">%1$s von %2$s belegt</string>
     <string name="space_running_storage_warning">Der Speicher ist zu 80 % oder mehr belegt. Bald nehmen Uploads nichts mehr auf.</string>
@@ -297,14 +299,10 @@
     <string name="space_running_media_empty">Noch keine Medien. Sobald Gäste etwas hochladen, erscheint es hier.</string>
     <string name="space_running_media_unknown">Unbekannt</string>
     <string name="space_running_media_location">Standort enthalten</string>
-    <string name="space_running_pause_title">Android hat emberlight pausiert</string>
-    <string name="space_running_pause_text">Android hat emberlight ca. %1$d Min. pausiert – Gäste konnten dich in der Zeit nicht erreichen.</string>
+    <string name="space_running_pause_title">emberlight war nicht aktiv</string>
+    <string name="space_running_pause_text">emberlight war ca. %1$d Min. nicht aktiv – Gäste konnten dich in der Zeit nicht erreichen.</string>
     <string name="space_running_pause_setup">Einrichtung öffnen</string>
     <string name="space_running_pause_ack">Verstanden</string>
-    <string name="space_running_network_title">Neues WLAN erkannt</string>
-    <string name="space_running_network_text">Die Adresse ändert sich. Setzt du den Space hier fort, bekommen Gäste eine neue Adresse.</string>
-    <string name="space_running_network_continue">Hier fortsetzen</string>
-    <string name="space_running_network_lost">WLAN weg. Der Space ist pausiert und läuft weiter, sobald dasselbe WLAN zurück ist.</string>
     <string name="space_running_end">Space beenden</string>
     <string name="space_running_end_title">Space beenden?</string>
     <string name="space_running_end_text">Gäste können danach nichts mehr hochladen oder herunterladen.</string>
@@ -312,7 +310,7 @@
     <string name="space_running_cancel_queued">Start abbrechen</string>
     <string name="space_running_ended_text">Der Space ist beendet. Die Medien bleiben bis zum Ende der Aufbewahrung in der App.</string>
     <string name="space_interrupted_title">Space wurde unterbrochen</string>
-    <string name="space_interrupted_text">emberlight wurde im Hintergrund beendet. Gäste erreichen den Space erst wieder, wenn du ihn fortsetzt.</string>
+    <string name="space_interrupted_text">Der Server dieses Space läuft nicht mehr. Gäste erreichen ihn erst wieder, wenn du ihn fortsetzt.</string>
     <string name="space_interrupted_resume">Fortsetzen</string>
     <string name="space_running_status_interrupted">Unterbrochen · Fortsetzen nötig</string>
     <string name="space_running_status_queued">Startet gleich</string>
@@ -322,7 +320,8 @@
     </plurals>
     <string name="space_invite_title">Einladung</string>
     <string name="space_invite_qr_description">QR-Code zum Beitritt zum Space</string>
-    <string name="space_invite_hint">Gäste scannen den Code oder öffnen den Link im Browser im selben WLAN.</string>
+    <string name="space_invite_hint">Gäste, die mit deinem Hotspot verbunden sind, scannen den Code oder öffnen den Link im Browser.</string>
+    <string name="space_guest_page_hint">Lädt die Seite nicht? Schalte die mobilen Daten kurz aus. Fragt dein Handy, ob es im WLAN ohne Internet bleiben soll, tippe auf \'Ja\'.</string>
     <string name="space_invite_share">Link teilen</string>
     <string name="space_invite_copy">Kopieren</string>
     <string name="space_invite_copied">Link kopiert</string>
@@ -459,12 +458,6 @@
     <string name="space_export_failed">Die Übernahme konnte nicht gestartet werden.</string>
     <string name="space_export_kind_image">Bild</string>
     <string name="space_export_kind_video">Video</string>
-    <string name="space_setup_mode_title">Netzwerk</string>
-    <string name="space_setup_mode_hotspot">Eigener Hotspot</string>
-    <string name="space_setup_mode_hotspot_text">Dein Handy öffnet ein eigenes WLAN ohne Internet. Deine mobilen Daten bleiben nutzbar.</string>
-    <string name="space_setup_mode_hotspot_unsupported">Dieses Gerät kann keinen eigenen Hotspot öffnen. Nutze das vorhandene WLAN.</string>
-    <string name="space_setup_mode_wifi">Vorhandenes WLAN</string>
-    <string name="space_setup_mode_wifi_text">Gäste sind im selben WLAN wie du. Gut für große Gruppen.</string>
     <string name="space_setup_hotspot_permission_title">Berechtigung für den Hotspot</string>
     <string name="space_setup_hotspot_permission_nearby_text">Android verlangt „Geräte in der Nähe“, um den Hotspot zu öffnen. emberlight bestimmt damit keinen Standort.</string>
     <string name="space_setup_hotspot_permission_location_text">Diese Android-Version verlangt den genauen Standort, um den Hotspot zu öffnen. emberlight liest und speichert keinen Standort.</string>
@@ -480,19 +473,16 @@
     <string name="space_hotspot_passphrase">Passwort: %1$s</string>
     <string name="space_hotspot_wifi_hint">Gäste scannen diesen Code mit der Kamera oder tippen die Daten in den WLAN-Einstellungen ein. Das WLAN hat kein Internet: verbunden bleiben. Danach folgt die Einladung.</string>
     <string name="space_hotspot_restarted">Neuer Hotspot mit neuen Zugangsdaten. Alle Gäste müssen neu scannen.</string>
-    <string name="space_hotspot_own_wifi_lost">Dein Handy ist gerade nicht mit deinem eigenen WLAN verbunden, solange der Hotspot läuft. Der Space läuft weiter.</string>
     <string name="space_hotspot_failed_title">Hotspot nicht gestartet</string>
     <string name="space_hotspot_lost_title">Hotspot ist aus</string>
     <string name="space_hotspot_lost_text">Gäste erreichen den Space nicht. Nach dem Neustart gelten neue Zugangsdaten.</string>
     <string name="space_hotspot_restart">Hotspot neu starten</string>
-    <string name="space_hotspot_retry">Erneut mit Hotspot</string>
-    <string name="space_hotspot_use_wifi">Im vorhandenen WLAN starten</string>
-    <string name="space_hotspot_use_wifi_resume">Im vorhandenen WLAN fortsetzen</string>
+    <string name="space_hotspot_retry">Erneut versuchen</string>
     <string name="space_hotspot_error_no_channel">Kein freier WLAN-Kanal. Versuche es erneut.</string>
-    <string name="space_hotspot_error_incompatible">Ein anderer Modus stört, etwa der Internet-Hotspot (Tethering). Schalte ihn aus und versuche es erneut.</string>
-    <string name="space_hotspot_error_disallowed">Dieses Gerät erlaubt keinen Hotspot.</string>
+    <string name="space_hotspot_error_incompatible">Ein anderer Modus stört, meist der normale Handy-Hotspot (Internet teilen). Schalte ihn aus und versuche es erneut.</string>
+    <string name="space_hotspot_error_disallowed">Dieses Handy erlaubt keinen eigenen Hotspot. Spaces gehen hier deshalb nicht.</string>
     <string name="space_hotspot_error_permission">Die Berechtigung oder der Standort fehlt. Prüfe beides in der Einrichtung.</string>
     <string name="space_hotspot_error_already_active">Ein Hotspot-Auftrag läuft noch. Versuche es in einem Moment erneut.</string>
-    <string name="space_hotspot_error_unsupported">Dieses Gerät kann keinen eigenen Hotspot öffnen.</string>
-    <string name="space_hotspot_error_generic">Der Hotspot ließ sich nicht starten. Prüfe, ob das WLAN eingeschaltet ist, und versuche es erneut.</string>
+    <string name="space_hotspot_error_unsupported">Spaces gehen auf diesem Handy nicht: Es kann keinen eigenen Hotspot öffnen.</string>
+    <string name="space_hotspot_error_generic">Der Hotspot ließ sich nicht starten. Prüfe, ob das WLAN eingeschaltet ist, schalte den normalen Handy-Hotspot aus und versuche es erneut.</string>
 </resources>

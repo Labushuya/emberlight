@@ -54,14 +54,6 @@ class SpaceRunScreenshotGermanTest : SpaceRunScreenshotSupport() {
     }
 
     @Test
-    fun runningNetworkChangePhoneGerman() {
-        capture(
-            { Running(state(usedBytes = 1 * GIB_BYTES, runState = pausedNetworkChanged())) },
-            "src/test/screenshots/SpaceRunning_network_phone_de.png",
-        )
-    }
-
-    @Test
     fun detailEndedPhoneGerman() {
         capture({
             SpaceDetailContent(record = ended(), coverFile = null, onEdit = {

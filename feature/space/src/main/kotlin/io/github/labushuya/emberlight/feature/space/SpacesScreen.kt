@@ -84,6 +84,7 @@ internal fun SpacesScreen(
 ) {
     val spaces by viewModel.spaces.collectAsStateWithLifecycle()
     val detail by detailViewModel.state.collectAsStateWithLifecycle()
+    val live by viewModel.live.collectAsStateWithLifecycle()
     val purgeFailed by detailViewModel.failure.collectAsStateWithLifecycle()
     val problem by detailViewModel.problem.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
@@ -108,6 +109,7 @@ internal fun SpacesScreen(
                 SpacesListContent(
                     spaces = spaces,
                     selectedId = selectedId,
+                    live = live,
                     coverFile = viewModel::coverFile,
                     onSelect = { selectedId = it.id.value },
                     onCreate = onCreate,
@@ -117,6 +119,7 @@ internal fun SpacesScreen(
                 Column(modifier = Modifier.weight(0.6f).fillMaxHeight()) {
                     SpaceDetailPane(
                         state = detail,
+                        live = live,
                         coverFile = detailViewModel::coverFile,
                         onEdit = onEdit,
                         onDelete = { detailViewModel.delete(onDone = {}) },
@@ -138,6 +141,7 @@ internal fun SpacesScreen(
             SpacesListContent(
                 spaces = spaces,
                 selectedId = null,
+                live = live,
                 coverFile = viewModel::coverFile,
                 onSelect = { onOpen(it.id.value) },
                 onCreate = onCreate,
@@ -160,6 +164,7 @@ internal fun SpacesListContent(
     onSelect: (SpaceRecord) -> Unit,
     onCreate: () -> Unit,
     modifier: Modifier = Modifier,
+    live: LiveRun = LiveRun(),
 ) {
     Scaffold(
         modifier = modifier,
@@ -190,6 +195,7 @@ internal fun SpacesListContent(
                 items(spaces, key = { it.id.value }) { record ->
                     SpaceCard(
                         record = record,
+                        live = live,
                         coverFile = coverFile(record),
                         selected = record.id.value == selectedId,
                         onClick = { onSelect(record) },
@@ -243,6 +249,7 @@ private fun SpacesEmptyState(
 @Composable
 private fun SpaceCard(
     record: SpaceRecord,
+    live: LiveRun,
     coverFile: File?,
     selected: Boolean,
     onClick: () -> Unit,
@@ -279,7 +286,7 @@ private fun SpaceCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = statusLabel(record.status),
+                    text = statusLabel(record, live),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
