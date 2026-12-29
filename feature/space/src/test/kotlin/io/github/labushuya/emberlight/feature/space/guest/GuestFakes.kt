@@ -90,7 +90,7 @@ internal class FakeContent : GuestContent {
         return bytes.size.toLong()
     }
 
-    override fun openStream(
+    override fun openMedia(
         id: String,
         offset: Long,
     ): MediaStream {

@@ -145,7 +145,7 @@ class SpaceClient(
         }
     }
 
-    override fun openStream(
+    override fun openMedia(
         id: String,
         offset: Long,
     ): MediaStream {

@@ -27,7 +27,7 @@ interface GuestContent {
     ): Long
 
     /** Blockierend, für den Videoplayer: liest [id] ab [offset]. Nie auf dem Haupt-Thread aufrufen. */
-    fun openStream(
+    fun openMedia(
         id: String,
         offset: Long,
     ): MediaStream

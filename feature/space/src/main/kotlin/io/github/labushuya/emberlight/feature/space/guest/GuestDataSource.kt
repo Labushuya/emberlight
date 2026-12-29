@@ -40,7 +40,7 @@ internal class GuestDataSource(
         transferInitializing(dataSpec)
         val opened =
             try {
-                client.openStream(id, dataSpec.position)
+                client.openMedia(id, dataSpec.position)
             } catch (invalid: IllegalArgumentException) {
                 throw IOException(invalid)
             }

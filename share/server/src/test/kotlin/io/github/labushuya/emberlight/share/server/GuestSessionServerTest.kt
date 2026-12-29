@@ -555,7 +555,7 @@ class GuestSessionServerTest {
         val original = ByteArrayOutputStream().also { runBlocking { content.download(item.id, it) } }
         assertEquals(sha256(bytes), sha256(original.toByteArray()))
         // Wie der Videoplayer: ab einer Stelle mitten in der Datei.
-        content.openStream(item.id, 100_000).use { stream ->
+        content.openMedia(item.id, 100_000).use { stream ->
             assertEquals(bytes.size - 100_000L, stream.length)
             assertEquals(sha256(bytes.copyOfRange(100_000, bytes.size)), sha256(stream.input.readBytes()))
         }
@@ -566,7 +566,7 @@ class GuestSessionServerTest {
         admitted()
         val item = uploaded(mp4(8 * MIB))
         val old = content()
-        val stream = old.openStream(item.id, 0)
+        val stream = old.openMedia(item.id, 0)
         wifi.enabled.value = false
 
         wifi.emit(WifiEvent.Lost)
@@ -574,7 +574,7 @@ class GuestSessionServerTest {
         val before = opened.get()
 
         assertNull(session.content.value)
-        assertThrows(IOException::class.java) { old.openStream(item.id, 0) }
+        assertThrows(IOException::class.java) { old.openMedia(item.id, 0) }
         assertThrows(IOException::class.java) { runBlocking { old.preview(item.id, ByteArrayOutputStream()) } }
         assertThrows(IOException::class.java) { runBlocking { old.media() } }
         // Auch ein schon offener Strom ist getrennt: Er liefert nicht mehr die ganze Datei.
