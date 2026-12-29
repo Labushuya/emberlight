@@ -58,10 +58,16 @@ class ConnectivityWifiNetworkProvider(
     override fun currentAddress(): WifiAddress? {
         val network =
             connectivity.allNetworks.firstOrNull { candidate ->
-                connectivity.getNetworkCapabilities(candidate)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                connectivity.getNetworkCapabilities(candidate)?.let(::isPlainWifi) == true
             } ?: return null
         return connectivity.getLinkProperties(network)?.let(::addressOf)
     }
+
+    // Ein VPN über WLAN trägt ebenfalls TRANSPORT_WIFI. Seine Adresse führt aus dem lokalen Netz heraus, der Server darf
+    // dort nie lauschen. [changes] braucht den Filter nicht: NetworkRequest verlangt von sich aus NET_CAPABILITY_NOT_VPN.
+    private fun isPlainWifi(capabilities: NetworkCapabilities): Boolean =
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
     override fun changes(): Flow<WifiAddress?> =
         callbackFlow {
