@@ -53,7 +53,10 @@ object DeviceRole {
     /** Ob gerade ein eigener Betrieb läuft oder startet, ohne Datenbank. */
     @Synchronized
     fun serverBusy(): Boolean =
-        hostStarts > 0 || SpaceServerService.runState.value !is RunState.Idle || SpaceServerService.startQueued.value
+        hostStarts > 0 ||
+            SpaceServerService.runState.value !is RunState.Idle ||
+            SpaceServerService.startQueued.value ||
+            SpaceServerService.closing.value
 
     @Synchronized
     private fun reserveGuest(): Boolean {

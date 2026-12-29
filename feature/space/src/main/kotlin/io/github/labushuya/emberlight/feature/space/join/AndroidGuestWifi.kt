@@ -87,6 +87,10 @@ class AndroidGuestWifi(
         } catch (invalid: IllegalArgumentException) {
             onEvent(WifiEvent.Unavailable)
             return AutoCloseable {}
+        } catch (invalid: IllegalStateException) {
+            // Etwa ein leerer Netzname.
+            onEvent(WifiEvent.Unavailable)
+            return AutoCloseable {}
         }
         return AutoCloseable {
             try {

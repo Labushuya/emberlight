@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -176,8 +175,8 @@ class GuestSession(
 
     /** Bricht ab. Eine offene Anfrage wird zurückgezogen. Ein Zugang bleibt, dafür gibt es [leave]. */
     fun cancel() {
-        val running = job
-        job = scope.launch { running?.cancelAndJoin() }
+        // Sofort abbrechen. Der nächste Versuch wartet in [start], bis der Auftrag aufgeräumt hat.
+        job?.cancel()
         val current = target
         mutableState.value =
             if (admitted && current != null) {
@@ -195,8 +194,7 @@ class GuestSession(
         if (inSpace) {
             screen.update { it.copy(leaving = true) }
         } else {
-            val running = job
-            job = scope.launch { running?.cancelAndJoin() }
+            job?.cancel()
         }
         mutableState.value = GuestState.Idle
     }

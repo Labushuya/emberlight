@@ -193,6 +193,7 @@ class SpaceServerService : Service() {
         // Sperren sofort lösen. Der Verarbeiter beendet danach einen laufenden Server und schließt den Kanal.
         locks?.release()
         runner.shutdown()
+        closingFlow.value = false
         runnerJob.invokeOnCompletion { scope.cancel() }
         super.onDestroy()
     }
@@ -253,7 +254,11 @@ class SpaceServerService : Service() {
 
         override suspend fun startHotspot(): HotspotState = hotspot.start()
 
-        override fun stopHotspot() = hotspot.stop()
+        override fun stopHotspot() {
+            // Erst hier ist der Nachlauf vorbei: Server und Hotspot sind aus.
+            closingFlow.value = false
+            hotspot.stop()
+        }
 
         override fun dismissHotspotAlert() {
             NotificationManagerCompat.from(this@SpaceServerService).cancel(HOTSPOT_NOTIFICATION_ID)
@@ -394,6 +399,7 @@ class SpaceServerService : Service() {
         override fun queuedStart(): SpaceId? = queuedStarts.queued()
 
         override fun onClosing() {
+            closingFlow.value = true
             ActiveSpaces.current()?.joinRequests?.discardOpen()
             // Der Server läuft noch für den Nachlauf. Die Dauermeldung sagt das, „Beenden“ entfällt.
             updateOngoing(getString(R.string.space_server_closing_text), ending = true)
@@ -771,6 +777,11 @@ class SpaceServerService : Service() {
 
         /** Dauer des Nachlaufs in ganzen Sekunden, für Texte der Oberfläche. Quelle ist [SpaceRunner.CLOSE_GRACE_MILLIS]. */
         val closeGraceSeconds: Int = (SpaceRunner.CLOSE_GRACE_MILLIS / 1000L).toInt()
+
+        private val closingFlow = MutableStateFlow(false)
+
+        /** `true`, solange ein beendeter Space noch nachläuft: Server und Hotspot sind noch an, [runState] ruht schon. */
+        val closing: StateFlow<Boolean> = closingFlow.asStateFlow()
 
         /**
          * Einrichtung des Serverlaufs ohne gespeicherten Space. Nur der Debug-Einstieg setzt sie (ADR 0014). Ist sie

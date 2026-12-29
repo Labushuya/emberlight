@@ -382,6 +382,9 @@ private fun ColumnScope.SessionContent(
             if (sdk <= LAST_SDK_DIALOG_EVERY_TIME) Message(stringResource(R.string.space_join_dialog_hint))
             Spacer(Modifier.height(16.dp))
             if (state.admitted) {
+                // Nach einem Neustart des Hotspots hilft nur der neue Code, ohne auf die Versuche zu warten.
+                Secondary(R.string.space_join_scan_again, actions.onScanAgain)
+                Spacer(Modifier.height(8.dp))
                 Secondary(R.string.space_join_leave) { confirmLeave = true }
             } else {
                 Secondary(R.string.space_cancel, actions.onCancel)

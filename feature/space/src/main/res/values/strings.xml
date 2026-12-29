@@ -528,7 +528,7 @@
     <string name="space_join_end_busy">Too many requests right now. Wait a moment and scan again.</string>
     <string name="space_join_end_key">The other side is not the host from the code. The connection was closed.</string>
     <string name="space_join_end_wpa3">This phone does not support the hotspot’s encryption.</string>
-    <string name="space_join_host_active">End your space first.</string>
+    <string name="space_join_host_active">End your space first. Right after ending it, this takes up to a minute.</string>
     <string name="space_setup_error_guest">Leave the space you are a guest in first.</string>
     <string name="space_invite_unavailable">Secure access is not available, so there is no code. End the space and start it again.</string>
 </resources>

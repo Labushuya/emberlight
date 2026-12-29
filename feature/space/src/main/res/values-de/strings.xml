@@ -532,7 +532,7 @@
     <string name="space_join_end_busy">Zu viele Anfragen gerade. Warte kurz und scanne noch einmal.</string>
     <string name="space_join_end_key">Die Gegenstelle ist nicht der Gastgeber aus dem Code. Die Verbindung wurde abgebrochen.</string>
     <string name="space_join_end_wpa3">Dieses Handy kann die Verschlüsselung des Hotspots nicht.</string>
-    <string name="space_join_host_active">Beende zuerst deinen Space.</string>
+    <string name="space_join_host_active">Beende zuerst deinen Space. Direkt nach dem Beenden dauert das noch bis zu einer Minute.</string>
     <string name="space_setup_error_guest">Verlasse zuerst den Space, in dem du Gast bist.</string>
     <string name="space_invite_unavailable">Kein sicherer Zugang möglich, deshalb gibt es keinen Code. Beende den Space und starte ihn neu.</string>
 </resources>

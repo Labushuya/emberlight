@@ -75,6 +75,7 @@ class GuestSessionServerTest {
 
             @Volatile
             var emit: (WifiEvent) -> Unit = {}
+            val requests = AtomicInteger()
 
             override fun request(
                 ssid: String,
@@ -84,6 +85,7 @@ class GuestSessionServerTest {
                 onEvent: (WifiEvent) -> Unit,
             ): AutoCloseable {
                 emit = onEvent
+                requests.incrementAndGet()
                 onEvent(
                     WifiEvent.Available(
                         BoundNetwork { url ->
@@ -325,7 +327,11 @@ class GuestSessionServerTest {
         admitted()
 
         wifi.emit(WifiEvent.Lost)
-        await { it is GuestState.Reconnecting }
+        runBlocking {
+            withTimeout(10_000) {
+                while (wifi.requests.get() < 2) delay(20)
+            }
+        }
         await { it is GuestState.Joined }
 
         assertEquals(1, guests().size)

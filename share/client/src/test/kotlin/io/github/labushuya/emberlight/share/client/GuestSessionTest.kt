@@ -266,6 +266,20 @@ class GuestSessionTest {
         }
 
     @Test
+    fun cancelAndJoinAtOnceNeverLeaveTwoRequests() =
+        runTest {
+            val session = waiting()
+
+            session.cancel()
+            session.join(target(), "Anna")
+            runCurrent()
+
+            assertEquals(2, wifi.requests.size)
+            assertEquals(1, wifi.open)
+            assertEquals(1, wifi.mostOpen)
+        }
+
+    @Test
     fun aRunningSpaceOfOnesOwnBlocksTheJoin() =
         runTest {
             role.free = false

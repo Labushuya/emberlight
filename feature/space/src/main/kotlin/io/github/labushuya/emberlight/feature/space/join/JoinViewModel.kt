@@ -69,7 +69,12 @@ class JoinViewModel
         private var lastInvitation: ScanResult.Invitation? = null
 
         private val hostBusy =
-            combine(SpaceServerService.runState, SpaceServerService.startQueued, runs.observeActive()) { _, _, active ->
+            combine(
+                SpaceServerService.runState,
+                SpaceServerService.startQueued,
+                SpaceServerService.closing,
+                runs.observeActive(),
+            ) { _, _, _, active ->
                 DeviceRole.serverBusy() || active != null
             }
 
@@ -86,6 +91,8 @@ class JoinViewModel
         }
 
         fun scanAgain() {
+            // Während der Rückkehr heißt „Neu scannen“: die Versuche beenden.
+            if (session.state.value is GuestState.Reconnecting) session.cancel()
             wantsScan.value = true
             inbox.put(null)
         }

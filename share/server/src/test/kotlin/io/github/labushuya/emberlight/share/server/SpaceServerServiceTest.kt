@@ -171,8 +171,9 @@ class SpaceServerServiceTest {
         }
 
     @Test
-    fun aRunningSpaceBlocksTheJoin() =
+    fun aRunningAndAClosingSpaceBlockTheJoin() =
         runBlocking {
+            SpaceServerService.closeGraceMillis = LONG_GRACE_MILLIS
             val service = create()
             service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
             awaitState<RunState.Running>()
@@ -181,6 +182,12 @@ class SpaceServerServiceTest {
 
             service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
             awaitState<RunState.Idle>()
+
+            // Nachlauf: „Idle“, aber Server und Hotspot sind noch an.
+            assertFalse(DeviceRole.claimGuest { false })
+            awaitTrue { !SpaceServerService.closing.value }
+            assertTrue(DeviceRole.claimGuest { false })
+            DeviceRole.releaseGuest()
         }
 
     @Test
@@ -420,6 +427,7 @@ class SpaceServerServiceTest {
         const val POLL_MS = 10L
         const val JOIN_NOTIFICATION_ID = 4_717
         const val SHORT_GRACE_MILLIS = 50L
+        const val LONG_GRACE_MILLIS = 2_000L
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE
         const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"

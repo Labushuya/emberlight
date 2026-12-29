@@ -753,8 +753,9 @@ internal class SpaceRunner(
         deadline = null
         if (current is Phase.Running) {
             phase = Phase.Closing(setup, current.opened)
-            publish(RunState.Idle)
+            // Vor „Idle“: Der Nachlauf darf nie wie Ruhe aussehen (Sperre Gastgeber oder Gast).
             host.onClosing()
+            publish(RunState.Idle)
             graceJob =
                 scope.launch {
                     delay(closeGraceMillis)
