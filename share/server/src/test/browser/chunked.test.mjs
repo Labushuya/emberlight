@@ -64,7 +64,11 @@ test("Große Datei: Pause, Netzabbruch und Neuladen, jedes Mal weiter ab dem ges
     // 3. Neuladen: Die Auswahl ist weg, dieselbe Datei wird wiedererkannt.
     page.networkLog.length = 0;
     await page.goto(`${config.base}/`);
-    await page.waitFor("!document.getElementById('upload-pick').disabled", { what: "nach dem Neuladen bereit" });
+    // Erst wenn der Space wieder offen ist, sieht ein Mensch die Auswahl. Vorher ginge sie ins Leere.
+    await page.waitFor(
+      "!document.getElementById('space-section').hidden && !document.getElementById('upload-pick').disabled",
+      { what: "nach dem Neuladen bereit" },
+    );
     assert.equal((await queue(page)).length, 0);
     await selectFiles(page, [config.fixtures.video]);
     const reselected = Date.now();
