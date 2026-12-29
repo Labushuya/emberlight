@@ -416,7 +416,7 @@ Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControl
 - [ ] **15.3 Mobile Daten.** Handlung: Beim Hosten beim Gastgeber eine Internetseite öffnen. Erwartet: lädt über Mobilfunk.
 - [x] **15.4 Ablehnung.** Handlung: Berechtigung ablehnen. Erwartet: Erklärung, „Space starten“ gesperrt, „Vorhandenes WLAN“ geht.
 - [ ] **15.5 Standort aus (bis Android 12).** Erwartet: Pflicht-Punkt „Standort eingeschaltet“ ist offen.
-- [ ] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
+- [x] **15.6 Zurück, Hintergrund, Sperre.** Handlung: Je 10 Minuten. Erwartet: Gast erreicht den Space weiter.
 - [x] **15.7 WLAN am Gastgeber aus.** Geräteabhängig. Xperia 1 IV (Android 14): „Hotspot ist aus“ und Meldung; „Hotspot neu starten“ zeigt neue Zugangsdaten und den Hinweis zum Neu-Scannen. Note 20 Ultra (Android 10): Der Hotspot läuft weiter, der Gast erreicht den Space, es erscheint nur der Hinweis zum eigenen WLAN.
 - [x] **15.8 Neustart mehrfach (Android 10).** Handlung: Space beenden und dreimal neu im Hotspot starten, je 5 Minuten warten. Erwartet: Der Hotspot bleibt an.
 - [x] **15.9 Eigenes WLAN weg (Xperia).** Erwartet: Hinweis, Space läuft weiter.
@@ -439,3 +439,11 @@ Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1
 - Vorhandenes WLAN (Regression): Start, Browser-Gast, Upload, Ende auf beiden Geräten. Chrome warnt beim Gast einmal vor der http-Adresse („Weiter zur Website“).
 - Bildschirm aus (nur Xperia 1 IV als Gastgeber, am Ladekabel): 10 Minuten, 40 von 40 Zugriffen erfolgreich. Akkubetrieb ohne Ladekabel ist nicht geprüft.
 - Behoben nach Paket 4.2 (siehe 4.31): Bei einem unterbrochenen Space (App-Prozess beendet) hatte „Space beenden“ keine Wirkung. Im Hotspot-Modus setzt die App nie von selbst fort, der Zustand tritt dort also eher auf.
+
+Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) als Gastgeber, Note 20 Ultra und Xperia 1 IV als Gäste (Einzelheiten: [MESSUNG-M4.md](MESSUNG-M4.md), Abschnitt 8):
+
+- 15.1, 15.4: wie erwartet. 15.2: Beitritt, Upload und Download auf beiden Gästen (ohne Kamera und Dateiauswahl).
+- 15.3: HTTPS-Anfragen über Mobilfunk 120 von 120 (per adb, keine Seite im Browser geöffnet).
+- 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund mit zwei Gästen je 120 von 120, gesperrtes Gerät 10 Minuten 40 von 40.
+- 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
+- 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.
