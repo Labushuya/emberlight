@@ -32,7 +32,10 @@ import java.security.MessageDigest
  * roh an den Server, damit Content-Length, Chunked-Kodierung und Abbrüche real sind.
  */
 @RunWith(RobolectricTestRunner::class)
-class UploadSocketTest {
+open class UploadSocketTest {
+    /** Die Unterklasse unten fährt dieselben Fälle durch die TLS-Front (ADR 0029). */
+    protected open val tls: Boolean = false
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -71,7 +74,7 @@ class UploadSocketTest {
         runBlocking { vault.registerParticipant(guest.participantId, "Gast", Role.GUEST, "0".repeat(64)) }
         access = testAccess(vault, spaceId, listOf(Credential(Secrets.hashHex(token), guest.participantId, guest.role)))
         server = newServer(access.live)
-        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        port = server.startForTest()
     }
 
     @After
@@ -86,6 +89,7 @@ class UploadSocketTest {
             routes = spaceRoutes(access, gates, UploadTuning(pollMillis = 1)),
             authorizer = authorizer,
             gates = gates,
+            tlsIdentity = testTls(tls),
         )
     }
 
@@ -122,7 +126,7 @@ class UploadSocketTest {
     fun denyAllRejectsUploadWithUnauthorizedAndNoFile() {
         runBlocking { server.stop() }
         server = newServer(RequestAuthorizer.DenyAll)
-        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        port = server.startForTest()
 
         val response =
             answered(
@@ -312,7 +316,7 @@ class UploadSocketTest {
         val body = MediaFixtures.jpeg(1_000)
         val head = RawHttp.request("POST", "/api/v1/media", headers("Content-Length" to body.size.toString()))
 
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             socket.soTimeout = 10_000
             val out = socket.getOutputStream()
             out.write(head)
@@ -334,11 +338,11 @@ class UploadSocketTest {
         val gates = ServerGates()
         val tuning = UploadTuning(policy = TransferPolicy(idleNanos = TransferPolicy.seconds(1)), pollMillis = 50)
         server = KtorLocalServer(routes = spaceRoutes(access, gates, tuning), authorizer = access.live, gates = gates)
-        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        port = server.startForTest()
         val partial =
             RawHttp.request("POST", "/api/v1/media", headers("Content-Length" to "1000"), MediaFixtures.jpeg(300))
 
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             // Die Antwort kommt nach etwa 1 s. Die Verbindung zu einem stummen Client schließt CIO erst rund 15 s danach.
             socket.soTimeout = 30_000
             socket.getOutputStream().write(partial)
@@ -353,4 +357,10 @@ class UploadSocketTest {
     /** Eine Antwort ist Pflicht. Fehlt sie, schlägt der Test mit klarer Meldung fehl statt mit einem Nullzeiger. */
     private fun answered(response: RawResponse?): RawResponse =
         checkNotNull(response) { "Keine Antwort vom Server erhalten." }
+}
+
+/** Dieselben Fälle über TLS: frühe Ablehnung, Abbruch und Grenzen müssen durch die Front hindurch gelten. */
+@RunWith(RobolectricTestRunner::class)
+class UploadTlsSocketTest : UploadSocketTest() {
+    override val tls: Boolean = true
 }

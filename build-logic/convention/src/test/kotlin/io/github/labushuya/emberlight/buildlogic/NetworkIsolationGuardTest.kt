@@ -24,6 +24,66 @@ class NetworkIsolationGuardTest {
     }
 
     @Test
+    fun theClientMayOnlyConnectOverTheGivenNetworkByHttps() {
+        val lines =
+            listOf(
+                "import java.net.URL",
+                "import javax.net.ssl.HttpsURLConnection",
+                "network.openConnection(url, Proxy.NO_PROXY)",
+                "val a = url.openConnection()",
+                "val b = URL(target).openStream()",
+                "connection as HttpURLConnection",
+                "val c = URL(\"http\", host, port, path)",
+                "socketFactory.createSocket(host, port)",
+                "HttpsURLConnection.getDefaultSSLSocketFactory()",
+                "manager.bindProcessToNetwork(net)",
+            )
+
+        val violations =
+            SourceIsolationGuard.findViolations(
+                mapOf("C.kt" to lines),
+                NetworkIsolationGuard.FORBIDDEN_CLIENT_TOKENS,
+                NetworkIsolationGuard.CLIENT_ALLOWED_FORMS,
+            )
+
+        assertEquals(
+            listOf(
+                "C.kt:4: openConnection",
+                "C.kt:5: openStream",
+                "C.kt:6: HttpURLConnection",
+                "C.kt:7: \"http\"",
+                "C.kt:8: Socket(",
+                "C.kt:9: getDefaultSSLSocketFactory",
+                "C.kt:10: bindProcessToNetwork",
+            ),
+            violations,
+        )
+    }
+
+    @Test
+    fun theTlsFrontMayOnlyConnectToTheLoopback() {
+        val lines =
+            listOf(
+                "private val server = ServerSocket()",
+                "private val inner = Socket()",
+                "inner.connect(InetSocketAddress(LOOPBACK, innerPort), 2_000)",
+                "context.socketFactory.createSocket(raw, address, port, true)",
+                "inner.connect(InetSocketAddress(address, 80))",
+                "val other = Socket(address, 80)",
+                "url.openConnection()",
+            )
+
+        val violations =
+            SourceIsolationGuard.findViolations(
+                mapOf("F.kt" to lines),
+                NetworkIsolationGuard.FORBIDDEN_FRONT_TOKENS,
+                NetworkIsolationGuard.FRONT_ALLOWED_FORMS,
+            )
+
+        assertEquals(listOf("F.kt:5: connect(", "F.kt:6: Socket(", "F.kt:7: openConnection"), violations)
+    }
+
+    @Test
     fun absoluteTargetsInTheGuestPageAreReported() {
         val violations =
             SourceIsolationGuard.findViolations(

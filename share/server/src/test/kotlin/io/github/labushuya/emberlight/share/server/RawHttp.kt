@@ -52,7 +52,7 @@ internal object RawHttp {
         bytes: ByteArray,
         timeoutMs: Int = TIMEOUT_MS,
     ): RawResponse {
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             socket.soTimeout = timeoutMs
             socket.getOutputStream().apply {
                 write(bytes)
@@ -67,7 +67,7 @@ internal object RawHttp {
         port: Int,
         partial: ByteArray,
     ) {
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             socket.getOutputStream().apply {
                 write(partial)
                 flush()
@@ -128,7 +128,7 @@ internal object RawHttp {
         port: Int,
         write: (OutputStream) -> Unit,
     ): RawResponse? =
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             socket.soTimeout = TIMEOUT_MS
             val reply = CompletableFuture.supplyAsync { readReply(socket) }
             try {

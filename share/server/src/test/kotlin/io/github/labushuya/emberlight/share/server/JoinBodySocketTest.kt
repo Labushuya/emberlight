@@ -31,7 +31,10 @@ import java.net.SocketTimeoutException
  * echte 10 Sekunden.
  */
 @RunWith(RobolectricTestRunner::class)
-class JoinBodySocketTest {
+open class JoinBodySocketTest {
+    /** Die Unterklasse unten fährt dieselben Fälle durch die TLS-Front (ADR 0029). */
+    protected open val tls: Boolean = false
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -59,8 +62,14 @@ class JoinBodySocketTest {
         runBlocking { vault.registerParticipant(guestId, "Gast", Role.GUEST, Secrets.hashHex(token)) }
         val access = testAccess(vault, spaceId, listOf(guest))
         val gates = ServerGates()
-        server = KtorLocalServer(routes = spaceRoutes(access, gates), authorizer = access.live, gates = gates)
-        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        server =
+            KtorLocalServer(
+                routes = spaceRoutes(access, gates),
+                authorizer = access.live,
+                gates = gates,
+                tlsIdentity = testTls(tls),
+            )
+        port = server.startForTest()
     }
 
     @After
@@ -79,7 +88,7 @@ class JoinBodySocketTest {
         "POST $path HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"
 
     private fun open(path: String): Socket =
-        Socket("127.0.0.1", port).also {
+        TlsWire.connect(port).also {
             it.getOutputStream().write(joinHead(path).toByteArray())
             it.getOutputStream().flush()
         }
@@ -175,4 +184,10 @@ class JoinBodySocketTest {
     private companion object {
         const val PROOFS_PER_ADDRESS = 4
     }
+}
+
+/** Dieselben Fälle über TLS: frühe Ablehnung, Abbruch und Grenzen müssen durch die Front hindurch gelten. */
+@RunWith(RobolectricTestRunner::class)
+class JoinBodyTlsSocketTest : JoinBodySocketTest() {
+    override val tls: Boolean = true
 }

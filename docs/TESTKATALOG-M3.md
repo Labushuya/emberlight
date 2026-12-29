@@ -517,3 +517,22 @@ Beschreibung: [ADR 0027](adr/0027-guest-host-proof.md). Automatisch: `HostProofA
 - [ ] **19.8 Update mit altem Space.** Vorher mit dem alten Stand einen Space im vorhandenen WLAN anlegen und unterbrechen, dann `install -r`. Erwartet: Space, Medien und Teilnehmer sind da, „Fortsetzen“ öffnet den Hotspot. Fehlt die Berechtigung, führt „Einrichtung öffnen“ zum Erlauben.
 - [ ] **19.9 App beendet.** Prozess während des Betriebs beenden, auch mit Akku-Ausnahme. Erwartet: kein Hotspot von selbst, Hinweis „unterbrochen“, „Fortsetzen“ geht.
 - [ ] **19.10 Debug-Einstieg.** Start und `DEBUG_SERVER_STATUS` nach [DEBUG-SERVER.md](DEBUG-SERVER.md). Erwartet: Adresse, Netzname und Passwort in der adb-Ausgabe, nicht im Logcat.
+
+## 20 TLS-Zugang und Client für die Gast-App (ADR 0029, Paket 1 Gast-App)
+
+Ohne Oberfläche, für Nutzer ändert sich nichts Sichtbares.
+
+### 20a Automatisierte Tests (`./gradlew check`)
+
+- [x] **20.1 Pin.** `TlsClientTest`: richtiger Schlüssel geht; fremder Schlüssel bricht vor jeder Anfrage und vor jedem Upload-Byte ab; abgelaufenes Zertifikat zählt nur nach seinem Schlüssel; kein Rückfall auf HTTP, keine Weiterleitung.
+- [x] **20.2 Übertragung.** `TlsClientTest`: Upload und Download mit `Range`, Fortsetzen nach Abbruch auch mit neuem Client, 256 MiB ohne Puffern im Speicher, Abbrechen und Schließen beenden hängende Anfragen.
+- [x] **20.3 Innerer Port.** `TlsClientTest`: ohne Eintrag `403`, auch mit richtigem `Host` und Token; eine andere Loopback-Adresse mit dem Quellport der Front ebenso. Grenzen und Protokoll sehen den echten Absender.
+- [x] **20.4 Grenzen der Front.** `TlsFrontTest`: stehender und tröpfelnder Handshake, Abbruch mitten darin, viele stehende Verbindungen, Klartext, TLS 1.2, fremder Absender, Leerlauf, Stopp gibt Ports und Threads frei.
+- [x] **20.5 Vorhandene Socket-Tests durch die Front.** `LingeringCloseTlsSocketTest`, `JoinBodyTlsSocketTest`, `UploadTlsSocketTest`.
+- [x] **20.6 Wächter.** `NetworkIsolationGuardTest`.
+
+### 20b Gerätetests (offen)
+
+- [ ] **20.7 [Entwickler] Probe auf einem Handy** (`TlsKeystoreProbeTest`, `./gradlew :share:server:assembleDebugAndroidTest`): Keystore-Schlüssel, Handshake mit TLS 1.3, falscher Fingerabdruck, 100 MiB je Richtung mit Vergleich zu HTTP. Auf Android 10, 14 und 16.
+- [ ] **20.8 [Entwickler] Zwei Handys im Hotspot.** 500 MiB je Richtung, höchstens 20 % langsamer als HTTP am selben Gerätepaar. Erst mit dem Beitritt per App ohne Testhilfen möglich.
+- [ ] **20.9 Browser-Weg unverändert.** Space starten, Gast per Browser: Beitritt, Hochladen, Ansehen, Beenden wie bisher.

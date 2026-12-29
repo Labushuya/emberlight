@@ -6,16 +6,25 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
+import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 
 /**
  * Schlüsselpaar des Gastgebers (ADR 0023): P-256 im AndroidKeyStore, nicht exportierbar, je Installation eines. Es
- * signiert die Einladung und soll ab Paket 4.3 das TLS-Zertifikat tragen. Die Parameter gelten ab dem Erzeugen
+ * signiert die Einladung und trägt das TLS-Zertifikat (ADR 0029). Die Parameter gelten ab dem Erzeugen
  * unveränderlich, deshalb sind die Digests für TLS schon erlaubt (`NONE` für den Handshake).
  */
 class AndroidKeyStoreHostKey(
     private val alias: String = DEFAULT_ALIAS,
 ) {
+    /** Das selbst signierte Zertifikat, das der Keystore zum Schlüssel erzeugt hat (TLS, ADR 0029). */
+    @Synchronized
+    fun certificate(): X509Certificate {
+        keyPair()
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getCertificate(alias) as X509Certificate
+    }
+
     /** Lädt das Schlüsselpaar und erzeugt es beim ersten Mal. */
     @Synchronized
     fun keyPair(): KeyPair {

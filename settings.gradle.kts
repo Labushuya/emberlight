@@ -42,6 +42,7 @@ include(":feature:gallery")
 include(":feature:space")
 include(":share:space")
 include(":share:server")
+include(":share:client")
 include(":share:network")
 include(":share:export")
 // Messwerkzeug für Meilenstein 4 (Netlab). Eigene App-ID, keine Abhängigkeit zur Haupt-App. Siehe docs/KONZEPT-M4.md Abschnitt 13.

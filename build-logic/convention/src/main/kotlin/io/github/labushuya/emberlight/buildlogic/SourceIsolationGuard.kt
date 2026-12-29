@@ -5,16 +5,19 @@ package io.github.labushuya.emberlight.buildlogic
  * enthalten, auch nicht ohne Abhängigkeit (z. B. über `ContentResolver` oder Berechtigungen auf geteilte Medien).
  *
  * Reine Funktion ohne Gradle-Abhängigkeiten. Eingabe: Dateiname (relativ) zu seinen Zeilen. Ausgabe: je Treffer eine
- * Zeile im Format `datei:zeile: Token`. Ein Treffer ist ein Vorkommen des Tokens als Teilstring der Zeile.
+ * Zeile im Format `datei:zeile: Token`. Ein Treffer ist ein Vorkommen des Tokens als Teilstring der Zeile, nachdem
+ * die ausdrücklich erlaubten Formen aus der Zeile entfernt sind.
  */
 object SourceIsolationGuard {
     fun findViolations(
         filesWithLines: Map<String, List<String>>,
         forbiddenTokens: Collection<String>,
+        allowedForms: Collection<String> = emptyList(),
     ): List<String> =
         buildList {
             for ((file, lines) in filesWithLines.toSortedMap()) {
-                lines.forEachIndexed { index, line ->
+                lines.forEachIndexed { index, original ->
+                    val line = allowedForms.fold(original) { rest, form -> rest.replace(form, " ") }
                     forbiddenTokens
                         .filter { line.contains(it) }
                         .distinct()
