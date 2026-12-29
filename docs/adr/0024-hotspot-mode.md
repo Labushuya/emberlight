@@ -17,4 +17,11 @@ Stand: Paket 4.2. Gerätetests teilweise (Testkatalog Abschnitt 15). Gemessen: W
 
 - Teilnehmergrenze je Gerät und Band-Hinweis (5 GHz) sind nicht umgesetzt, die Messungen fehlen.
 - Fällt der Hotspot im Betrieb aus, gibt es „neu starten“ oder „beenden“, keinen Wechsel ins WLAN.
-- Während der Hotspot startet (höchstens rund 40 s), lässt er sich nicht abbrechen.
+
+## Nachtrag (nach Paket 4.2): Abbrechen, Weiter im WLAN, ehrliche Zustände
+
+- **Abbrechen.** Während des Hotspot-Starts (Start, Fortsetzen, Neustart) bricht „Start abbrechen“ ab. Der Auftrag läuft nicht über den Befehlskanal, weil der Verarbeiter gerade wartet. Ein frischer Start geht auf Entwurf zurück, ein fortgesetzter Space bleibt unterbrochen, ein Neustart bleibt pausiert.
+- **Offener Auftrag.** Android lässt je Prozess nur einen Hotspot-Auftrag zu und bietet kein Zurückziehen. Der Controller wartet beim nächsten Start, bis der alte beantwortet ist (höchstens 30 s). Die späte Reservierung wird wie bisher gehalten und geschlossen.
+- **Im vorhandenen WLAN weiter.** Nach dem Verlust des Hotspots, nur nach Tippen. Server, Teilnehmer und Medien bleiben, Adresse und Einladung sind neu, Gäste scannen neu. Die Netzart wird gemerkt. Ohne WLAN bleibt der Space pausiert und die Ansicht erklärt es.
+- **Nie Mobilfunk.** Als WLAN zählt nur ein Netz mit WLAN-Transport ohne VPN-Transport. Ein VPN über WLAN meldet beides und führte ins Internet.
+- **Liste und Detail** zeigen den Stand des Betriebs, nicht nur den Datenbankstatus: „Unterbrochen“, „Pausiert“, „Hotspot wird gestartet“.

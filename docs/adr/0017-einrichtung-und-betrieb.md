@@ -283,3 +283,9 @@ Der Testkatalog für die Nutzerin bzw. den Nutzer steht in der PR-Beschreibung. 
 
 - **Befund.** Nach einem Prozess-Tod ist der Space `ACTIVE`, der Verarbeiter aber im Leerlauf. `Stop(USER)` beendete dort nur den Dienst, der Space blieb aktiv.
 - **Regel.** `Stop(USER)` im Leerlauf beendet den aktiven Space wie der Ablauf ohne Server: Unterbrechung als Pause, Status `ENDED`, Meldung zum Ende, gespeicherter Lauf und Wecker weg, allgemeiner Hinweis entfernt. Server und Hotspot starten nicht, ein Nachlauf entfällt. War die Frist schon um, gilt sie als Ende. Ein nie gelaufener wartender Start geht auf Entwurf zurück. `DESTROYED` lässt den Space unverändert.
+
+## Nachtrag (nach Paket 4.2): Anzeige nach Prozess-Ende
+
+- **Ein Zustand überall.** `ACTIVE` ohne Server, Start oder wartenden Start heißt in Liste, Detail und Betriebsansicht „Unterbrochen“.
+- **Nur Belegbares.** Die gespeicherte Pause unterscheidet nicht zwischen Systempause und beendetem Prozess. Die Ansicht sagt deshalb „emberlight war nicht aktiv“. Die Benachrichtigung aus dem Herzschlag (Prozess lebt, Lücke) nennt weiter Android. `ApplicationExitInfo` (ab Android 11) wird nicht ausgewertet.
+- **Meldung „wartet“.** Auch der Neustart nach Prozess-Tod beendet die Warteschlange, die Meldung fällt weg.

@@ -424,6 +424,10 @@ Beschreibung: [ADR 0024](adr/0024-hotspot-mode.md). Automatisch: `HotspotControl
 - [x] **15.11 Ohne Passwortspuren.** Erwartet: Benachrichtigungen nennen weder Netzname noch Passwort.
 
 - [x] **15.12 Hinweis nach Neustart.** Handlung: Hotspot verlieren (WLAN aus), „Hotspot neu starten“. Erwartet: Die Meldung „Der Hotspot ist aus“ verschwindet, ebenso beim Space-Ende.
+- [ ] **15.13 Zustand nach Prozess-Ende.** Handlung: Space starten, App-Prozess beenden, App öffnen. Erwartet: Liste und Detail zeigen „Unterbrochen“, der Knopf heißt „Zum unterbrochenen Space“. Nach „Beenden“ steht dort „emberlight war nicht aktiv“, nicht „Android hat emberlight pausiert“. *(Unit-Tests `HostFlowStateTest`)*
+- [ ] **15.14 Meldung „wartet“.** Handlung: Space beenden, sofort den nächsten starten, im Nachlauf den App-Prozess beenden. Erwartet: Nach dem Neustart des Dienstes ist die Meldung „wartet“ weg. *(`SpaceRunnerTest`)*
+- [ ] **15.15 Hotspot-Start abbrechen.** Handlung: Start im Hotspot, sofort „Start abbrechen“, danach neu starten. Ebenso beim Fortsetzen und bei „Hotspot neu starten“. Erwartet: Kein Hotspot bleibt an, der neue Start gelingt. *(`SpaceRunnerTest`, `HotspotControllerTest`)*
+- [ ] **15.16 Im vorhandenen WLAN weiter.** Handlung: Hotspot verlieren (15.7, Xperia), WLAN wieder verbinden, „Im vorhandenen WLAN weiter“; einmal auch ohne WLAN mit aktiven mobilen Daten. Erwartet: Ohne Tippen kein Wechsel. Mit WLAN neue Adresse, neuer QR, Hinweis zum Neu-Scannen, Medien und Teilnehmer bleiben. Ohne WLAN Erklärung, kein Server über Mobilfunk. *(`SpaceRunnerTest`, `WifiNetworkProviderTest`)*
 
 Messung am 28.12.2026, Debug-App, Galaxy Note 20 Ultra (Android 10) und Xperia 1 IV (Android 14), beide am USB-Ladekabel, je beide Richtungen. Gast: zweites Handy mit den Daten aus dem WLAN-QR (nicht mit der Kamera gescannt), Gäste-Seite in Chrome, Testbild im Browser erzeugt (ohne Dateiauswahl), Prüfsummen gleich.
 
