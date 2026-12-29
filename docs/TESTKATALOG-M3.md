@@ -239,6 +239,7 @@ Die Browser-Tests decken Fortschritt, Warteschlange, Dublette, Vorabprüfung ohn
 - [ ] **7.15 Eigene Uploads zurückziehen.** Handlung: Den eigenen Upload zurückziehen. Erwartet: Kurze Bestätigung, danach verschwindet der Upload. Fremde Uploads lassen sich nicht zurückziehen. *(seit 3.5a-3, Designentscheidung (e))*
 - [ ] **7.16 Endung folgt dem Inhalt.** Handlung: Ein JPEG-Foto in „test.exe“ umbenennen, am PC hochladen, wieder herunterladen und in die Galerie übernehmen. Erwartet: Beide Male heißt die Datei „test.jpg“. *(Server-Härtung 29.12.2026, `UploadFileNameTest`, `SpaceApiTest`, `SpaceExporterTest`; Gerät offen)*
 - [ ] **7.17 [Entwickler] Langsame und stillstehende Körper.** Handlung: `JoinBodySocketTest` und die Tests `slowButSteadyUploadIsStored` und `stalledUploadIsAbortedAsIdleAndLeavesNoFile` in `UploadSocketTest` ausführen. Erwartet: Alle grün. *(Server-Härtung 29.12.2026)*
+- [ ] **7.18 [Entwickler] Falsche Einladungen sperren keine fremden Gäste.** Handlung: `JoinLimiterTest` ausführen. Erwartet: Alle grün; nach 60 Fehlversuchen anderer Adressen bleibt eine Adresse ohne Fehlversuch frei, eine mit Fehlversuch ist gesperrt. *(Server-Härtung 29.12.2026)*
 
 ## 8 Gastgeber-Upload und Medien in der App (3.5c umgesetzt, Gerätetests offen)
 
@@ -474,6 +475,8 @@ Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploa
 - [ ] **17.6 Abschluss großer Dateien.** Handlung: 2 GiB senden. Erwartet: Nach 100 % folgt „Fertig“; festhalten, wie lange die Prüfung dauert.
 - [ ] **17.7 Speicher.** Erwartet: Der Browser des Gastes und die App bleiben bedienbar, kein Neuladen durch Speichermangel.
 - [ ] **17.8 Ende während eines angehaltenen Uploads.** Erwartet: Ende-Ansicht; im Space-Speicher bleibt nichts Angefangenes.
+- [ ] **17.9 Angefangenes sperrt nicht.** Handlung: Space-Limit knapp über der Dateigröße. Gast A beginnt ein großes Video und pausiert früh, Gast B und der Gastgeber laden kleine Fotos. Erwartet: Beides gelingt.
+- [ ] **17.10 Speicher läuft unterwegs voll.** Handlung: Gast A pausiert bei etwa 50 %, der Gastgeber füllt den Space, Gast A setzt fort. Erwartet: „Der Space ist voll.“, kein selbsttätiger neuer Versuch. Nach dem Löschen von Medien „Erneut“: weiter ab dem Stand.
 
 ## 18 Gäste ohne App: Nachweis des Gastgebers (Paket 4.7)
 

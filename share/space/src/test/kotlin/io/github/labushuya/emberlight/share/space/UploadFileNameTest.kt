@@ -108,4 +108,15 @@ class UploadFileNameTest {
         assertTrue(emoji.toByteArray().size <= 200)
         listOf(latin, emoji, "_CON.jpg", "Urlaub 1.5.2024.jpg").forEach { assertEquals(it, jpeg(it)) }
     }
+
+    @Test
+    fun truncationLeavesNoKnownExtensionBeforeTheFinalOne() {
+        // Der Stamm wird genau hinter „.exe“ abgeschnitten.
+        val raw = "a".repeat(112) + ".exeabc.jpg"
+
+        val once = UploadFileName.forType(raw, "image/jpeg")
+
+        assertEquals("a".repeat(112) + ".jpg", once)
+        assertEquals(once, UploadFileName.forType(once, "image/jpeg"))
+    }
 }

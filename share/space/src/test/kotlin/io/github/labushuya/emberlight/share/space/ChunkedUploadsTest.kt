@@ -3,8 +3,10 @@ package io.github.labushuya.emberlight.share.space
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.space.participants.FakeInviteSecretCipher
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -18,6 +20,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 /** Senden in Stücken: Fortsetzen, Neustart, Besitzer, Offsets, Grenzen, Reservierung, Verfall (ADR 0026). */
@@ -30,6 +34,9 @@ class ChunkedUploadsTest {
     private lateinit var spacesDir: File
     private var now = System.currentTimeMillis()
     private var freeBytes = Long.MAX_VALUE / 4
+
+    /** Läuft bei jedem Zugriff der Vault auf die Uhr. Tests halten damit eine Stelle mitten im Anlegen an. */
+    private var onClock: () -> Unit = {}
     private val guest = Principal(ParticipantId.generate(), Role.GUEST)
     private val other = Principal(ParticipantId.generate(), Role.GUEST)
     private val space = SpaceId.generate()
@@ -57,14 +64,42 @@ class ChunkedUploadsTest {
         database.close()
     }
 
-    private fun vault(): SpaceVault =
+    private fun vault(storageLimit: Long = limits.storageLimitBytes): SpaceVault =
         SpaceVault(
             database,
             SpaceStorage(spacesDir, space),
-            limits,
+            limits.copy(storageLimitBytes = storageLimit),
             StorageProbe { freeBytes },
             FakeInviteSecretCipher(),
-        ) { now }
+        ) {
+            onClock()
+            now
+        }
+
+    private suspend fun newGuest(
+        name: String,
+        digit: String,
+    ): Principal =
+        Principal(ParticipantId.generate(), Role.GUEST).also {
+            vault().registerParticipant(it.participantId, name, Role.GUEST, digit.repeat(64))
+        }
+
+    /** Ein Stück, das ohne Bytes hängt, bis [release] kommt, und dann abbricht. */
+    private fun held(
+        started: CompletableDeferred<Unit>,
+        release: CompletableDeferred<Unit>,
+    ): ChunkSource =
+        object : ChunkSource {
+            override suspend fun read(
+                buffer: ByteArray,
+                offset: Int,
+                length: Int,
+            ): Int {
+                started.complete(Unit)
+                release.await()
+                return -1
+            }
+        }
 
     private fun files(): Set<String> = File(spacesDir, space.value).list().orEmpty().toSet()
 
@@ -261,25 +296,104 @@ class ChunkedUploadsTest {
         }
 
     @Test
-    fun openUploadsReserveSpaceForBothWaysOfUploading() =
+    fun announcedBytesAloneTakeNoSpace() =
         runBlocking {
             val vault = vault()
             val video = ByteArray(5_000)
             vault.begin(video, guest)
             vault.begin(video, other)
+            val third = newGuest("Dritter", "2")
 
-            // 12000 Limit, 10000 reserviert: das dritte Video passt nicht, ein Upload in einem Stück nur bis 2000.
-            val third = vault.chunked.begin(guest, "c.mp4", 5_000, "00000000-00000009")
-            assertEquals(UploadBegin.Ready::class.java, third.javaClass) // der eigene ältere weicht
-            freeBytes = 10_500
-            val fourth =
-                vault.chunked.begin(
-                    Principal(ParticipantId.generate(), Role.GUEST),
-                    "d",
-                    600,
-                    "00000000-0000000a",
-                )
-            assertEquals(UploadBegin.Rejected(RejectReason.DeviceStorageLow), fourth)
+            val begin = vault.chunked.begin(third, "c.mp4", 5_000, "00000000-00000009")
+
+            assertTrue("Abgelehnt, obwohl nichts gespeichert ist: $begin", begin is UploadBegin.Ready)
+            assertEquals(12_000L, vault.currentBudget().bytes)
+        }
+
+    @Test
+    fun beginStillRefusesWhatDoesNotFitRightNow() =
+        runBlocking {
+            val vault = vault()
+            freeBytes = 500
+
+            val begin = vault.chunked.begin(guest, "bild.jpg", 600, "00000000-00000001")
+
+            assertEquals(UploadBegin.Rejected(RejectReason.DeviceStorageLow), begin)
+        }
+
+    @Test
+    fun aChunkWithoutRoomIsRefusedAndThePartialStays() =
+        runBlocking {
+            val vault = vault(storageLimit = 1_200)
+            val first = vault.begin(image, guest).id
+            val second = vault.begin(image, other, "00000000-00000002").id
+            vault.send(first, image, 0, 800)
+            vault.send(second, image, 0, 300, other)
+
+            val refused = vault.send(second, image, 300, 900, other)
+
+            assertEquals(UploadAppend.Rejected(RejectReason.StorageFull), refused)
+            assertEquals(300L, vault.begin(image, other, "00000000-00000002").offset)
+            assertTrue(vault.chunked.cancel(guest, first))
+            assertEquals(UploadAppend.Stored(900), vault.send(second, image, 300, 900, other))
+        }
+
+    @Test
+    fun aRunningChunkHoldsItsRoomAgainstOtherChunks() =
+        runBlocking {
+            val vault = vault(storageLimit = 1_200)
+            val first = vault.begin(image, guest).id
+            val second = vault.begin(image, other, "00000000-00000002").id
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val running = async { vault.chunked.append(guest, first, 0, 900, held(started, release)) }
+            started.await()
+
+            assertEquals(UploadAppend.Rejected(RejectReason.StorageFull), vault.send(second, image, 0, 400, other))
+
+            release.complete(Unit)
+            running.await()
+            // Der abgebrochene Rest wird wieder frei.
+            assertEquals(UploadAppend.Stored(400), vault.send(second, image, 0, 400, other))
+        }
+
+    @Test
+    fun aSingleUploadCannotPushTheSpaceOverItsLimit() =
+        runBlocking {
+            val vault = vault(storageLimit = 1_200)
+            val whole = MediaFixtures.jpeg(800)
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val source =
+                object : ChunkSource {
+                    private var at = 0
+
+                    override suspend fun read(
+                        buffer: ByteArray,
+                        offset: Int,
+                        length: Int,
+                    ): Int {
+                        if (at >= 100) {
+                            started.complete(Unit)
+                            release.await()
+                        }
+                        if (at >= whole.size) return -1
+                        val count = minOf(length, whole.size - at, 100)
+                        whole.copyInto(buffer, offset, at, at + count)
+                        at += count
+                        return count
+                    }
+                }
+            val single = async { vault.ingest(other, "a.jpg", null, source, keepLocation = true) }
+            started.await()
+            // Während der Upload in einem Stück läuft, kommen 500 Bytes eines Teilstands an.
+            val id = vault.begin(image, guest).id
+            assertEquals(UploadAppend.Stored(500), vault.send(id, image, 0, 500))
+            release.complete(Unit)
+
+            assertEquals(IngestResult.Rejected(RejectReason.StorageFull), single.await())
+            vault.send(id, image, 500, 900)
+            assertTrue((vault.finish(id, image) as UploadComplete.Done).result is IngestResult.Created)
         }
 
     @Test
@@ -311,6 +425,46 @@ class ChunkedUploadsTest {
             assertEquals(2, files().size)
 
             vault.chunked.discardAll()
+            assertEquals(emptySet<String>(), files())
+        }
+
+    @Test
+    fun readingTheReservationLeavesAnUploadThatIsBeingCreated() =
+        runBlocking {
+            val vault = vault()
+            val halfCreated = CountDownLatch(1)
+            val carryOn = CountDownLatch(1)
+            onClock = {
+                // Angehalten wird genau zwischen Teildatei und Angaben, nur beim ersten Mal.
+                val names = files()
+                if (halfCreated.count > 0 && names.any { it.endsWith(".part") } &&
+                    names.none { it.endsWith(".meta") }
+                ) {
+                    halfCreated.countDown()
+                    carryOn.await(10, TimeUnit.SECONDS)
+                }
+            }
+            val begin = async(Dispatchers.Default) { vault.begin(image) }
+            assertTrue(halfCreated.await(10, TimeUnit.SECONDS))
+
+            val reading = async(Dispatchers.Default) { vault.currentBudget() }
+            withTimeoutOrNull(1_000) { reading.join() }
+            carryOn.countDown()
+            val id = begin.await().id
+            reading.await()
+
+            assertEquals(UploadAppend.Stored(400), vault.send(id, image, 0, 400))
+        }
+
+    @Test
+    fun aRemovedParticipantCannotCreateAPartial() =
+        runBlocking {
+            val vault = vault()
+            vault.removeParticipant(guest.participantId, deleteUploads = false)
+
+            val begin = vault.chunked.begin(guest, "bild.jpg", 900, "00000000-00000001")
+
+            assertFalse("Angelegt trotz Entfernen: $begin", begin is UploadBegin.Ready)
             assertEquals(emptySet<String>(), files())
         }
 }
