@@ -1,5 +1,5 @@
 /**
- * [js-sha256]{@link https://github.com/emn178/js-sha256}
+ * [js-sha256] github.com/emn178/js-sha256
  *
  * @version 0.11.1
  * @author Chen, Yi-Cyuan [emn178@gmail.com]
