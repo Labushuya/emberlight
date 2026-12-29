@@ -276,6 +276,39 @@ class SpaceApiTest {
         }
 
     @Test
+    fun uploadedExtensionFollowsTheDetectedTypeInTheDownloadName() =
+        testApplication {
+            install()
+            val id =
+                json(client.upload("tok-guest-0123456789", MediaFixtures.jpeg(300), name = "urlaub.exe"))
+                    .getValue("id")
+                    .jsonPrimitive.content
+
+            val response = client.get("/api/v1/media/$id/content") { auth("tok-guest-0123456789") }
+
+            val disposition = response.headers[HttpHeaders.ContentDisposition].orEmpty()
+            assertEquals("attachment; filename=\"urlaub.jpg\"; filename*=UTF-8''urlaub.jpg", disposition)
+            assertEquals("nosniff", response.headers["X-Content-Type-Options"])
+        }
+
+    /** Vor der Korrektur gespeicherte Namen stehen unverändert in der Datenbank. Die Auslieferung korrigiert sie. */
+    @Test
+    fun aStoredNameWithAForeignExtensionIsCorrectedOnDownload() =
+        testApplication {
+            install()
+            val id =
+                json(client.upload("tok-guest-0123456789", MediaFixtures.jpeg(300)))
+                    .getValue("id")
+                    .jsonPrimitive.content
+            database.openHelper.writableDatabase.execSQL("UPDATE media SET original_name = 'alt.jpg.bat. '")
+
+            val response = client.get("/api/v1/media/$id/content") { auth("tok-guest-0123456789") }
+
+            val disposition = response.headers[HttpHeaders.ContentDisposition].orEmpty()
+            assertEquals("attachment; filename=\"alt.jpg\"; filename*=UTF-8''alt.jpg", disposition)
+        }
+
+    @Test
     fun rangeRequestReturnsPartialContent() =
         testApplication {
             install()

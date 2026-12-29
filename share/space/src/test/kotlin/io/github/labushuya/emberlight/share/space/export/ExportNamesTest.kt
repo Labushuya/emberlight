@@ -38,17 +38,17 @@ class ExportNamesTest {
     }
 
     @Test
-    fun fileNameKeepsTheOriginalAndDropsAnyPathPart() {
-        assertEquals("bild.jpg", ExportNames.fileName("bild.jpg", "jpg"))
-        assertEquals("passwd", ExportNames.fileName("../../etc/passwd", null))
-        assertEquals("dateien.jpg", ExportNames.fileName("ordner\\dateien.jpg", "jpg"))
+    fun fileNamesLosePathPartsAndGetTheExtensionOfTheDetectedType() {
+        assertEquals("bild.jpg", ExportNames.fileName("bild.jpg", "image/jpeg"))
+        assertEquals("passwd.jpg", ExportNames.fileName("../../etc/passwd", "image/jpeg"))
+        assertEquals("dateien.jpg", ExportNames.fileName("ordner\\dateien.jpg", "image/jpeg"))
     }
 
     @Test
-    fun anEmptyFileNameFallsBackWithTheExtensionWhenKnown() {
-        assertEquals("Medium.jpg", ExportNames.fileName("", "jpg"))
-        assertEquals("Medium", ExportNames.fileName("x/", null))
-        assertEquals("Medium", ExportNames.fileName("...", ""))
+    fun anEmptyFileNameGetsTheFallbackWithTheExtension() {
+        assertEquals("datei.jpg", ExportNames.fileName("", "image/jpeg"))
+        assertEquals("datei.png", ExportNames.fileName("x/", "image/png"))
+        assertEquals("datei.mov", ExportNames.fileName("...", "video/quicktime"))
     }
 
     @Test

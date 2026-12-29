@@ -5,12 +5,14 @@ import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.MediaCursor
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.MediaListEntry
+import io.github.labushuya.emberlight.share.space.MediaRecord
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.RejectReason
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.StorageWarning
+import io.github.labushuya.emberlight.share.space.UploadFileName
 import io.github.labushuya.emberlight.share.space.participants.JoinOutcome
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
@@ -345,12 +347,16 @@ private suspend fun ApplicationCall.respondMedia(
         respondContent(
             file = file.path.toFile(),
             contentType = ContentType.parse(file.record.mime),
-            disposition = if (inline) "inline" else ContentDispositionHeader.attachment(file.record.originalName),
+            disposition = if (inline) "inline" else downloadDisposition(file.record),
         )
     } finally {
         gates.leaveMedia()
     }
 }
+
+/** Anhang mit Namen. Auch Namen aus älteren Uploads bekommen beim Ausliefern die Endung des erkannten Typs. */
+private fun downloadDisposition(record: MediaRecord): String =
+    ContentDispositionHeader.attachment(UploadFileName.forType(record.originalName, record.mime))
 
 /**
  * Ansicht (`/view`). Bei HEIC und HEIF liefert sie die 1600-px-JPEG-Ansicht, sobald sie bereit ist. Sonst `404` mit
@@ -637,7 +643,7 @@ private suspend fun handleUpload(
 }
 
 private suspend fun ApplicationCall.respondUploaded(
-    record: io.github.labushuya.emberlight.share.space.MediaRecord,
+    record: MediaRecord,
     warning: StorageWarning?,
     duplicate: Boolean,
 ) {
