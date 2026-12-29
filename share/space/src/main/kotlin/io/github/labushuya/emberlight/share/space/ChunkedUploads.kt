@@ -33,6 +33,9 @@ sealed interface UploadBegin {
 
     /** Die Obergrenze offener Uploads ist erreicht, und der Teilnehmer hat keinen eigenen, der weichen kann. */
     data object TooMany : UploadBegin
+
+    /** Der Teilnehmer ist inzwischen entfernt. Nichts wurde angelegt. */
+    data object Revoked : UploadBegin
 }
 
 sealed interface UploadAppend {
@@ -130,6 +133,8 @@ class ChunkedUploads internal constructor(
         if (size > limits.videoMaxBytes) return UploadBegin.Rejected(RejectReason.TooLarge(limits.videoMaxBytes))
         val owner = uploader.participantId.value
         return gate.withLock {
+            // Unter der Sperre: Wer jetzt noch dabei ist, dessen Teilstand räumt ein späteres Entfernen weg ([discardOf]).
+            if (vault.participant(uploader.participantId) == null) return@withLock UploadBegin.Revoked
             val open = withContext(Dispatchers.IO) { openPartials() }.toMutableList()
             open
                 .firstOrNull { it.owner == owner && it.size == size && it.fingerprint == fingerprint }

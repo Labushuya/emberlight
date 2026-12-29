@@ -89,6 +89,10 @@ internal fun Route.chunkedUploadRoutes(
                 call.respondRejected(begin.reason)
             }
 
+            UploadBegin.Revoked -> {
+                call.respondError(HttpStatusCode.Unauthorized, "unauthorized")
+            }
+
             UploadBegin.TooMany -> {
                 call.response.header(HttpHeaders.RetryAfter, BUSY_RETRY_SECONDS)
                 call.respondError(HttpStatusCode.TooManyRequests, "too_many_open_uploads")

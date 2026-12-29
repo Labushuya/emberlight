@@ -282,9 +282,11 @@ class ChunkedUploadsTest {
             val third = vault.chunked.begin(guest, "c.mp4", 5_000, "00000000-00000009")
             assertEquals(UploadBegin.Ready::class.java, third.javaClass) // der eigene ältere weicht
             freeBytes = 10_500
+            val newcomer = Principal(ParticipantId.generate(), Role.GUEST)
+            vault.registerParticipant(newcomer.participantId, "Dritter", Role.GUEST, "2".repeat(64))
             val fourth =
                 vault.chunked.begin(
-                    Principal(ParticipantId.generate(), Role.GUEST),
+                    newcomer,
                     "d",
                     600,
                     "00000000-0000000a",
@@ -350,5 +352,17 @@ class ChunkedUploadsTest {
             reading.await()
 
             assertEquals(UploadAppend.Stored(400), vault.send(id, image, 0, 400))
+        }
+
+    @Test
+    fun aRemovedParticipantCannotCreateAPartial() =
+        runBlocking {
+            val vault = vault()
+            vault.removeParticipant(guest.participantId, deleteUploads = false)
+
+            val begin = vault.chunked.begin(guest, "bild.jpg", 900, "00000000-00000001")
+
+            assertFalse("Angelegt trotz Entfernen: $begin", begin is UploadBegin.Ready)
+            assertEquals(emptySet<String>(), files())
         }
 }
