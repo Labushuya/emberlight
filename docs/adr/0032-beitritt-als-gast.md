@@ -1,0 +1,27 @@
+# 0032: Beitritt als Gast (Paket 3a)
+
+Stand: 29.12.2026. Baut auf [ADR 0023](0023-qr-format-v2.md), [ADR 0029](0029-tls-fuer-die-gast-app.md) und [ADR 0031](0031-zulassen.md) auf. Gerätetests offen ([Testkatalog](../TESTKATALOG-M3.md), Abschnitt 22). Die Medienansicht des Gasts folgt in Paket 3b.
+
+## Entscheidungen
+
+1. **Ein Code.** Der Gastgeber zeigt nur `#e2=`. WLAN-Code, Name und Passwort zum Abtippen und der Link zum Teilen entfallen. Der Server-Teil des Browser-Wegs bleibt bis Paket 4. Ein Code entsteht nur, wenn die TLS-Front läuft. Er bleibt gleich, solange sich sein Inhalt nicht ändert, und entsteht neu nach jedem Hotspot-Start und nach „Einladung erneuern“.
+2. **Kamera:** CameraX (`camera-core`, `-camera2`, `-lifecycle`, `-view`) liefert Bilder, ZXing `core` (schon vorhanden) liest sie. Verworfen: ML Kit (Play Services), Camera2 von Hand (viel Code für Drehung, Fokus und Geräteeigenheiten), `zxing-android-embedded` (veraltete Camera-API). Die Berechtigung `CAMERA` kommt erst beim Scannen, `uses-feature` ist nicht verlangt. Bilder werden nur im Speicher gelesen.
+3. **Sitzung als Zustandsmaschine** (`GuestSession` in `share:client`, ohne Android). Das WLAN ist eine Schnittstelle (`GuestWifi`), die App setzt sie mit `WifiNetworkSpecifier` um. Kein `bindProcessToNetwork`: Nur die Verbindungen zum Gastgeber laufen über das Netz. Nach `onLost` sperrt die Sitzung das Netz, bevor sie abbricht.
+4. **Verschlüsselung:** Übergang: Android 10 zuerst WPA3, ab 11 zuerst WPA2. Unbekannt: zuerst WPA2. Die andere Art erst nach Fehlschlag und auf „Erneut versuchen“. Zeitlimit 60 s.
+5. **Rückkehr:** Die alte Anfrage wird gelöst, eine neue gestellt, sobald das WLAN an und die App im Vordergrund ist (nach 1 s). Ab Android 11 bis zu vier Versuche (1, 5, 15, 30 s), auf Android 10 genau einer, weil jeder einen Dialog zeigt.
+6. **Nachfragen nur bei sichtbarer Gast-Ansicht** (alle 5 s). So erfährt der Gast von Entfernen und Ende, und die Galerie löst nichts aus.
+7. **Gastgeber oder Gast** entscheidet allein `DeviceRole` in `share:server`. Jeder Start eines Laufs (Oberfläche, Dienst per Intent) und jeder Beitritt prüfen und belegen unter derselben Sperre. Gast ist das Handy, solange ein Beitritt läuft oder ein Zugang gespeichert ist. Gastgeber, solange der Betrieb nicht ruht, ein Start wartet oder ein Space aktiv ist (auch pausiert, unterbrochen). Nichts wird selbsttätig beendet.
+8. **Gespeichert** wird nur in der Einstellungsdatei `emberlight.guest`: Fingerabdruck, Space-Kennung, Space-Name, Ende, Token (mit eigenem Keystore-Schlüssel verschlüsselt) und der eigene Name. Nie Netzname, Passwort oder Einladungsgeheimnis. Deshalb braucht die Rückkehr nach dem Ende der App einen neuen Scan, aber keine neue Zulassung. Der Zugang fällt beim Verlassen, Entfernen, Ende und 5 Minuten nach dem Ablauf weg. Keine Room-Änderung.
+9. **„Space voll“:** `POST /join/status` meldet zusätzlich `full: true`, solange das letzte „Zulassen“ am vollen Space scheiterte. Die Anfrage bleibt offen.
+
+## Debug-Einstieg
+
+`DebugGuestReceiver` (nur `src/devtools`, verlangt `DUMP`): `DEBUG_HOST_INVITE` liefert den Inhalt des Codes, `DEBUG_GUEST_SCAN` mit Extra `link` nimmt ihn an wie die Kamera, `DEBUG_GUEST_STATUS` liefert den Zustand. Nie im Release (`checkReleaseManifest`).
+
+## Folgen
+
+- Die APK wächst um CameraX.
+- Ein Gast mit gespeichertem Zugang kann keinen eigenen Space starten, bis er „Verlassen“ antippt oder der fremde Space abgelaufen ist.
+- Ohne Vordergrunddienst beendet Android die Verbindung, wenn es den Prozess beendet. Paket 3b bringt den Dienst für Uploads.
+- Ändert sich das Ende durch Verlängern, während der Gast nicht verbunden ist, verfällt sein Zugang zum alten Ende und er braucht eine neue Zulassung.
+- Endet der Space, während die Gast-Ansicht nicht sichtbar ist, meldet der Gast beim nächsten Blick eine verlorene Verbindung statt „beendet“.

@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * QR-Code und Beitrittsadresse (ADR 0018): Inhalt, Ruhezone, Lesbarkeit.
+ * QR-Code (ADR 0018): Ruhezone und Lesbarkeit. Den Inhalt prüft [HostInviteTest].
  *
  * Lesbarkeit prüft der Test am Bitmap, das die Oberfläche zeigt, mit `PURE_BARCODE`. Ohne diesen Hinweis sucht ZXing
  * Finder- und Ausrichtungsmuster selbst. Auf dem scharfen, synthetischen Bild scheiterte das bei rund einem von hundert
@@ -25,14 +25,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class InviteQrTest {
     private val secret = Secrets.generate()
-    private val link = InviteLink.of("192.168.1.20", 8787, secret)
-
-    @Test
-    fun theLinkCarriesTheSecretOnlyInTheFragment() {
-        assertEquals("http://192.168.1.20:8787/#i=$secret", link)
-        // Der Teil vor dem Fragment, den der Browser an den Server schickt, enthält kein Geheimnis.
-        assertFalse(link.substringBefore('#').contains(secret))
-    }
+    private val link = "http://192.168.1.20:8787/#i=$secret"
 
     @Test
     fun theCodeDecodesBackToTheSameLink() {

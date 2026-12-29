@@ -216,3 +216,8 @@ adb logcat --pid=$(adb shell pidof -s io.github.labushuya.emberlight) -s Emberli
 ```
 
 Ist die App nicht mehr aktiv, `adb logcat -d -s EmberlightServer:W EmberlightPreview:W` nehmen. Die Ausgabe enthält keine Tokens, keine Einladungen und keine Standortdaten.
+
+## Beitritt als Gast (ADR 0032)
+
+Ein zweiter Empfänger, `DebugGuestReceiver`, mit derselben Schranke (`DUMP`): `DEBUG_HOST_INVITE`, `DEBUG_GUEST_SCAN` (Extra `link`), `DEBUG_GUEST_STATUS`. Ablauf im [Testkatalog](TESTKATALOG-M3.md), Abschnitt 22b. Der Inhalt des Codes enthält Netzpasswort und Einladungsgeheimnis: nicht mitschreiben.
+

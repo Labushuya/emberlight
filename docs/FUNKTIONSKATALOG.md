@@ -58,8 +58,8 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S6 | Jeder Gastgeber-Bildschirm erreichbar, Zurück führt zurück | `SpacesNavigation`, `EmberlightApp` | **neu** `app` `EverySpaceScreenReachableTest` | nein | grenzt an (Navigation) |
 | S7 | Einrichtung: Benachrichtigung, lokales Netz, Akku, Hersteller-Einstellung | `SpaceSetupScreen`, `SetupChecks`, `OemSettings`, `AndroidSetup` | `SetupChecksTest`, `HotspotSetupChecksTest`, `AndroidSetupTest`, `OemSettingsLauncherTest`, `SpaceSetupViewModelTest`, **neu** `StoredSpaceSettingsUpgradeTest` | Gerät (Hersteller-Dialoge) | grenzt an (Berechtigungen) |
 | S8 | Starten im eigenen Hotspot (einziger Netzweg, ADR 0028), Abbruch bei Fehler, Hilfe bei Fehlern | `SpaceStarter`, `SpaceRunner`, `share:network` | `SpaceStarterTest`, `SpaceRunnerTest`, `HotspotControllerTest`, `AndroidHotspotPlatformTest`, `HostFlowStateTest`, `ServerIsolationPluginTest` | Gerät (echter Hotspot) | grenzt an (Dienst) |
-| S9 | WLAN-QR-Code und Zugangsdaten des Hotspots | `HotspotSections`, `WifiQrCode` | `HotspotSectionsTest`, `WifiQrCodeTest`, `SpaceHotspot*ScreenshotTest` | nein | grenzt an |
-| S10 | Einladung als QR-Code, erneuern | `InviteQr`, `SpaceHostSections`, `share:space/invite` | `InviteQrTest`, `InviteQrFormatTwoTest`, `InviteCodecTest`, `SpaceHostInvite*ScreenshotTest` | Keystore: Gerät | grenzt an |
+| S9 | Zugangsdaten des Hotspots: stehen nur noch im QR-Code (kein WLAN-Code, kein Abtippen, ADR 0032) | `HotspotSections`, `HostInvite` | `HotspotSectionsTest`, `HostInviteTest` | nein | entfallen in Paket 3a |
+| S10 | Ein QR-Code für emberlight (`#e2=`), erneuern | `HostInvite`, `InviteQr`, `SpaceHostSections`, `share:space/invite` | `HostInviteTest`, `InviteQrTest`, `InviteQrFormatTwoTest`, `InviteCodecTest`, `SpaceHostInvite*ScreenshotTest` | Keystore und Kamera: Gerät | geändert |
 | S11 | Laufender Space: Zustand, Restzeit, Speicher, Adresse | `SpaceRunningScreen`, `SpaceRunningViewModel` | `SpaceRunningUiStateTest`, `SpaceRunningViewModelTest`, `HostLiveUpdatesTest`, `SpaceRun*ScreenshotTest` | nein | grenzt an |
 | S12 | Teilnehmer sehen und entfernen, auf Wunsch mit Uploads | `SpaceHostSections`, `ParticipantRoster` | `ParticipantRosterTest`, `SpaceHostActionsTest`, `LiveAuthorizerTest` | nein | grenzt an (Datenbank, neuer Beitritt) |
 | S13 | Gastgeber fügt Fotos und Videos hinzu, mit Grenzen und Rückfrage zum Standort | `SpaceHostUpload`, `HostUploadViewModel`, `ContentHostUploadPort` | `HostUploadViewModelTest`, `HostUploadRulesTest`, `ContentHostUploadPortTest`, `SpaceVaultTest`, `ContentInspectorTest` | Gerät (Auswahldialog) | grenzt an |
@@ -77,6 +77,18 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S25 | Ausgewählte Medien in die Galerie übernehmen, mit Fortschritt | `SpaceExportScreen`, `SpaceExportWorker`, `SpaceExporter`, `MediaStoreExportSink` | `SpaceExporterTest`, `ExportSelectionTest`, `ExportNamesTest`, `SpaceExportViewModelTest`, `SpaceExportWorkerTest`, `MediaStoreExport*Test`, `ExportPurgeInteractionTest` | Gerät (echter Medienspeicher) | grenzt an |
 | S26 | QR-Code anzeigen hält den Bildschirm an | `InviteQr` | keiner | ja, niedrig: Fensterflag | unberührt |
 | S27 | Beitritt per App zulassen oder ablehnen (ADR 0031): Anfragen oben in der Laufansicht, Meldung, Entfernen mit neuem Code | `JoinRequests`, `AdmissionRoutes`, `JoinRequestsSection`, `SpaceServerService`, `share:client` `JoinClient` | `JoinRequestsTest`, `AdmissionApiTest`, `SpaceJoinRequestsTest`, `SpaceJoinRequests*ScreenshotTest`, `SpaceServerServiceTest` | Gerät (Meldung, Sperrbildschirm) | neu |
+
+## 3b Spaces: Gast (ADR 0032)
+
+| Nr | Funktion | Wichtigste Dateien | Tests | Lücke | Umbau |
+|---|---|---|---|---|---|
+| B1 | Zwei Wege in der Liste: beitreten und erstellen, Hinweiskarte als Gast | `SpacesScreen` | `EverySpaceScreenReachableTest`, `Spaces*ScreenshotTest` | nein | neu |
+| B2 | Code scannen, Kamera erst dann; fremde, alte, kaputte, abgelaufene Codes | `JoinScreen`, `QrScanner`, `ScanResult` | `ReadScanTest`, `DecodeQrTest`, `JoinPageTest` | Gerät (echte Kamera, Berechtigungsdialog) | neu |
+| B3 | Verbinden mit dem Hotspot, Verschlüsselung, Zeitlimit, Wiederholen, Abbrechen | `GuestSession`, `AndroidGuestWifi` | `WifiAttemptsTest`, `GuestSessionTest`, `AndroidGuestWifiTest` | Gerät (Systemdialog, WPA2/WPA3) | neu |
+| B4 | Anfragen, zugelassen, abgelehnt, verfallen, zurückgezogen, voll, falscher Schlüssel, neuer Code | `GuestSession`, `JoinClient` | `GuestSessionServerTest`, `GuestSessionTest`, `Join*ScreenshotTest` | nein | neu |
+| B5 | Im Space, Entfernen und Ende erkennen, Verlassen | `GuestSession`, `JoinScreen` | `GuestSessionTest`, `GuestSessionServerTest`, `JoinScreenVisibilityTest` | nein | neu |
+| B6 | Rückkehr nach Verbindungsverlust und nach dem Neustart der App | `GuestSession`, `GuestAccessStore` | `GuestSessionTest`, `GuestSessionServerTest`, `GuestAccessStoreTest` | Gerät (Xperia, Note 20) | neu |
+| B7 | Entweder Gastgeber oder Gast | `DeviceRole` | `DeviceRoleTest`, `SpaceServerServiceTest`, `SpaceStarterTest` | nein | neu |
 
 ## 4 Entfällt planmäßig
 

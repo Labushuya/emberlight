@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -150,6 +151,36 @@ class SpaceServerServiceTest {
 
             assertEquals(RunState.Idle, SpaceServerService.runState.value)
             assertEquals(0, serverStarts)
+        }
+
+    @Test
+    fun aGuestNeverStartsAServerNotEvenByIntent() =
+        runBlocking {
+            assertTrue(DeviceRole.claimGuest { false })
+            try {
+                val service = create()
+
+                service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+
+                assertEquals(RunState.Idle, SpaceServerService.runState.value)
+                assertEquals(0, serverStarts)
+                assertTrue(Shadows.shadowOf(service).isStoppedBySelf)
+            } finally {
+                DeviceRole.releaseGuest()
+            }
+        }
+
+    @Test
+    fun aRunningSpaceBlocksTheJoin() =
+        runBlocking {
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+
+            assertFalse(DeviceRole.claimGuest { false })
+
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
         }
 
     @Test

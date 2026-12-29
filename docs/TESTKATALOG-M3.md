@@ -563,3 +563,46 @@ Ein Gast per App gibt es erst mit Paket 3. Bis dahin lassen sich 21.5 bis 21.9 n
 - [ ] **21.9 Entfernen beim Download.** Großes Video laden, Gast entfernen: Übertragung bricht ab.
 - [ ] **21.10 Entfernen-Dialog.** Note 20, Xperia, Honor: Häkchen „Neuen Code erzeugen“ erneuert den Code.
 - [ ] **21.11 Browser-Weg unverändert.** Space starten, Gast per Browser: Beitritt, Hochladen, Ansehen, Beenden wie bisher.
+
+## 22 Beitritt als Gast (ADR 0032, Paket 3a)
+
+Gilt ab diesem Stand: Der Gastgeber zeigt nur noch den App-Code. Die Schritte mit Browser-Einladung und WLAN-Code aus Abschnitt 5 und 15 sind in der App nicht mehr erreichbar.
+
+### 22a Automatisierte Tests (`./gradlew check`)
+
+- `share:client`: `WifiAttemptsTest`, `GuestSessionTest` (Zustandsmaschine mit falschem WLAN-Rand).
+- `share:server`: `GuestSessionServerTest` (gegen den echten Server mit TLS), `DeviceRoleTest`, `SpaceServerServiceTest`, `JoinRequestsTest`.
+- `share:space`: `GuestAccessStoreTest`.
+- `feature:space`: `ReadScanTest`, `HostInviteTest`, `JoinPageTest`, `DecodeQrTest`, `AndroidGuestWifiTest`, `JoinScreenVisibilityTest`, `HotspotSectionsTest`, `SpaceStarterTest`, `Join*ScreenshotTest`.
+
+### 22b Automatisierter Gerätetest (Debug-Build, offen)
+
+Geräte: G = Gastgeber, A und B = Gäste. Paket `io.github.labushuya.emberlight.debug`. Der Inhalt des Codes ist geheim: nicht in Protokolle oder Dateien schreiben.
+
+```
+R=io.github.labushuya.emberlight.debug/io.github.labushuya.emberlight.debugserver.DebugGuestReceiver
+# 1 Auf G in der App einen Space starten (UI-Automation).
+# 2 Code holen, nur in eine Variable:
+LINK=$(adb -s G shell am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_HOST_INVITE | sed -n 's/.*data="\(.*\)".*/\1/p')
+# 3 Auf A übergeben, dann in der App Spaces > "Space beitreten" öffnen:
+adb -s A shell "am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_GUEST_SCAN --es link '$LINK'"
+# 4 "Beitreten" tippen, im Systemdialog "Verbinden" (UiAutomator), auf G "Zulassen".
+# 5 Zustand lesen: ruht, verbindet, wartet, wartet-voll, drin, weg, weg-wlan-aus, "fehler N", "ende N"
+adb -s A shell am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_GUEST_STATUS
+```
+
+Die Nummern hinter `fehler` und `ende` sind die Reihenfolge in `GuestProblem` bzw. `GuestEnd`.
+
+Fälle:
+
+1. Alle Paarungen G/A: Beitritt mit einem Scan, einem Systemdialog, einem „Zulassen“. Bis `drin` Zeit messen.
+2. Android-10-Gast an Gastgeber mit WPA2/WPA3-Übergang: erster Versuch gelingt. Nach Abbruch im Dialog nimmt „Erneut versuchen“ die andere Art.
+3. A mit mobilen Daten und Heim-WLAN: kein Byte der App über ein anderes Netz (`dumpsys netstats`).
+4. WLAN von A aus und wieder an: ohne neuen Scan und ohne neue Zulassung `drin` (Xperia ohne Dialog, Note 20 mit einem Dialog).
+5. A außer Reichweite und zurück; App von A beendet und neu gestartet (Code neu übergeben, ohne Zulassung).
+6. G startet den Hotspot neu: A meldet verlorene Verbindung, neuer Code führt ohne Zulassung hinein.
+7. Mit A und B: B wartet, während A drin ist; G lehnt B ab, entfernt A, beendet den Space. Je eigene Meldung.
+8. Sperre: als Gast auf A „Space starten“; als Gastgeber auf G „Space beitreten“; Fortsetzen aus der Benachrichtigung.
+9. Echte Kamera: Code bei verschiedenen Abständen und Helligkeit scannen; Berechtigung ablehnen und über die Einstellungen erlauben.
+10. Android 17 (falls vorhanden): Berechtigung für das lokale Netz.
+

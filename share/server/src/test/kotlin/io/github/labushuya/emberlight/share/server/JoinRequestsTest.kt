@@ -146,4 +146,18 @@ class JoinRequestsTest {
 
         assertEquals(JoinStatus.Expired, requests.status(secret))
     }
+
+    @Test
+    fun aFullSpaceIsToldToTheWaitingGuestUntilTheNextAttempt() {
+        val secret = open()
+        val key = keyOf("Anna")
+        requests.claim(key)
+
+        requests.release(key, full = true)
+
+        assertEquals(JoinStatus.Full, requests.status(secret))
+        requests.claim(key)
+        requests.release(key)
+        assertEquals(JoinStatus.Waiting, requests.status(secret))
+    }
 }

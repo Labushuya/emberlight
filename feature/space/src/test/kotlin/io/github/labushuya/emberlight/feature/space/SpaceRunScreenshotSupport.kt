@@ -23,8 +23,6 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaItem
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
 import io.github.labushuya.emberlight.feature.space.run.HotspotInviteSection
-import io.github.labushuya.emberlight.feature.space.run.HotspotStep
-import io.github.labushuya.emberlight.feature.space.run.InviteLink
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
@@ -186,8 +184,7 @@ abstract class SpaceRunScreenshotSupport {
         )
 
     /**
-     * Schritt „Einladung“ im eigenen Hotspot. Die Hinweise zur neuen Adresse und zur erneuerten Einladung stehen nur dort, der
-     * ganze Bildschirm beginnt beim WLAN.
+     * Nur der Abschnitt mit dem QR-Code, damit die Hinweise zur neuen Adresse und zur erneuerten Einladung zu sehen sind.
      */
     @Composable
     protected fun InviteStep(
@@ -195,15 +192,13 @@ abstract class SpaceRunScreenshotSupport {
         inviteRenewed: Boolean = false,
     ) {
         HotspotInviteSection(
-            credentials = HOTSPOT,
-            link = InviteLink.of("192.168.43.1", 8787, INVITE),
+            link = INVITE_CODE,
             restarted = false,
             addressChanged = addressChanged,
             inviteRenewed = inviteRenewed,
             onRotate = {},
             onAcknowledgeInvite = {},
             modifier = Modifier.padding(16.dp),
-            initialStep = HotspotStep.INVITE,
         )
     }
 
@@ -228,7 +223,7 @@ abstract class SpaceRunScreenshotSupport {
         inviteRenewed: Boolean = false,
     ): SpaceRunningUiState =
         state(usedBytes = 1 * GIB, runState = runningState(addressChanged, inviteRenewed)).copy(
-            invite = InviteLink.of("192.168.43.1", 8787, INVITE),
+            invite = INVITE_CODE,
             participants = participants(),
         )
 
@@ -372,8 +367,8 @@ abstract class SpaceRunScreenshotSupport {
         val SPACE_ID: SpaceId = SpaceId.parse(SpaceFixtures.ID_WANDERUNG)!!
         const val SPACE_NAME = "Wanderung am Sonntag"
 
-        /** Festes Geheimnis für die Goldens, 43 Zeichen wie der echte Schlüssel. */
-        const val INVITE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+        /** Fester Inhalt für die Goldens, so lang wie ein echter Code. Ein signierter Code fiele jedes Mal anders aus. */
+        val INVITE_CODE = "http://192.168.43.1:8787/#e2=" + "abcdefghijklmnopqrstuvwxyz0123456789".repeat(9)
         const val HOST_ID = "HHHHHHHHHHHHHHHHHHHHHH"
         const val GUEST_ID = "GGGGGGGGGGGGGGGGGGGGGG"
         const val OTHER_ID = "MMMMMMMMMMMMMMMMMMMMMM"

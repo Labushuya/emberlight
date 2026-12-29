@@ -1,10 +1,15 @@
 app/src/benchmark/AndroidManifest.xml application
 app/src/benchmark/AndroidManifest.xml profileable android:shell=true
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_SCAN
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_STATUS
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_HOST_INVITE
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_START
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STATUS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STOP
 app/src/devtools/AndroidManifest.xml application
 app/src/devtools/AndroidManifest.xml intent-filter
+app/src/devtools/AndroidManifest.xml intent-filter
+app/src/devtools/AndroidManifest.xml receiver android:exported=true android:name=.debugserver.DebugGuestReceiver android:permission=android.permission.DUMP tools:ignore=ExportedReceiver
 app/src/devtools/AndroidManifest.xml receiver android:exported=true android:name=.debugserver.DebugServerReceiver android:permission=android.permission.DUMP tools:ignore=ExportedReceiver
 app/src/main/AndroidManifest.xml action android:name=android.intent.action.MAIN
 app/src/main/AndroidManifest.xml activity android:exported=true android:name=.MainActivity android:theme=@style/Theme.Emberlight.Starting
@@ -31,6 +36,11 @@ feature/space/src/main/AndroidManifest.xml package android:name=com.vivo.permiss
 feature/space/src/main/AndroidManifest.xml queries
 feature/space/src/main/AndroidManifest.xml receiver android:exported=false android:name=io.github.labushuya.emberlight.feature.space.retention.RetentionReceiver
 feature/space/src/main/AndroidManifest.xml service android:foregroundServiceType=dataSync android:name=androidx.work.impl.foreground.SystemForegroundService tools:node=merge
+feature/space/src/main/AndroidManifest.xml uses-feature android:name=android.hardware.camera android:required=false
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_NETWORK_STATE
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.ACCESS_WIFI_STATE
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.CAMERA
+feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.CHANGE_NETWORK_STATE
 feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE
 feature/space/src/main/AndroidManifest.xml uses-permission android:name=android.permission.FOREGROUND_SERVICE_DATA_SYNC
 share/client/src/main/AndroidManifest.xml uses-permission android:name=android.permission.INTERNET

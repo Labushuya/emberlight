@@ -187,7 +187,12 @@ class SpaceRunningViewModelTest {
                 controller = SpaceRunController(context),
                 starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
                 clock = clock,
-                hostActions = SpaceHostActions(SpaceVaults.create(database, spacesDir), FakeInviteSecretCipher()),
+                hostActions =
+                    SpaceHostActions(
+                        SpaceVaults.create(database, spacesDir),
+                        FakeInviteSecretCipher(),
+                        TestHostKeys,
+                    ),
             )
         collector = CoroutineScope(Dispatchers.Unconfined).launch { vm.state.collect { latest = it } }
         return vm

@@ -62,7 +62,7 @@ class SpaceHostActionsTest {
         cipher = FakeInviteSecretCipher()
         vaults = SpaceVaults.create(database, spacesDir)
         vault = openVault(vaults)
-        actions = SpaceHostActions(vaults, cipher)
+        actions = SpaceHostActions(vaults, cipher, TestHostKeys)
         runBlocking {
             database.spaces().upsert(
                 SpaceEntity(

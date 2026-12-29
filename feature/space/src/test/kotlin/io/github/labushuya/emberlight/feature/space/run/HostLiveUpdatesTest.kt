@@ -141,7 +141,7 @@ class HostLiveUpdatesTest {
             val media =
                 HostMediaViewModel(
                     SpaceRunRepository(database, clock),
-                    SpaceHostActions(vaults, cipher),
+                    SpaceHostActions(vaults, cipher, TestHostKeys),
                     HostMediaStore(vaults, cipher),
                 )
             media.show(space)
@@ -163,7 +163,7 @@ class HostLiveUpdatesTest {
             val media =
                 HostMediaViewModel(
                     SpaceRunRepository(database, clock),
-                    SpaceHostActions(vaults, cipher),
+                    SpaceHostActions(vaults, cipher, TestHostKeys),
                     HostMediaStore(vaults, cipher),
                 )
             media.show(space)
@@ -198,7 +198,7 @@ class HostLiveUpdatesTest {
             controller = SpaceRunController(context),
             starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }),
             clock = clock,
-            hostActions = SpaceHostActions(vaults, cipher),
+            hostActions = SpaceHostActions(vaults, cipher, TestHostKeys),
         )
     }
 
