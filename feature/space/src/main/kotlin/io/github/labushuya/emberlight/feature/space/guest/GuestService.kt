@@ -119,12 +119,18 @@ class GuestService : Service() {
         if (!notice.inSpace) {
             finish()
         } else if (watching == null) {
-            acquireLocks()
             watching =
                 scope.launch {
                     combine(runtime.session.state, runtime.transfers.transfers, ::noticeOf)
                         .distinctUntilChanged()
-                        .collect { if (it.inSpace) update(it) else finish() }
+                        .collect {
+                            if (it.inSpace) {
+                                holdLocks(it.connected)
+                                update(it)
+                            } else {
+                                finish()
+                            }
+                        }
                 }
         }
         return START_NOT_STICKY
@@ -133,8 +139,7 @@ class GuestService : Service() {
     override fun onDestroy() {
         running = false
         scope.cancel()
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wifiLock?.takeIf { it.isHeld }?.release()
+        holdLocks(false)
         super.onDestroy()
     }
 
@@ -203,24 +208,31 @@ class GuestService : Service() {
         return builder.build()
     }
 
-    // Ohne Zeitlimit mit Absicht: Die Sperren gelten genau so lange wie der Dienst, also wie der Aufenthalt im Space.
+    /**
+     * Sperren nur bei stehender Verbindung. Ohne sie gibt es nichts zu übertragen, und die Rückkehr wartet auf den
+     * Vordergrund: Bei verschwundenem Gastgeber bliebe das Handy sonst wach, bis jemand die App öffnet.
+     */
+    // Ohne Zeitlimit mit Absicht: Die Sperren gelten genau so lange wie die Verbindung zum Space.
     @SuppressLint("WakelockTimeout")
     @Suppress("DEPRECATION")
-    private fun acquireLocks() {
-        wakeLock =
-            getSystemService(PowerManager::class.java)
+    private fun holdLocks(connected: Boolean) {
+        if (!connected) {
+            wakeLock?.takeIf { it.isHeld }?.release()
+            wifiLock?.takeIf { it.isHeld }?.release()
+            return
+        }
+        val wake =
+            wakeLock ?: getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "emberlight:guest")
-                .apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-        wifiLock =
-            (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+                .apply { setReferenceCounted(false) }
+                .also { wakeLock = it }
+        val wifi =
+            wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "emberlight:guest")
-                .apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
+                .apply { setReferenceCounted(false) }
+                .also { wifiLock = it }
+        wake.acquire()
+        wifi.acquire()
     }
 
     companion object {

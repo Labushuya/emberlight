@@ -3,6 +3,8 @@ package io.github.labushuya.emberlight.feature.space.guest
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.WifiEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowPowerManager
 
 /** Der Dienst des Gasts läuft nur, solange der Gast im Space ist (ADR 0033). */
 @RunWith(RobolectricTestRunner::class)
@@ -64,5 +67,31 @@ class GuestServiceTest {
         assertEquals(1, harness.links.left)
         assertTrue(Shadows.shadowOf(controller.get()).isStoppedBySelf)
         assertTrue(notifications().isEmpty())
+    }
+
+    @Test
+    fun theLocksAreHeldOnlyWhileConnected() {
+        harness.join()
+        val controller = service()
+        controller.get().onStartCommand(Intent(), 0, 1)
+        harness.idle()
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(wake.isHeld)
+
+        // Der Gastgeber verschwindet, das Handy des Gasts liegt mit dunklem Display da.
+        harness.session.setForeground(false)
+        harness.wifi.emit(WifiEvent.Lost)
+        harness.idle(60)
+
+        assertTrue(!wake.isHeld)
+        assertTrue(!Shadows.shadowOf(controller.get()).isStoppedBySelf)
+
+        harness.session.setForeground(true)
+        harness.idle(60)
+
+        assertEquals(GuestState.Joined("Grillabend"), harness.session.state.value)
+        assertTrue(wake.isHeld)
+        controller.destroy()
+        assertTrue(!wake.isHeld)
     }
 }
