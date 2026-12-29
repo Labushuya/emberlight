@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.feature.space.media
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.TestViewModels
 import io.github.labushuya.emberlight.feature.space.run.FakeInviteSecretCipher
 import io.github.labushuya.emberlight.feature.space.run.SpaceHostActions
 import io.github.labushuya.emberlight.share.space.MediaEntity
@@ -44,6 +45,8 @@ import java.io.File
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class HostMediaViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -74,7 +77,8 @@ class HostMediaViewModelTest {
                 override fun uptimeMillis(): Long = NOW
             }
         val actions = SpaceHostActions(vaults, cipher)
-        model = HostMediaViewModel(SpaceRunRepository(database, clock), actions, HostMediaStore(vaults, cipher))
+        val store = HostMediaStore(vaults, cipher)
+        model = viewModels.add(HostMediaViewModel(SpaceRunRepository(database, clock), actions, store))
         runBlocking {
             database.spaces().upsert(
                 SpaceEntity(
@@ -101,6 +105,7 @@ class HostMediaViewModelTest {
     @After
     fun tearDown() {
         collector.cancel()
+        viewModels.finish()
         vaults.close()
         database.close()
         Dispatchers.resetMain()

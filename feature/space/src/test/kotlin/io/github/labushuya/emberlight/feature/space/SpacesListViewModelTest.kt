@@ -40,6 +40,8 @@ import org.robolectric.RobolectricTestRunner
 /** Liste der Spaces (Paket 3.2): neueste zuerst, und das Titelbild nur, wenn es eines gibt. */
 @RunWith(RobolectricTestRunner::class)
 class SpacesListViewModelTest {
+    private val viewModels = TestViewModels()
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -60,6 +62,7 @@ class SpacesListViewModelTest {
     @After
     fun tearDown() {
         collector.cancel()
+        viewModels.finish()
         database.close()
         Dispatchers.resetMain()
     }
@@ -104,7 +107,7 @@ class SpacesListViewModelTest {
                 RetentionRepository(database, SpacePurge(database, SpaceCoverStore(spacesDir)) {}),
                 RetentionNotifier(context),
             )
-        val vm = SpacesListViewModel(repository, retention)
+        val vm = viewModels.add(SpacesListViewModel(repository, retention))
         collector = CoroutineScope(Dispatchers.Unconfined).launch { vm.spaces.collect { latest = it } }
         return vm
     }
