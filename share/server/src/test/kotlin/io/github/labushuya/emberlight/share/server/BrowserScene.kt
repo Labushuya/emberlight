@@ -40,6 +40,8 @@ internal class BrowserScene(
     val spaceName: String,
     val endsAtMillis: Long?,
     spaceLimits: SpaceLimits = SpaceLimits(),
+    /** Adresse des Servers. Vorgabe Loopback, für eine Seite ohne sicheren Kontext eine eigene LAN-Adresse. */
+    val host: String = "127.0.0.1",
 ) : AutoCloseable {
     val spaceId: SpaceId = SpaceId.generate()
     private val limits = spaceLimits
@@ -100,7 +102,7 @@ internal class BrowserScene(
     val inviteSecret: String
         get() = access.inviteSecret
 
-    /** Startet den Server auf 127.0.0.1 mit einem freien Port. Die Gäste-Dateien liest er aus dem Modul. */
+    /** Startet den Server auf [host], beim ersten Mal mit freiem Port, danach mit demselben. */
     fun start(): Int =
         runBlocking {
             val assets = GuestAssets { name -> File(GUEST_DIR, name).takeIf { it.isFile }?.readBytes() }
@@ -112,7 +114,8 @@ internal class BrowserScene(
                     closure = closure,
                     signedMedia = access.mediaAccess,
                 )
-            port = created.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8)))
+            val prefix = if (host == "127.0.0.1") 8 else 24
+            port = created.start(ServerConfig(subnet = Ipv4Subnet(host, prefix), port = port))
             server = created
             port
         }
@@ -147,7 +150,7 @@ internal class BrowserScene(
         keepLocation: Boolean = false,
     ): String {
         check(port > 0) { "Der Server läuft nicht." }
-        val connection = URL("http://127.0.0.1:$port/api/v1/media").openConnection() as HttpURLConnection
+        val connection = URL("http://$host:$port/api/v1/media").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true

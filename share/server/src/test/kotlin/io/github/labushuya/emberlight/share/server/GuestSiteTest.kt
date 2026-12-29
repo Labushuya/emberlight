@@ -165,6 +165,26 @@ class GuestSiteTest {
     }
 
     @Test
+    fun theFeatureCheckRunsFirstAndParsesOnOldBrowsers() {
+        val html = File(assetDir, "index.html").readText()
+        val order = Regex("<script src=\"/([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
+        assertEquals("guest-check.js", order.first())
+        val check = File(assetDir, "guest-check.js").readText().substringAfter("*/")
+        listOf("=>", "const ", "let ", "`", "class ").forEach { modern ->
+            assertFalse("Neuere Syntax in guest-check.js: $modern", check.contains(modern))
+        }
+    }
+
+    @Test
+    fun focusStaysVisibleWithoutFocusVisible() {
+        // Ein Browser ohne :focus-visible verwirft jede Regel, deren Selektorliste ihn nennt. Der Rückfall steht allein.
+        val css = File(assetDir, "guest.css").readText().replace("\r\n", "\n")
+        val fallback = css.substringAfter("input:focus,\n").substringBefore("}")
+        assertFalse(fallback.substringBefore("{").contains(":focus-visible"))
+        assertTrue(fallback.contains("outline: 3px solid"))
+    }
+
+    @Test
     fun noScriptWritesHtmlEvaluatesStringsOrUsesStyleAttributes() {
         val forbidden =
             listOf(

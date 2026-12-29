@@ -1,6 +1,10 @@
 package io.github.labushuya.emberlight.share.server
 
 import io.github.labushuya.emberlight.share.space.SpaceLimits
+import io.github.labushuya.emberlight.share.space.invite.HotspotSecurity
+import io.github.labushuya.emberlight.share.space.invite.InviteContent
+import io.github.labushuya.emberlight.share.space.invite.InviteWriter
+import io.github.labushuya.emberlight.share.space.invite.WifiAccess
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -17,6 +21,10 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -243,6 +251,88 @@ class GuestBrowserTest {
         runScenario(file = "formats.test.mjs", spaceName = SPACE_NAME, endsInSeconds = null) { emptyMap() }
     }
 
+    @Test
+    fun retryByButtonAndByItselfAfterALostConnectionOnAnInsecureOrigin() {
+        val files = folder.newFolder("retry-files")
+        runScenario(
+            file = "retry.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = null,
+            host = lanAddress(),
+        ) { scene ->
+            mapOf(
+                "session" to session(scene, scene.join("Lena")),
+                "fixtures" to
+                    fixtures(
+                        files,
+                        mapOf(
+                            "netz" to BrowserScene.photo(1, 1000, 800),
+                            "eins" to BrowserScene.jpeg(0x3366CC),
+                            "zwei" to BrowserScene.jpeg(0xCC6633),
+                        ),
+                    ),
+            )
+        }
+    }
+
+    @Test
+    fun bothInviteFormatsOldBrowsersAndEmbeddedViews() {
+        runScenario(
+            file = "entry.test.mjs",
+            spaceName = SPACE_NAME,
+            endsInSeconds = 3_600,
+            host = lanAddress(),
+        ) { scene ->
+            val keyPair =
+                KeyPairGenerator
+                    .getInstance(
+                        "EC",
+                    ).apply { initialize(ECGenParameterSpec("secp256r1")) }
+                    .generateKeyPair()
+
+            // Echte Links des App-Erzeugers. Die Adresse im Link ist hier ohne Belang, die Seite liest nur das Fragment.
+            fun secondFormat(wifi: WifiAccess?): JsonPrimitive {
+                val content =
+                    InviteContent(
+                        hostIpv4 = "192.168.43.1",
+                        port = 8787,
+                        tlsPort = 8788,
+                        wifi = wifi,
+                        inviteSecret = scene.inviteSecret,
+                        spaceName = "Name aus dem Code",
+                        hostName = "Testhandy",
+                        endsAtEpochSeconds = System.currentTimeMillis() / 1_000 + 3_600,
+                    )
+                return JsonPrimitive("#" + InviteWriter.write(content, keyPair).substringAfter('#'))
+            }
+            mapOf(
+                "withWifi" to
+                    secondFormat(WifiAccess("AndroidShare_0000", "testpass-123456", HotspotSecurity.WPA2_WPA3)),
+                "withoutWifi" to secondFormat(null),
+            )
+        }
+    }
+
+    /**
+     * Eine eigene private IPv4-Adresse, damit die Seite wie im Betrieb ohne sicheren Kontext läuft (auf Loopback wäre er
+     * sicher). Ohne Netzwerk wird der Fall lokal übersprungen, in der CI schlägt er fehl.
+     */
+    private fun lanAddress(): String {
+        val address =
+            NetworkInterface
+                .getNetworkInterfaces()
+                .toList()
+                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .firstOrNull { it.isSiteLocalAddress }
+                ?.hostAddress
+        if (address != null) return address
+        check(System.getenv("CI") != "true") { "Keine private IPv4-Adresse (CI=true, deshalb ein Fehler)" }
+        Assume.assumeTrue("Keine private IPv4-Adresse", false)
+        error("nicht erreichbar")
+    }
+
     /** Schreibt die Testdateien in [dir]. Der Schlüssel ist der Name im Browser-Test, die Endung ergibt sich daraus. */
     private fun fixtures(
         dir: File,
@@ -292,18 +382,19 @@ class GuestBrowserTest {
         spaceName: String,
         endsInSeconds: Long?,
         limits: SpaceLimits = SpaceLimits(),
+        host: String = "127.0.0.1",
         verify: (BrowserScene) -> Unit = {},
         prepare: (BrowserScene) -> Map<String, JsonElement>,
     ) {
         val chrome = requireBrowserTools()
         val endsAt = endsInSeconds?.let { System.currentTimeMillis() + it * 1_000 }
-        BrowserScene(folder.newFolder("spaces"), spaceName, endsAt, limits).use { scene ->
+        BrowserScene(folder.newFolder("spaces"), spaceName, endsAt, limits, host).use { scene ->
             // Der Server läuft vor der Vorbereitung, Gäste und Uploads gehen über die echte Schnittstelle.
             val port = scene.start()
             val extra = prepare(scene)
             val config =
                 buildJsonObject {
-                    put("base", "http://127.0.0.1:$port")
+                    put("base", "http://$host:$port")
                     put("invite", scene.inviteSecret)
                     put("spaceName", spaceName)
                     extra.forEach { (key, value) -> put(key, value) }
@@ -420,6 +511,7 @@ internal class NodeBrowserRun(
                     "release-uploads" -> scene.releaseUploadSlots()
                     "fill-storage" -> scene.fillStorage()
                     "stop-server" -> scene.stopServer()
+                    "start-server" -> scene.start()
                     "add-photo" -> scene.addPhoto()
                     else -> error("unbekannte Steuerung: $name")
                 }

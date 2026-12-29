@@ -125,6 +125,27 @@ input {
   font: inherit;
 }
 
+/*
+ * Rückfall für Browser ohne :focus-visible: Sie verwerfen die Regeln mit diesem Selektor ganz und behalten diese. Neuere
+ * Browser nehmen den Ring unten wieder weg, wenn kein sichtbarer Fokus nötig ist.
+ */
+input:focus,
+button:focus,
+a:focus,
+video:focus,
+[tabindex]:focus {
+  outline: 3px solid var(--ember-focus);
+  outline-offset: 2px;
+}
+
+input:focus:not(:focus-visible),
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+video:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
+  outline: none;
+}
+
 input:focus-visible,
 button:focus-visible,
 a:focus-visible,

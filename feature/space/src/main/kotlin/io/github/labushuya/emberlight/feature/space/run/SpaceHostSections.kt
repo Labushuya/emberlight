@@ -101,6 +101,8 @@ internal fun InviteSection(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(4.dp))
+        GuestPageHint()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -117,6 +119,21 @@ internal fun InviteSection(
             Text(stringResource(R.string.space_invite_rotate))
         }
     }
+}
+
+/**
+ * Hinweis zu den mobilen Daten beim Code für WLAN und Einladung. Eine Seite, die nicht lädt, kann nichts erklären, deshalb
+ * steht er beim Gastgeber.
+ */
+@Composable
+internal fun GuestPageHint() {
+    Text(
+        text = stringResource(R.string.space_guest_page_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Teilnehmerliste mit Gastgeber-Kennzeichen. Entfernen nur bei Gästen (ADR 0018). */
