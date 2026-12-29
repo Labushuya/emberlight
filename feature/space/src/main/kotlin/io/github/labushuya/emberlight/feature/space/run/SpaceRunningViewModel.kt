@@ -24,12 +24,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Zustand des laufenden Space. [nowMillis] ist die Wand-Uhr für „noch X“, sie tickt regelmäßig. */
@@ -51,6 +53,8 @@ data class SpaceRunningUiState(
     val startQueued: Boolean = false,
     /** Der Hotspot ließ sich für diesen Space nicht öffnen. */
     val hotspotFailure: HotspotFailure? = null,
+    /** „Space starten“ ist ausgelöst, der Dienst hat den Start noch nicht übernommen. */
+    val startPending: Boolean = false,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -78,6 +82,8 @@ data class SpaceRunningUiState(
             val current = record ?: return false
             // Ein wartender Start ist kein unterbrochener Lauf, er startet von selbst.
             if (current.status != SpaceStatus.ACTIVE || runState !is RunState.Idle || startQueued) return false
+            // Ein gerade ausgelöster Start ist es auch nicht.
+            if (startPending) return false
             val expires = current.expiresAt ?: return true
             return nowMillis < expires
         }
@@ -107,6 +113,7 @@ class SpaceRunningViewModel
     ) : ViewModel() {
         private val spaceId: SpaceId? = savedStateHandle.get<String>(ARG_ID)?.let { SpaceId.parse(it) }
         private val resumeFailure = MutableStateFlow<StartOutcome?>(null)
+        private val startPending = MutableStateFlow(false)
 
         /**
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
@@ -160,8 +167,10 @@ class SpaceRunningViewModel
                 runs.observeParticipants(id),
                 hostActions.changes(),
                 failures,
-            ) { state, participants, _, failure ->
+                startPending,
+            ) { state, participants, _, failure, pending ->
                 state.copy(
+                    startPending = pending,
                     participants = participants,
                     invite = inviteFor(state.runState, id),
                     hotspotFailure = failure,
@@ -262,11 +271,35 @@ class SpaceRunningViewModel
             }
         }
 
-        /** Startet den Entwurf nach einem gescheiterten Hotspot-Start neu. */
+        /**
+         * Startet den Entwurf nach einem gescheiterten oder abgebrochenen Start neu. Bis der Dienst
+         * übernimmt, gilt der Start als ausgelöst: kein zweiter Auftrag, keine Anzeige „unterbrochen“.
+         */
         fun startAgain() {
             val id = state.value.record?.id ?: spaceId ?: return
+            if (!startPending.compareAndSet(expect = false, update = true)) return
+            resumeFailure.value = null
             viewModelScope.launch {
-                resumeFailure.value = starter.start(id).takeUnless { it == StartOutcome.Started }
+                try {
+                    val outcome = starter.start(id)
+                    resumeFailure.value = outcome.takeUnless { it == StartOutcome.Started }
+                    if (outcome == StartOutcome.Started) awaitTakeover(id)
+                } finally {
+                    startPending.value = false
+                }
+            }
+        }
+
+        /**
+         * Wartet, bis der Dienst den Start übernommen hat oder der Space wieder Entwurf ist. Die Frist
+         * verhindert, dass ein ausbleibender Dienst „Fortsetzen“ dauerhaft verdeckt.
+         */
+        private suspend fun awaitTakeover(id: SpaceId) {
+            withTimeoutOrNull(TAKEOVER_TIMEOUT_MILLIS) {
+                val space = spaces.observe(id)
+                combine(SpaceServerService.runState, SpaceServerService.startQueued, space) { run, queued, record ->
+                    run !is RunState.Idle || queued || record?.status != SpaceStatus.ACTIVE
+                }.first { it }
             }
         }
 
@@ -295,5 +328,6 @@ class SpaceRunningViewModel
             const val HOUR_MILLIS = 3_600_000L
             const val DAY_MILLIS = 86_400_000L
             const val STOP_TIMEOUT_MILLIS = 5_000L
+            const val TAKEOVER_TIMEOUT_MILLIS = 10_000L
         }
     }

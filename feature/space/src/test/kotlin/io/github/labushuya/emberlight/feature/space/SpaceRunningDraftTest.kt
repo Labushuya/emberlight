@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.feature.space
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -9,11 +10,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
+import io.github.labushuya.emberlight.feature.space.run.StartOutcome
+import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.Lifetime
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceSettings
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
+import io.github.labushuya.emberlight.share.space.run.StartProblem
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,9 +38,47 @@ class SpaceRunningDraftTest {
         var started = 0
         show(draft()) { started++ }
 
-        composeRule.onNodeWithText(context.getString(R.string.space_detail_start)).assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithText(context.getString(R.string.space_detail_start))
+            .assertIsDisplayed()
+            .performClick()
 
         assertEquals(1, started)
+    }
+
+    @Test
+    fun aStartInProgressDisablesTheButton() {
+        show(draft().copy(startPending = true))
+
+        composeRule.onNodeWithText(context.getString(R.string.space_detail_start)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aDraftWhoseStartIsStillShownAsStartingHasNoButton() {
+        val space = draft()
+        show(space.copy(runState = RunState.Starting(checkNotNull(space.record).id)))
+
+        composeRule.onNodeWithText(context.getString(R.string.space_detail_start)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefusedStartOfADraftNamesTheReason() {
+        show(draft().copy(resumeFailure = StartOutcome.Refused(StartProblem.END_IN_PAST)))
+
+        composeRule.onNodeWithText(context.getString(R.string.space_setup_error_end_past)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aStartThatTheServiceHasNotTakenOverIsNeitherInterruptedNorEndable() {
+        val space = draft()
+        val record = checkNotNull(space.record).copy(status = SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+        show(space.copy(record = record, startPending = true))
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.space_running_status_starting_hotspot))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.space_interrupted_resume)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.space_running_end)).assertDoesNotExist()
     }
 
     private fun show(
