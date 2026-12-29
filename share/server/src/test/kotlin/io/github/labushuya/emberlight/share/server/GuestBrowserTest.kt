@@ -624,6 +624,7 @@ internal class NodeBrowserRun(
                     "start-impostor" -> scene.startImpostor()
                     "stop-impostor" -> scene.stopImpostor()
                     "add-photo" -> scene.addPhoto()
+                    "drop-partials" -> scene.dropPartials()
                     else -> error("unbekannte Steuerung: $name")
                 }
             }
