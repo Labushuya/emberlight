@@ -16,6 +16,7 @@ import javax.net.ssl.SSLException
 private val TOKEN = Regex("[A-Za-z0-9._~+/=-]{1,512}")
 private val ID = Regex("[A-Za-z0-9_-]{1,64}")
 
+private const val NANOS_PER_MILLI = 1_000_000L
 private const val BUFFER_BYTES = 64 * 1024
 
 private const val MAX_CHUNK_BYTES = 16L shl 20
@@ -24,6 +25,9 @@ private const val MAX_CHUNK_BYTES = 16L shl 20
 private const val UPLOAD_ATTEMPTS = 5
 
 private val RETRYABLE = setOf("wrong_offset", "upload_busy", "incomplete_upload", "service_busy", "too_many_uploads")
+
+/** Antworten auf den Abschluss, die nur heißen: später noch einmal. */
+private val COMPLETION_PENDING = setOf("upload_busy", "service_busy", "too_many_uploads")
 
 @Serializable
 private data class BeginBody(
@@ -60,6 +64,8 @@ class SpaceClient(
     connectTimeoutMillis: Int = 10_000,
     readTimeoutMillis: Int = 30_000,
     private val retryDelayMillis: Long = 500,
+    /** So lange wartet ein Upload höchstens darauf, dass der Gastgeber den Abschluss fertig geprüft hat. */
+    private val completionTimeoutMillis: Long = 600_000,
 ) : Closeable {
     private val transport =
         Transport(network, host, port, hostFingerprint, token, connectTimeoutMillis, readTimeoutMillis)
@@ -167,13 +173,47 @@ class SpaceClient(
                 }
                 val crc = sendFrom(begin, size, onProgress, open)
                 val body = CompleteBody(crc.toString(16).padStart(8, '0'), keepLocation)
-                return transport.post("/api/v1/uploads/${begin.uploadId}/complete", body, 200, 201)
+                return complete(begin.uploadId, body)
             } catch (failure: IOException) {
                 // Ein fremder Schlüssel oder eine klare Absage wird durch Wiederholen nicht besser.
                 val permanent = failure is SSLException || (failure is SpaceApiException && failure.code !in RETRYABLE)
                 if (closed || permanent || ++failures >= UPLOAD_ATTEMPTS) throw failure
                 delay(retryDelayMillis)
             }
+        }
+    }
+
+    /**
+     * Schließt den Upload ab. Der Gastgeber prüft dabei die ganze Datei, bei großen Videos länger als das Lesezeitlimit
+     * oder der Leerlauf der TLS-Front, und arbeitet weiter, wenn die Verbindung abreißt. Deshalb fragt der Client
+     * denselben Upload erneut ab: Solange er belegt ist, wartet er, danach liefert der Gastgeber das Ergebnis. Ein neues
+     * `begin` gäbe nach wenigen `upload_busy` auf oder sendete die fertige Datei noch einmal.
+     */
+    private suspend fun complete(
+        uploadId: String,
+        body: CompleteBody,
+    ): Uploaded {
+        val started = System.nanoTime()
+        var lost = 0
+        var answerLost = false
+        while (true) {
+            try {
+                return transport.post("/api/v1/uploads/$uploadId/complete", body, 200, 201)
+            } catch (failure: SpaceApiException) {
+                // Nach einer verlorenen Antwort kennt der Gastgeber den Upload nicht immer: dann von vorn.
+                if (answerLost && failure.code == "not_found") throw IOException("Abschluss unbestätigt.", failure)
+                if (failure.code !in COMPLETION_PENDING) throw failure
+                // Nicht wiederholbar, sonst begänne die Wartezeit von vorn.
+                if (System.nanoTime() - started >= completionTimeoutMillis * NANOS_PER_MILLI) {
+                    throw SpaceApiException(failure.status, "completion_timeout")
+                }
+                // Der Gastgeber antwortet: Die Zählung verlorener Antworten beginnt neu.
+                lost = 0
+            } catch (failure: IOException) {
+                if (closed || failure is SSLException || ++lost >= UPLOAD_ATTEMPTS) throw failure
+                answerLost = true
+            }
+            delay(retryDelayMillis)
         }
     }
 
