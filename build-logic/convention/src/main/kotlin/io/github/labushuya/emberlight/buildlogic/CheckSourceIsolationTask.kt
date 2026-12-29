@@ -44,7 +44,7 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
                     appendLine("Verbotener Quelltext im geschützten Modul (Datei:Zeile: Token):")
                     violations.forEach { appendLine("  - $it") }
                     append(
-                        "Das geschützte Modul darf nicht auf Medien oder Speicher der Galerie zugreifen, siehe $ISOLATION_ADR_REFERENCE.",
+                        "Galerie-Trennung: $ISOLATION_ADR_REFERENCE. Nur lokal: CLAUDE.md (Harte Grenzen).",
                     )
                 },
             )
