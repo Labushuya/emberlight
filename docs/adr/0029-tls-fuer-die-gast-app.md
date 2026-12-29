@@ -29,5 +29,6 @@ Die Gast-App soll den Gastgeber am öffentlichen Schlüssel aus dem QR-Code erke
 
 - Andere Apps können den inneren Port öffnen und dort nur `403` bekommen. CIO begrenzt Verbindungen und Kopfgröße nicht (ADR 0013), eine bösartige App auf dem Gastgeber-Handy kann ihn also belasten.
 - Jeder volle Handshake signiert im Keystore. Der Client hält Verbindungen offen und nimmt Sitzungen wieder auf.
+- Der Abschluss eines Uploads prüft die ganze Datei und kann länger dauern als das Lesezeitlimit des Clients (30 s) oder der Leerlauf der Front (60 s). Der Gastgeber arbeitet dann weiter; der Client fragt denselben Upload erneut ab, bis das Ergebnis vorliegt, höchstens 10 Minuten. Ein solcher Abbruch hatte in der CI zu `409 upload_busy` geführt.
 - Eine Wiedergabe, die länger als 60 s nichts abnimmt, verliert die Verbindung und muss mit `Range` neu ansetzen.
 - Der Port der Front wird bei jedem Start neu gewählt. Für das Wiederkommen ohne neuen Scan ist das in Paket 3 zu klären.

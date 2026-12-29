@@ -147,6 +147,7 @@ class TlsClientTest {
         token: String = guestToken,
         readTimeoutMillis: Int = 30_000,
         retryDelayMillis: Long = 20,
+        completionTimeoutMillis: Long = 600_000,
     ) = SpaceClient(
         testNetwork,
         "127.0.0.1",
@@ -155,6 +156,7 @@ class TlsClientTest {
         token,
         readTimeoutMillis = readTimeoutMillis,
         retryDelayMillis = retryDelayMillis,
+        completionTimeoutMillis = completionTimeoutMillis,
     ).also { clients.add(it) }
 
     private fun failureOf(block: suspend () -> Unit): Throwable? =
@@ -308,6 +310,22 @@ class TlsClientTest {
     @Test
     fun aLostAnswerToTheCompletionDoesNotSendTheFileAgain() =
         completionHeld(holdMillis = 1_500, retryDelayMillis = 2_000)
+
+    @Test
+    fun aCompletionThatNeverEndsFailsWithAClearError() {
+        val video = SyntheticMp4(64L shl 10)
+        val release = CountDownLatch(1)
+        renderer.hold = release
+
+        val failure =
+            failureOf {
+                client(readTimeoutMillis = 1_000, completionTimeoutMillis = 2_000)
+                    .upload("v.mp4", video.size, FINGERPRINT) { video.open() }
+            }
+        release.countDown()
+
+        assertEquals("$failure", "completion_timeout", (failure as? SpaceApiException)?.code)
+    }
 
     /**
      * Der Abschluss dauert [holdMillis], länger als das Lesezeitlimit des Clients. Der Gastgeber arbeitet weiter; der
