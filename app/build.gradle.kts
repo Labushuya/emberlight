@@ -88,5 +88,8 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.hilt.android.testing)
     testImplementation(libs.coil.test)
+    // Regressionstests der App-Ebene: Spaces direkt in der Datenbank anlegen und WorkManager einrichten.
+    testImplementation(libs.androidx.room.runtime)
+    testImplementation(libs.androidx.work.testing)
     kspTest(libs.hilt.compiler)
 }
