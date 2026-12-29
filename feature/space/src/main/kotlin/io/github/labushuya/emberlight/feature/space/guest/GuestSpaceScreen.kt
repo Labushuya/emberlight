@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.labushuya.emberlight.feature.space.R
@@ -113,17 +112,11 @@ internal data class GuestSpaceActions(
 internal fun GuestSpaceScreen(
     onBack: () -> Unit,
     onLeave: () -> Unit,
-    onVisible: (Boolean) -> Unit,
     viewModel: GuestSpaceViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val visibility by rememberUpdatedState(onVisible)
-    LifecycleResumeEffect(Unit) {
-        visibility(true)
-        onPauseOrDispose { visibility(false) }
-    }
     // Für die Meldung des Dienstes mit „Verlassen“. Ohne sie läuft alles, nur ohne sichtbare Meldung.
     val notifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

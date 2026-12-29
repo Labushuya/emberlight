@@ -77,6 +77,13 @@ class JoinScreenVisibilityTest {
         }
         composeRule.runOnUiThread { harness.session.join(TEST_TARGET, "Anna") }
         pass(12)
+        // Die Seite wartet auf die Datenbank (eigener Thread), erst dann erscheint die Ansicht des Space und lädt.
+        var rounds = 0
+        while (harness.links.content.lists == 0 && rounds++ < 100) {
+            Thread.sleep(20)
+            pass(1)
+        }
+        repeat(6) { pass(2) }
         assertEquals(GuestState.Joined("Grillabend"), harness.session.state.value)
         val content = harness.links.content
         assertTrue("sichtbar wird geladen", content.lists >= 1)

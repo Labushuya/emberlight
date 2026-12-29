@@ -133,7 +133,6 @@ internal fun JoinScreen(
         GuestSpaceScreen(
             onBack = onBack,
             onLeave = viewModel::leave,
-            onVisible = viewModel::setVisible,
             viewModel = spaceViewModel(),
         )
         return

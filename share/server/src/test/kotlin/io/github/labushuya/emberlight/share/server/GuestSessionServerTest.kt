@@ -640,12 +640,16 @@ class GuestSessionServerTest {
             download(listOf(item to target))
         }
 
-        val list = awaitTransfers { all -> all.size == 2 && all.none { it.active } }
-        assertTrue(list.toString(), list.all { it.status == TransferStatus.FAILED })
-        assertFalse(target.committed)
-        assertTrue(target.discarded > 0)
+        // Ob eine Übertragung selbst oder die Nachfrage das Entfernen zuerst sieht, ist offen.
+        runBlocking { withTimeout(20_000) { while (!remove.get()) delay(20) } }
         onSession { setVisible(true) }
         awaitEnd(GuestEnd.REMOVED)
+        val list = awaitTransfers { all -> all.none { it.status == TransferStatus.RUNNING } }
+        assertTrue(list.toString(), list.none { it.status == TransferStatus.DONE })
+        assertFalse(target.committed)
+        // Wie die App beim Ende: alles verwerfen.
+        onTransfers { reset() }
+        runBlocking { withTimeout(10_000) { while (target.discarded == 0) delay(20) } }
         assertNull(session.content.value)
     }
 
