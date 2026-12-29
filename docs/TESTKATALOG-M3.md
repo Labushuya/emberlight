@@ -461,3 +461,16 @@ Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch
 - [ ] **16.5 Mobile Daten.** Handlung: Hotspot, Gast mit mobilen Daten, QR mit der Kamera scannen. Erwartet: Hinweis steht beim Gastgeber unter beiden QR-Codes; lädt die Seite nicht, hilft er.
 - [ ] **16.6 Alter Browser.** Handlung: Seite auf einem sehr alten Gerät öffnen. Erwartet: Klartext statt leerer Seite.
 - [ ] **16.7 QR-Scanner mit eingebetteter Ansicht.** Erwartet: Hinweis auf Safari bzw. Chrome. Festhalten, welche Scanner ihn zeigen und welche fälschlich nicht.
+
+## 17 Gäste ohne App: Senden in Stücken (Paket 4.7)
+
+Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
+
+- [ ] **17.1 Display aus.** Handlung: großes Video senden, Display 5 Minuten aus, entsperren. Erwartet: Der Upload läuft weiter oder setzt ab dem Stand fort, nie bei null.
+- [ ] **17.2 WLAN aus.** Handlung: während des Sendens WLAN 2 Minuten aus. Erwartet: Fortsetzen ab dem Stand.
+- [ ] **17.3 Pause und Fortsetzen** je Datei und für alle, auch nach 30 Minuten.
+- [ ] **17.4 Neuladen.** Handlung: Seite bei etwa 50 % neu laden, dieselbe Datei wählen. Erwartet: „Wird fortgesetzt“. Auf dem iPhone festhalten, ob Fotos beim erneuten Wählen umgewandelt werden (dann beginnt es neu).
+- [ ] **17.5 App des Gastgebers neu gestartet.** Handlung: bei 50 % den App-Prozess beenden, Space fortsetzen. Erwartet: Fortsetzen.
+- [ ] **17.6 Abschluss großer Dateien.** Handlung: 2 GiB senden. Erwartet: Nach 100 % folgt „Fertig“; festhalten, wie lange die Prüfung dauert.
+- [ ] **17.7 Speicher.** Erwartet: Der Browser des Gastes und die App bleiben bedienbar, kein Neuladen durch Speichermangel.
+- [ ] **17.8 Ende während eines angehaltenen Uploads.** Erwartet: Ende-Ansicht; im Space-Speicher bleibt nichts Angefangenes.

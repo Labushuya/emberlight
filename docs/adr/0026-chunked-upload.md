@@ -1,0 +1,31 @@
+# ADR 0026: Senden in Stücken mit Pause und Fortsetzen (Paket 4.7, AP 3 und 4)
+
+Status: angenommen mit diesem PR.
+
+## Kontext
+
+Ein Upload lief als ein `POST /api/v1/media`. Jeder Abbruch (Display aus, WLAN weg, Neuladen) begann bei null. Die Seite hat auf `http` weder Service Worker noch `crypto.subtle`.
+
+## Entscheidung
+
+| Route | Zweck |
+|---|---|
+| `POST /api/v1/uploads` `{name, size, fingerprint}` | anlegen oder den eigenen offenen Upload gleicher Größe und Wiedererkennung liefern; Antwort `{uploadId, offset, chunkSize}` |
+| `PUT /api/v1/uploads/{id}?offset=N` | ein Stück bis 4 MiB; falscher Stand: `409 wrong_offset` mit `offset`; läuft schon eine Anfrage: `409 upload_busy` |
+| `POST /api/v1/uploads/{id}/complete` `{crc32, keepLocation}` | Prüfsumme, dann dieselbe Prüfkette wie beim Upload in einem Stück |
+| `DELETE /api/v1/uploads/{id}` | verwerfen |
+
+- **Ablage:** `upload-<id>.part` (Länge = Stand) und `upload-<id>.meta` im Space-Ordner, keine Datenbank-Migration. Bei Verbindungsabbruch bleiben die empfangenen Bytes.
+- **Besitz:** nur der Teilnehmer, der angelegt hat. Für alle anderen `404`.
+- **Grenzen:** je Teilnehmer 8, gesamt 32 offene Uploads; angekündigte Bytes je Teilnehmer höchstens `max(Video-Grenze, halbes Space-Limit)`. An der Grenze weicht der älteste ruhende Teilstand desselben Teilnehmers. Die angekündigte Größe ist gegen Space und Gerät **reserviert**, auch für den Upload in einem Stück und den Gastgeber-Upload. Die zwei bzw. vier Upload-Plätze (ADR 0013) gelten für Stücke und Abschluss.
+- **Lebensdauer:** 24 h ohne Änderung, Abmelden, Entfernen, Ende des Space. `recover()` behält gültige Teilstände nach einem Neustart der App.
+- **Prüfungen:** Format und Größe schon am ersten Stück, alles (Struktur, Standort, Dedupe) noch einmal an der fertigen Datei. Ist nur der Standort nicht entfernbar, bleibt der Teilstand für die Antwort des Gastes.
+- **Prüfsumme:** CRC32 über die ganze Datei, in eigenem JavaScript. Sie findet Fehler und die falsche Datei nach dem Neuladen, **nicht** absichtliche Fälschung (der Gast darf ohnehin senden, was er will). Der SHA-256 für Ablage und Dedupe entsteht wie bisher beim Gastgeber.
+- **Wiedererkennen:** Größe plus CRC32 der ersten und letzten 64 KiB. Name und Zeit zählen nicht.
+- **Seite:** Dateien über 4 MiB gehen in Stücken, kleinere wie bisher in einem. Fehlt die Route (`404`), ebenfalls in einem Stück. Gelesen wird immer nur ein Stück.
+- **Kein Fortsetzen über einen Adresswechsel:** neue Adresse heißt neue Sitzung.
+
+## Folgen
+
+- Ein nie fortgesetzter Upload belegt Speicher und Reservierung bis zu 24 h oder bis zum Ende des Space.
+- Die Wiederholung eines Abschlusses, dessen Antwort verloren ging, liefert nur im selben Prozess sofort das Medium. Nach einem Neustart der App sendet die Seite erneut und bekommt „bereits vorhanden“.
