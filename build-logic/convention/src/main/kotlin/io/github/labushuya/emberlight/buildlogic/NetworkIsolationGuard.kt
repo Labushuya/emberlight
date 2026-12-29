@@ -26,6 +26,42 @@ object NetworkIsolationGuard {
             "\"::\"",
         )
 
+    /**
+     * `share:client` ist das einzige Modul, das verbinden darf (ADR 0029): nur HTTPS, nur über das vorgegebene Netz.
+     * Die erlaubten Formen in [CLIENT_ALLOWED_FORMS] werden aus jeder Zeile entfernt, dann gelten diese Tokens.
+     */
+    val FORBIDDEN_CLIENT_TOKENS: List<String> =
+        FORBIDDEN_SOURCE_TOKENS +
+            listOf(
+                "openStream",
+                "http://",
+                "\"http\"",
+                "bindProcessToNetwork",
+                "ConnectivityManager",
+                "getDefaultSSLSocketFactory",
+                "getDefaultHostnameVerifier",
+                "TrustManagerFactory",
+                "FollowRedirects = true",
+                "setFollowRedirects",
+            )
+
+    val CLIENT_ALLOWED_FORMS: List<String> =
+        listOf("java.net.URL", "HttpsURLConnection", "network.openConnection(url, Proxy.NO_PROXY)")
+
+    /**
+     * Die TLS-Front nimmt Verbindungen an und reicht sie an den Loopback weiter, mehr nicht. Jedes andere Verbinden
+     * in dieser Datei bleibt verboten.
+     */
+    val FORBIDDEN_FRONT_TOKENS: List<String> = FORBIDDEN_SOURCE_TOKENS + listOf("connect(", "getByName")
+
+    val FRONT_ALLOWED_FORMS: List<String> =
+        listOf(
+            "ServerSocket()",
+            "Socket()",
+            "createSocket(raw, ",
+            "inner.connect(InetSocketAddress(LOOPBACK, innerPort)",
+        )
+
     /** Die Gäste-Seite lädt und sendet nur relativ zum Gastgeber. */
     val FORBIDDEN_ASSET_TOKENS: List<String> =
         listOf("http://", "https://", "ws://", "wss://", "sendBeacon", "src=\"//", "url(//")

@@ -61,6 +61,10 @@ gradlePlugin {
             id = "emberlight.space.isolation"
             implementationClass = "io.github.labushuya.emberlight.buildlogic.SpaceIsolationConventionPlugin"
         }
+        register("clientIsolation") {
+            id = "emberlight.client.isolation"
+            implementationClass = "io.github.labushuya.emberlight.buildlogic.ClientIsolationConventionPlugin"
+        }
         register("galleryIsolation") {
             id = "emberlight.gallery.isolation"
             implementationClass = "io.github.labushuya.emberlight.buildlogic.GalleryIsolationConventionPlugin"

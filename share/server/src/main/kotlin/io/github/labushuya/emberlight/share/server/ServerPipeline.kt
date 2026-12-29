@@ -40,6 +40,9 @@ internal val JoinFailedKey = AttributeKey<Boolean>("emberlight.join-failed")
 /** Grenze für das Verwerfen nach einer frühen Ablehnung, aus [ServerEnvironment.drainMaxBytes]. */
 internal val DrainLimitKey = AttributeKey<Long>("emberlight.drain-limit")
 
+/** Echter Absender der Anfrage. Hinter der TLS-Front ist das der Gast, nicht der Loopback (ADR 0029). */
+private val SenderKey = AttributeKey<String>("emberlight.sender")
+
 private const val UNMATCHED_ROUTE = "(keine Route)"
 
 /** Pfad des Beitritts. Er braucht keine Zugriffsprüfung, aber eine Drosselung (ADR 0018). */
@@ -66,10 +69,15 @@ internal const val DRAIN_TIMEOUT_MS = 2_000L
 
 /**
  * Alles, was die Zugriffskette braucht. [expectedHost] liefert den Host erst nach dem Start, deshalb sind es Funktionen.
+ * Ohne TLS-Front genügt [expectedHost]; mit ihr bestimmt [arrivalOf] Host und Absender je Weg (ADR 0029).
  */
 internal class ServerEnvironment(
     val authorizer: RequestAuthorizer,
-    val expectedHost: () -> String?,
+    val expectedHost: () -> String? = { null },
+    /** Weg der Anfrage: erwarteter Host und echter Absender. `null` weist sie ab (auch vor dem Ende des Starts). */
+    val arrivalOf: (ApplicationCall) -> Arrival? = { call ->
+        expectedHost()?.let { Arrival(it, call.request.origin.remoteAddress) }
+    },
     /** Prüft die Absenderadresse. Produktion: liegt im Subnetz der WLAN-Schnittstelle (ADR 0013). */
     val senderAllowed: (String) -> Boolean,
     val gates: ServerGates,
@@ -84,12 +92,21 @@ internal class ServerEnvironment(
     val signedMedia: SignedMediaAuthorizer? = null,
 )
 
+/** Woher eine Anfrage kommt: der Host-Header, den sie tragen muss, und die Adresse ihres Absenders. */
+internal class Arrival(
+    val expectedHost: String,
+    val sender: String,
+)
+
+/** Echter Absender. Vor der Zuordnung (abgewiesene Anfragen) die Adresse der Verbindung. */
+internal fun ApplicationCall.senderAddress(): String = attributes.getOrNull(SenderKey) ?: request.origin.remoteAddress
+
 /**
  * Installiert die Zugriffskette und die Routen. Die Kette läuft in der Phase `Setup`, also vor jedem Plugin und vor
  * jeder Route (ADR 0013, Reihenfolge der Prüfungen, ADR 0018):
  *
  * 1. Protokoll (Eingang und Ausgang, Route-Template, ohne Header und Token)
- * 2. Host-Header muss exakt `<ip>:<port>` sein, sonst `403`
+ * 2. Verbindung vom inneren Port nur von der TLS-Front (ADR 0029), Host-Header exakt `<ip>:<port>`, sonst `403`
  * 3. Absender muss im Subnetz der WLAN-Schnittstelle liegen, sonst `403`
  * 4. Drosselung nur für den Beitritt, sonst `429`. Nicht für den Nachweis des Gastgebers (ADR 0027).
  * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt, den Nachweis und die Gäste-Seite.
@@ -112,9 +129,9 @@ internal fun Application.installEmberlightModule(
             val status = context.response.status()?.value ?: 0
             val template = context.attributes.getOrNull(RouteTemplateKey) ?: UNMATCHED_ROUTE
             val ms = (System.nanoTime() - startedAt) / 1_000_000L
-            val origin = if (env.debugLogging) " from=${context.request.origin.remoteAddress}" else ""
+            val origin = if (env.debugLogging) " from=${context.senderAddress()}" else ""
             if (context.attributes.getOrNull(JoinFailedKey) == true) {
-                env.joinLimiter.recordFailure(context.request.origin.remoteAddress)
+                env.joinLimiter.recordFailure(context.senderAddress())
             }
             env.requestLog(
                 "req method=${context.request.local.method.value} route=$template status=$status ms=$ms$origin",
@@ -122,21 +139,29 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        val expected = env.expectedHost()
-        if (expected == null || context.request.headers[HttpHeaders.Host] != expected) {
+        val arrival = env.arrivalOf(context)
+        if (arrival == null) {
+            // Fremde Verbindung am inneren Port: nichts nachlesen, nur abweisen.
+            context.response.headers.append(HttpHeaders.Connection, "close")
+            context.respondError(HttpStatusCode.Forbidden, "forbidden_network")
+            context.receiveChannel().cancel(null)
+            finish()
+        } else if (context.request.headers[HttpHeaders.Host] != arrival.expectedHost) {
             context.refuseEarly(HttpStatusCode.Forbidden, "forbidden_host")
             finish()
+        } else {
+            context.attributes.put(SenderKey, arrival.sender)
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (!env.senderAllowed(context.request.origin.remoteAddress)) {
+        if (!env.senderAllowed(context.senderAddress())) {
             context.refuseEarly(HttpStatusCode.Forbidden, "forbidden_network")
             finish()
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
         if (context.isInviteRequest()) {
-            val wait = env.joinLimiter.retryAfterSeconds(context.request.origin.remoteAddress)
+            val wait = env.joinLimiter.retryAfterSeconds(context.senderAddress())
             if (wait != null) {
                 context.response.headers.append(HttpHeaders.RetryAfter, wait.toString())
                 context.refuseEarly(HttpStatusCode.TooManyRequests, "rate_limited")
@@ -189,7 +214,7 @@ internal fun Application.installEmberlightModule(
     }
     intercept(ApplicationCallPipeline.Setup) {
         if (context.isProofRequest()) {
-            val address = context.request.origin.remoteAddress
+            val address = context.senderAddress()
             if (!env.gates.tryEnterProof(address)) {
                 context.refuseBusy()
                 finish()
@@ -204,7 +229,7 @@ internal fun Application.installEmberlightModule(
     }
     intercept(ApplicationCallPipeline.Setup) {
         if (context.isInviteRequest()) {
-            val address = context.request.origin.remoteAddress
+            val address = context.senderAddress()
             if (!env.gates.tryEnterInvite(address)) {
                 context.refuseBusy()
                 finish()

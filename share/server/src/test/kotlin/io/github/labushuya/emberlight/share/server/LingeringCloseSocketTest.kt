@@ -32,7 +32,10 @@ import java.net.Socket
  * weiter, während der Server schon antwortet. Die Statuszeile muss ankommen. Ein Entfernen bricht den laufenden Upload ab.
  */
 @RunWith(RobolectricTestRunner::class)
-class LingeringCloseSocketTest {
+open class LingeringCloseSocketTest {
+    /** Die Unterklasse unten fährt dieselben Fälle durch die TLS-Front (ADR 0029). */
+    protected open val tls: Boolean = false
+
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -73,8 +76,9 @@ class LingeringCloseSocketTest {
                 routes = spaceRoutes(access, gates, UploadTuning(pollMillis = 1)),
                 authorizer = access.live,
                 gates = gates,
+                tlsIdentity = testTls(tls),
             )
-        port = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        port = server.startForTest()
     }
 
     @After
@@ -128,7 +132,7 @@ class LingeringCloseSocketTest {
     @Test
     fun removingAGuestAbortsItsRunningUploadAndTheServerStaysUsable() {
         val content = MediaFixtures.jpeg(PARTIAL_TOTAL)
-        Socket("127.0.0.1", port).use { socket ->
+        TlsWire.connect(port).use { socket ->
             socket.soTimeout = TIMEOUT_MS
             val out = socket.getOutputStream()
             out.write(
@@ -217,4 +221,10 @@ class LingeringCloseSocketTest {
                 minDeviceReserveBytes = 0,
             )
     }
+}
+
+/** Dieselben Fälle über TLS: frühe Ablehnung, Abbruch und Grenzen müssen durch die Front hindurch gelten. */
+@RunWith(RobolectricTestRunner::class)
+class LingeringCloseTlsSocketTest : LingeringCloseSocketTest() {
+    override val tls: Boolean = true
 }

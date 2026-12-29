@@ -8,6 +8,8 @@ android {
     defaultConfig {
         // Keep-Regeln, die mit dem Server in jede App wandern (R8, ADR 0012). Nur die nötigen dontwarn-Zeilen.
         consumerProguardFiles("consumer-rules.pro")
+        // Nur für die Geräteprobe zu TLS mit dem Keystore (ADR 0029, src/androidTest). `check` baut sie nicht.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 }
 
@@ -22,6 +24,13 @@ dependencies {
     implementation(libs.ktor.server.partial.content)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.core.ktx)
+
+    // Ende-zu-Ende: Client der Gast-App gegen den Server über TLS (ADR 0029). Nur Tests, der Server nutzt ihn nicht.
+    testImplementation(project(":share:client"))
+    androidTestImplementation(project(":share:client"))
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlinx.coroutines.test)

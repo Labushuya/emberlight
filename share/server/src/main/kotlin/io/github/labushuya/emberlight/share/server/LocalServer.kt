@@ -26,6 +26,8 @@ sealed interface ServerState {
 
     data class Running(
         val port: Int,
+        /** Port der TLS-Front (ADR 0029). `null`, wenn sie nicht läuft. */
+        val tlsPort: Int? = null,
     ) : ServerState
 }
 

@@ -29,6 +29,7 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceLimits
 import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
+import io.github.labushuya.emberlight.share.space.invite.AndroidKeyStoreHostKey
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.participants.AndroidKeyStoreInviteSecretCipher
 import io.github.labushuya.emberlight.share.space.participants.InviteSecretCipher
@@ -722,6 +723,14 @@ class SpaceServerService : Service() {
                     requestLog = { line -> if (setup.debugLogging) Log.i(TAG, line) },
                     gates = gates,
                     closure = closure,
+                    // TLS-Zugang für die Gast-App (ADR 0029), mit dem Schlüssel des Space aus dem Keystore (ADR 0023).
+                    tlsIdentity = {
+                        val key = AndroidKeyStoreHostKey()
+                        TlsIdentity(key.keyPair().private, key.certificate())
+                    },
+                    tlsFailed = { failure ->
+                        Log.w(TAG, "TLS-Zugang nicht verfügbar: ${failure.javaClass.simpleName}")
+                    },
                 )
             }
         internal var hotspotFactory: (Context) -> Hotspot = { context -> Hotspots.shared(context) }

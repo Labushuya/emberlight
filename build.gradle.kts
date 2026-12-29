@@ -50,6 +50,7 @@ dependencies {
     kover(project(":feature:space"))
     kover(project(":share:space"))
     kover(project(":share:server"))
+    kover(project(":share:client"))
     kover(project(":share:network"))
     kover(project(":tools:netlab"))
 }

@@ -19,6 +19,10 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
     @get:Input
     abstract val forbiddenTokens: ListProperty<String>
 
+    /** Ausdrücklich erlaubte Formen, die vor der Suche aus jeder Zeile entfernt werden. */
+    @get:Input
+    abstract val allowedForms: ListProperty<String>
+
     /** Welche Regel verletzt ist. Steht am Ende der Meldung. */
     @get:Input
     abstract val rule: Property<String>
@@ -46,7 +50,7 @@ abstract class CheckSourceIsolationTask : DefaultTask() {
                     val relative = base.relativize(file.toPath()).joinToString("/")
                     relative to file.readLines(Charsets.UTF_8)
                 }
-        val violations = SourceIsolationGuard.findViolations(files, forbiddenTokens.get())
+        val violations = SourceIsolationGuard.findViolations(files, forbiddenTokens.get(), allowedForms.get())
         if (violations.isNotEmpty()) {
             throw GradleException(
                 buildString {
