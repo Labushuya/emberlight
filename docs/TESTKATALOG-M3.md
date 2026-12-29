@@ -447,3 +447,15 @@ Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) 
 - 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund mit zwei Gästen je 120 von 120, gesperrtes Gerät 10 Minuten 40 von 40.
 - 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
 - 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.
+
+## 16 Gäste ohne App: Wiederholen, Hinweise, Einstieg (Paket 4.7)
+
+Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch: `GuestBrowserTest` (`retry`, `entry`), `GuestSiteTest`. Gast jeweils mit Android (Chrome, Samsung Internet) und, falls vorhanden, iPhone (Safari).
+
+- [ ] **16.1 WLAN weg während des Uploads.** Handlung: großes Video senden, beim Gast 60 s das WLAN ausschalten, wieder verbinden, nichts antippen. Erwartet: Der Upload läuft von selbst weiter und endet mit „Fertig“, ohne neue Auswahl.
+- [ ] **16.2 Display aus und App-Wechsel.** Handlung: während eines großen Uploads Display 2 Minuten aus, danach entsperren; ebenso andere App. Festhalten: läuft er weiter, scheitert er, kommt er von selbst zurück?
+- [ ] **16.3 Erneut.** Handlung: Gastgeber-Server beenden, bis eine Datei fehlschlägt, fortsetzen, „Erneut“ bzw. „Alle fehlgeschlagenen erneut“. Erwartet: Dateien laufen ohne neue Auswahl.
+- [ ] **16.4 Verlassen.** Handlung: während eines Uploads Tab schließen und neu laden. Erwartet: Der Browser fragt nach. Auf dem iPhone festhalten, ob eine Nachfrage kommt.
+- [ ] **16.5 Mobile Daten.** Handlung: Hotspot, Gast mit mobilen Daten, QR mit der Kamera scannen. Erwartet: Hinweis steht beim Gastgeber unter beiden QR-Codes; lädt die Seite nicht, hilft er.
+- [ ] **16.6 Alter Browser.** Handlung: Seite auf einem sehr alten Gerät öffnen. Erwartet: Klartext statt leerer Seite.
+- [ ] **16.7 QR-Scanner mit eingebetteter Ansicht.** Erwartet: Hinweis auf Safari bzw. Chrome. Festhalten, welche Scanner ihn zeigen und welche fälschlich nicht.
