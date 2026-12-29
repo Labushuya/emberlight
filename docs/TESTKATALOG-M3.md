@@ -465,7 +465,7 @@ Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch
 
 ## 17 Gäste ohne App: Senden in Stücken (Paket 4.7)
 
-Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
+Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`, `stall`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
 
 - [ ] **17.1 Display aus.** Handlung: großes Video senden, Display 5 Minuten aus, entsperren. Erwartet: Der Upload läuft weiter oder setzt ab dem Stand fort, nie bei null.
 - [ ] **17.2 WLAN aus.** Handlung: während des Sendens WLAN 2 Minuten aus. Erwartet: Fortsetzen ab dem Stand.
@@ -478,6 +478,8 @@ Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploa
 - [ ] **17.9 Angefangenes sperrt nicht.** Handlung: Space-Limit knapp über der Dateigröße. Gast A beginnt ein großes Video und pausiert früh, Gast B und der Gastgeber laden kleine Fotos. Erwartet: Beides gelingt.
 - [ ] **17.10 Speicher läuft unterwegs voll.** Handlung: Gast A pausiert bei etwa 50 %, der Gastgeber füllt den Space, Gast A setzt fort. Erwartet: „Der Space ist voll.“, kein selbsttätiger neuer Versuch. Nach dem Löschen von Medien „Erneut“: weiter ab dem Stand.
 - [ ] **17.11 [Entwickler] Viele offene Uploads anderer.** Automatisch: `ChunkedUploadsTest` (vier Teilnehmer an ihrer Grenze, ein fünfter beginnt trotzdem, fremde Teilstände bleiben). `GuestBrowserTest` (`chunked`): Verschwindet der Teilstand beim Gastgeber, in der Pause oder während des Sendens, beginnt die Seite von selbst neu.
+- [ ] **17.12 Hinweis bei stehendem Upload.** Handlung: Hotspot bzw. WLAN des Gastgebers, großes Video und in einem zweiten Lauf ein kleines Foto senden, das Handy des Gasts währenddessen in ein anderes WLAN wechseln, nichts antippen. Erwartet: Nach etwa 15 bis 20 s steht „Keine Verbindung zum Gastgeber. … Es geht danach von selbst weiter.“ Zurück im WLAN verschwindet der Hinweis und der Upload endet mit „Fertig“, ohne neue Auswahl. Festhalten: Dauer bis zum Hinweis und bis zum Weiterlaufen, auch nach mehr als 5 Minuten Abwesenheit.
+- [ ] **17.13 Langsame Verbindung.** Handlung: weit vom Gastgeber entfernt ein großes Video senden. Erwartet: Solange der Fortschritt steigt, kein Hinweis und kein Neubeginn.
 
 ## 18 Gäste ohne App: Nachweis des Gastgebers (Paket 4.7)
 

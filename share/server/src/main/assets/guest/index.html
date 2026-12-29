@@ -77,6 +77,10 @@
               <p class="meta" data-i18n="uploadScreenHint">While uploading, keep the screen on and this page open.</p>
             </div>
             <input id="file-input" class="sr-only" type="file" multiple accept="image/*,video/*" tabindex="-1" aria-hidden="true" disabled>
+            <p id="upload-stalled" class="lost" hidden>
+              <span data-i18n="network">No connection to the host. Are you still on the same Wi-Fi? If that does not help, turn off mobile data for a moment. If your phone asks whether to stay on the Wi-Fi without internet, tap ‘Yes’.</span>
+              <span data-i18n="uploadStalled">It will continue by itself after that.</span>
+            </p>
             <p id="upload-notice" class="warn"></p>
             <p id="upload-keepopen" class="note" data-i18n="uploadKeepOpen" hidden>Keep the screen on and this page open until everything is done. Otherwise the browser stops the upload.</p>
             <div id="upload-total-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="uploadTotalLabel" aria-label="Upload progress" hidden>

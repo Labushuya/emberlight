@@ -86,6 +86,24 @@
       });
   };
 
+  // Ohne Grenze hingen Abfragen und Nachweis nach einem Netzwechsel minutenlang, die Seite bemerkte den Verlust nicht.
+  var GET_TIMEOUT_MS = 30000;
+
+  function deadline() {
+    var controller = window.AbortController ? new AbortController() : null;
+    var timer = controller
+      ? setTimeout(function () {
+          controller.abort();
+        }, GET_TIMEOUT_MS)
+      : null;
+    return {
+      signal: controller ? controller.signal : undefined,
+      settle: function () {
+        if (timer !== null) clearTimeout(timer);
+      }
+    };
+  }
+
   // Nachweis des Gastgebers (ADR 0027): Bevor Token oder Dateien gehen, muss die Gegenstelle mit einem HMAC über eine
   // frische Zufallszahl zeigen, dass sie den Hash des Tokens kennt. `crypto.subtle` fehlt ohne sicheren Kontext, deshalb
   // sha256.js. Das schützt vor versehentlich falschen Zielen, nicht vor einer aktiv ausgetauschten Seite.
@@ -132,7 +150,9 @@
       showUnproven(true);
       throw error;
     }
+    var limit = deadline();
     var run = fetch("/api/v1/host-proof", {
+      signal: limit.signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ participantId: participantId || "", nonce: nonce }),
@@ -159,6 +179,7 @@
       );
     });
     var done = function () {
+      limit.settle();
       delete proving[token];
     };
     run.then(done, done);
@@ -171,6 +192,7 @@
   window.addEventListener("pageshow", core.distrust);
   document.addEventListener("visibilitychange", core.distrust);
 
+
   /**
    * Eine Anfrage an die API. Liefert Status, Daten und Retry-After, nie Text als HTML. Ist der Körper kein gültiges JSON,
    * ist `unreadable` gesetzt und `data` leer. Die Aufrufer dürfen dann nicht daraus auf den Inhalt schließen.
@@ -179,15 +201,19 @@
     var headers = {};
     if (token) headers["Authorization"] = "Bearer " + token;
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    var limit = null;
     function send() {
+      // Die Frist beginnt erst nach dem Nachweis.
+      if (method === "GET") limit = deadline();
       return fetch(path, {
-      method: method,
-      headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer"
+        signal: limit ? limit.signal : undefined,
+        method: method,
+        headers: headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer"
       });
     }
     // Mit Token nur nach dem Nachweis. Nach einem Netzfehler gilt der alte Nachweis nicht mehr.
@@ -197,7 +223,7 @@
           throw failure;
         })
       : send();
-    return sent.then(function (response) {
+    var answer = sent.then(function (response) {
       var retryAfter = response.headers.get("Retry-After");
       if (response.status === 204) {
         return { status: 204, data: null, retryAfter: retryAfter, unreadable: false };
@@ -211,6 +237,11 @@
         }
       );
     });
+    function settle() {
+      if (limit) limit.settle();
+    }
+    answer.then(settle, settle);
+    return answer;
   };
 
   /** Zeigt nur den gewünschten Hauptbereich: "join", "space", "ended" oder "none" (nur Statuszeile). */

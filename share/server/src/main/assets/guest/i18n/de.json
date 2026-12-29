@@ -108,6 +108,7 @@
   "uploadHalted": "Angehalten",
   "uploadRunning": "Wird hochgeladen, {percent} %",
   "uploadRetrying": "Wartet kurz, dann neuer Versuch",
+  "uploadStalled": "Es geht danach von selbst weiter.",
   "uploadLocation": "Standort-Rückfrage",
   "uploadDone": "Fertig",
   "uploadDoneLocation": "Fertig, Standort enthalten",
