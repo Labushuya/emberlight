@@ -129,7 +129,8 @@ class EverySpaceScreenReachableTest {
         openSpaces()
         composeRule.clickWhenDisplayed(card(ACTIVE))
 
-        click(SpaceR.string.space_detail_open_running)
+        // Ohne laufenden Server gilt ein aktiver Space als unterbrochen, das Detail benennt den Weg so (Stand aus #90).
+        click(SpaceR.string.space_detail_open_interrupted)
         await(SpaceR.string.space_running_storage_label)
         composeRule.onNode(hasContentDescription(context.getString(SpaceR.string.space_back))).performClick()
 
