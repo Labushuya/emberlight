@@ -152,7 +152,9 @@ class EverySpaceScreenReachableTest {
     }
 
     private fun click(text: Int) {
-        val matcher = hasText(context.getString(text)) and hasClickAction()
+        val label = context.getString(text)
+        // Der runde Knopf zum Anlegen trägt seine Beschriftung am Symbol, die übrigen Knöpfe als Text.
+        val matcher = (hasText(label) or hasContentDescription(label)) and hasClickAction()
         composeRule.awaitUi { onNode(matcher).assertExists() }
         // Nur scrollbare Seiten kennen „hinscrollen“. Feste Knöpfe, etwa der zum Anlegen, sind schon sichtbar.
         runCatching { composeRule.onNode(matcher).performScrollTo() }
