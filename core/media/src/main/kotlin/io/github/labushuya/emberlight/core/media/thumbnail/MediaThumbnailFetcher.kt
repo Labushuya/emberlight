@@ -1,11 +1,7 @@
 package io.github.labushuya.emberlight.core.media.thumbnail
 
-import android.annotation.SuppressLint
-import android.net.Uri
-import android.os.Build
 import android.os.CancellationSignal
 import android.util.Size
-import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
 import coil3.ImageLoader
 import coil3.asImage
@@ -13,7 +9,6 @@ import coil3.decode.DataSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
-import coil3.map.Mapper
 import coil3.request.Options
 import coil3.size.Dimension
 import kotlinx.coroutines.Job
@@ -33,13 +28,12 @@ internal fun thumbnailEdgePx(size: coil3.size.Size): Int {
 }
 
 /**
- * Lädt Vorschaubilder ab API 29 über [ContentResolver.loadThumbnail] in der Zielgröße. Das System cached diese
+ * Lädt Vorschaubilder über [ContentResolver.loadThumbnail] in der Zielgröße. Das System cached diese
  * Thumbnails selbst, deshalb legt Coil keine Kopie auf dem Datenträger an (ADR 0008).
  *
  * Bricht Coil den Auftrag ab, wird das Abbrechen an das [CancellationSignal] weitergereicht, damit das Laden im
  * System aufhört und nicht im Hintergrund weiterläuft.
  */
-@RequiresApi(Build.VERSION_CODES.Q)
 internal class MediaThumbnailFetcher(
     private val thumbnail: MediaThumbnail,
     private val options: Options,
@@ -66,7 +60,6 @@ internal class MediaThumbnailFetcher(
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.Q)
 internal class MediaThumbnailFetcherFactory : Fetcher.Factory<MediaThumbnail> {
     override fun create(
         data: MediaThumbnail,
@@ -75,29 +68,6 @@ internal class MediaThumbnailFetcherFactory : Fetcher.Factory<MediaThumbnail> {
     ): Fetcher = MediaThumbnailFetcher(data, options)
 }
 
-/**
- * Vor API 29 gibt es kein `loadThumbnail`. Die Anfrage wird auf die Content-URI abgebildet, Coils Standard-Decoder
- * übernimmt dann. Videos laufen über den `VideoFrameDecoder` aus `coil-video`.
- */
-internal class MediaThumbnailUriMapper : Mapper<MediaThumbnail, Uri> {
-    override fun map(
-        data: MediaThumbnail,
-        options: Options,
-    ): Uri = data.uri.toUri()
-}
-
-/**
- * Registriert [MediaThumbnail] in Coil. Ab API 29 mit eigenem Fetcher, davor über die Uri-Abbildung.
- * [sdkInt] ist ein Parameter, damit beide Pfade auf dem JVM testbar sind.
- */
-@SuppressLint("NewApi") // Der Aufruf von loadThumbnail steht nur hinter dem Vergleich mit sdkInt.
-fun coil3.ComponentRegistry.Builder.addMediaThumbnails(
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): coil3.ComponentRegistry.Builder =
-    apply {
-        if (sdkInt >= Build.VERSION_CODES.Q) {
-            add(MediaThumbnailFetcherFactory())
-        } else {
-            add(MediaThumbnailUriMapper())
-        }
-    }
+/** Registriert [MediaThumbnail] in Coil. */
+fun coil3.ComponentRegistry.Builder.addMediaThumbnails(): coil3.ComponentRegistry.Builder =
+    add(MediaThumbnailFetcherFactory())

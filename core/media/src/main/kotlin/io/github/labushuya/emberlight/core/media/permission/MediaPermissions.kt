@@ -4,7 +4,7 @@ import io.github.labushuya.emberlight.core.media.model.MediaType
 
 /**
  * Berechtigungsnamen als Strings. Die Konstanten in `android.Manifest` sind erst ab API 33/34 deklariert und
- * würden bei minSdk 26 die Lint-Prüfung NewApi auslösen.
+ * würden bei minSdk 29 die Lint-Prüfung NewApi auslösen.
  */
 internal object MediaPermissionNames {
     const val READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
@@ -19,7 +19,7 @@ private const val API_PARTIAL_ACCESS = 34
 /**
  * Berechtigungen, die die App für den Medienzugriff anfordert, je nach SDK-Level.
  *
- * - API 26 bis 32: `READ_EXTERNAL_STORAGE`.
+ * - API 29 bis 32: `READ_EXTERNAL_STORAGE`.
  * - API 33: `READ_MEDIA_IMAGES` und `READ_MEDIA_VIDEO`.
  * - API 34 und höher: zusätzlich `READ_MEDIA_VISUAL_USER_SELECTED` für „ausgewählte Fotos“.
  *
