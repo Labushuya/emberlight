@@ -63,6 +63,8 @@ sealed interface RunState {
         val hotspotFailure: HotspotFailure? = null,
         /** Der Wechsel ins vorhandene WLAN ging nicht: keines verbunden. */
         val wifiMissing: Boolean = false,
+        /** Urteil über [pendingAddress] im Modus „Vorhandenes WLAN“, sonst `null` (ADR 0028). */
+        val wifiVerdict: WifiVerdict? = null,
     ) : RunState
 }
 

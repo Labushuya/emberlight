@@ -7,6 +7,10 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -21,8 +25,16 @@ data class WifiAddress(
     val ipv4: String,
     val prefixLength: Int,
     val gateway: String? = null,
+    /** Kennung der Verbindung (`Network.getNetworkHandle`). Ein neuer Verbindungsaufbau hat eine neue. */
+    val connection: Long = 0L,
+    val security: WifiSecurity = WifiSecurity.UNKNOWN,
+    /** Unverwechselbares Merkmal des Routers ([routerIdOf]), `null` wenn er keines verrät. Nie loggen. */
+    val routerId: String? = null,
 ) {
     val subnet: Ipv4Subnet get() = Ipv4Subnet(ipv4, prefixLength)
+
+    /** Ohne [routerId], damit das Merkmal nicht versehentlich in ein Log gelangt. */
+    override fun toString(): String = "WifiAddress($ipv4/$prefixLength, gateway=$gateway, security=$security)"
 }
 
 /**
@@ -51,6 +63,7 @@ class ConnectivityWifiNetworkProvider(
     context: Context,
 ) : WifiNetworkProvider {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val wifiManager = context.applicationContext.getSystemService(WifiManager::class.java)
 
     // allNetworks ist seit API 31 veraltet. Der Server braucht das WLAN auch dann, wenn es nicht das Standardnetz ist
     // (etwa bei aktiven Mobildaten). Das Standardnetz (activeNetwork) würde es dort verfehlen.
@@ -60,7 +73,7 @@ class ConnectivityWifiNetworkProvider(
             connectivity.allNetworks.firstOrNull { candidate ->
                 connectivity.getNetworkCapabilities(candidate)?.let(::isPlainWifi) == true
             } ?: return null
-        return connectivity.getLinkProperties(network)?.let(::addressOf)
+        return connectivity.getLinkProperties(network)?.let { addressOf(network, it) }
     }
 
     // Ein VPN über WLAN trägt ebenfalls TRANSPORT_WIFI. Seine Adresse führt aus dem lokalen Netz heraus, der Server darf
@@ -78,7 +91,7 @@ class ConnectivityWifiNetworkProvider(
                         network: Network,
                         linkProperties: LinkProperties,
                     ) {
-                        trySend(addressOf(linkProperties))
+                        trySend(addressOf(network, linkProperties))
                     }
 
                     override fun onLost(network: Network) {
@@ -90,7 +103,10 @@ class ConnectivityWifiNetworkProvider(
             awaitClose { connectivity.unregisterNetworkCallback(callback) }
         }.distinctUntilChanged()
 
-    private fun addressOf(properties: LinkProperties): WifiAddress? {
+    private fun addressOf(
+        network: Network,
+        properties: LinkProperties,
+    ): WifiAddress? {
         val address =
             pickIpv4(properties.linkAddresses.map { link: LinkAddress -> link.address to link.prefixLength })
                 ?: return null
@@ -99,6 +115,47 @@ class ConnectivityWifiNetworkProvider(
                 .firstOrNull { route -> route.isDefaultRoute && route.gateway is Inet4Address }
                 ?.gateway
                 ?.hostAddress
-        return address.copy(gateway = gateway)
+        val routerId = routerIdOf(properties.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway })
+        return address.copy(
+            gateway = gateway,
+            connection = network.networkHandle,
+            security = securityOf(network),
+            routerId = routerId,
+        )
     }
+
+    /**
+     * Sicherheitsart ohne Standortrecht. Ab API 31 steht sie in [WifiInfo] und wird nicht geschwärzt. Auf API 26 bis 28
+     * liefert die Liste der gespeicherten WLANs sie noch. API 29 und 30 verraten sie nicht.
+     */
+    private fun securityOf(network: Network): WifiSecurity =
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                val info = connectivity.getNetworkCapabilities(network)?.transportInfo as? WifiInfo
+                info?.let { wifiSecurityOf(it.currentSecurityType) } ?: WifiSecurity.UNKNOWN
+            }
+
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P -> {
+                savedSecurity()
+            }
+
+            else -> {
+                WifiSecurity.UNKNOWN
+            }
+        }
+
+    @Suppress("DEPRECATION")
+    private fun savedSecurity(): WifiSecurity =
+        try {
+            val id = wifiManager.connectionInfo?.networkId ?: -1
+            val saved = wifiManager.configuredNetworks?.firstOrNull { id >= 0 && it.networkId == id }
+            when {
+                saved == null -> WifiSecurity.UNKNOWN
+                !saved.allowedKeyManagement.get(WifiConfiguration.KeyMgmt.NONE) -> WifiSecurity.PROTECTED
+                saved.wepKeys.any { it != null } -> WifiSecurity.WEP
+                else -> WifiSecurity.OPEN
+            }
+        } catch (failure: SecurityException) {
+            WifiSecurity.UNKNOWN
+        }
 }

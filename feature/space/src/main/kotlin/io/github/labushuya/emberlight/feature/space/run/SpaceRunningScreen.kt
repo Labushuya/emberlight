@@ -51,12 +51,15 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaItem
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
+import io.github.labushuya.emberlight.feature.space.setup.WifiPromptDialog
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
+import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.PauseCause
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
+import io.github.labushuya.emberlight.share.server.WifiVerdict
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
@@ -150,6 +153,7 @@ internal fun SpaceRunningScreen(
             onResumeWith = viewModel::resume,
             onStartAgain = viewModel::startAgain,
             onSwitchToWifi = viewModel::switchToWifi,
+            onSwitchToHotspot = viewModel::switchToHotspot,
             modifier = Modifier.padding(padding),
         )
     }
@@ -176,6 +180,14 @@ internal fun SpaceRunningScreen(
             showExtendDialog = false
             extendProblem = null
         }
+    }
+    state.wifiPrompt?.let { prompt ->
+        WifiPromptDialog(
+            verdict = prompt.verdict,
+            onConfirm = viewModel::confirmWifi,
+            onHotspot = viewModel::useHotspot,
+            onDismiss = viewModel::dismissWifiPrompt,
+        )
     }
     upload.locationQuestion?.let { name ->
         LocationQuestionDialog(
@@ -267,6 +279,7 @@ internal fun SpaceRunningContent(
     onResumeWith: (HostMode) -> Unit = {},
     onStartAgain: (HostMode) -> Unit = {},
     onSwitchToWifi: () -> Unit = {},
+    onSwitchToHotspot: () -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -354,7 +367,12 @@ internal fun SpaceRunningContent(
 
             val paused = state.runState as? RunState.Paused
             if (paused != null && paused.cause == PauseCause.NETWORK_CHANGED && paused.pendingAddress != null) {
-                NetworkChangedCard(onConfirm = onConfirmNetwork)
+                NetworkChangedCard(
+                    onConfirm = onConfirmNetwork,
+                    verdict = paused.wifiVerdict,
+                    hotspotFailure = paused.hotspotFailure,
+                    onUseHotspot = onSwitchToHotspot,
+                )
                 Spacer(Modifier.height(16.dp))
             } else if (paused != null && paused.cause == PauseCause.HOTSPOT_LOST) {
                 HotspotLostCard(
@@ -612,25 +630,47 @@ private fun failureTextRes(failure: StartOutcome?): Int? =
     }
 
 @Composable
-private fun NetworkChangedCard(onConfirm: () -> Unit) {
+internal fun NetworkChangedCard(
+    onConfirm: () -> Unit,
+    verdict: WifiVerdict? = null,
+    hotspotFailure: HotspotFailure? = null,
+    onUseHotspot: () -> Unit = {},
+) {
+    val blocked = verdict == WifiVerdict.Blocked
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                text = stringResource(R.string.space_running_network_title),
+                text =
+                    stringResource(
+                        if (blocked) R.string.space_wifi_blocked_title else R.string.space_running_network_title,
+                    ),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
-                text = stringResource(R.string.space_running_network_text),
+                text =
+                    stringResource(
+                        when {
+                            blocked -> R.string.space_wifi_paused_blocked
+                            verdict is WifiVerdict.Ask -> R.string.space_wifi_paused_ask
+                            else -> R.string.space_running_network_text
+                        },
+                    ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
+            hotspotFailure?.let { HotspotFailureText(it) }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onConfirm) { Text(stringResource(R.string.space_running_network_continue)) }
+            if (blocked) {
+                Button(onClick = onUseHotspot) { Text(stringResource(R.string.space_wifi_use_hotspot)) }
+            } else {
+                Button(onClick = onConfirm) { Text(stringResource(R.string.space_running_network_continue)) }
+            }
         }
     }
 }

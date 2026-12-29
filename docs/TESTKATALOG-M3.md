@@ -451,3 +451,21 @@ Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) 
 - 15.6: je 10 Minuten vorn, nach „Zurück“ und im Hintergrund mit zwei Gästen je 120 von 120, gesperrtes Gerät 10 Minuten 40 von 40.
 - 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
 - 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.
+
+## 19 Nur das eigene WLAN (ADR 0028)
+
+Modus „Vorhandenes WLAN“. **[Gerät]** heißt: nur am Gerät prüfbar. Geräte: Samsung Galaxy Note 20 Ultra (Android 10, Sicherheitsart nicht lesbar), Sony Xperia 1 IV (Android 14), Honor Magic V2 (Android 16). Die App darf zu keiner Zeit nach dem Standort für das WLAN fragen.
+
+- [ ] **19.1 Frage beim ersten Mal [Gerät].** Handlung: auf jedem Gerät im Heim-WLAN starten. Erwartet: „Ist das dein eigenes WLAN?“; auf dem Note 20 mit dem Zusatz, dass das Passwort nicht geprüft werden konnte, auf Xperia und Honor ohne. *(`SpaceStarterTest`, `WifiPromptTest`)*
+- [ ] **19.2 Gemerkt [Gerät].** Handlung: „Ja, mein WLAN“, Space beenden, WLAN aus und wieder an, App neu starten, erneut starten. Erwartet: keine Frage. Fragt ein Gerät doch, notieren (Router ohne passendes IPv6-Merkmal). *(`WifiTrustTest`)*
+- [ ] **19.3 Nein und Schließen [Gerät].** Handlung: „Nein, eigenen Hotspot nutzen“; einmal außerhalb antippen. Erwartet: Hotspot beziehungsweise nichts startet; beim nächsten Mal wieder die Frage.
+- [ ] **19.4 Offenes WLAN [Gerät].** Handlung: in ein WLAN ohne Passwort (Gastnetz am Router) und starten. Erwartet: Xperia und Honor sperren mit „WLAN ohne sicheres Passwort“; das Note 20 fragt mit Hinweis. Kein Browser im selben Netz erreicht den Space.
+- [ ] **19.5 Enhanced Open und WEP [Gerät, sofern der Router das kann].** Erwartet auf Xperia und Honor: gesperrt.
+- [ ] **19.6 Anderer Router, gleiche Adressen [Gerät].** Handlung: zweiten Router oder Hotspot eines dritten Geräts mit demselben Adressbereich nutzen. Erwartet: Frage, obwohl das Heim-WLAN gemerkt ist. *(`WifiTrustTest`)*
+- [ ] **19.7 WLAN-Wechsel im Betrieb [Gerät].** Handlung: Space läuft, Handy in ein unbestätigtes WLAN. Erwartet: pausiert, Benachrichtigung, Karte in der App; „Hier fortsetzen“ fragt. Zurück im Heim-WLAN läuft er weiter. *(`SpaceRunnerTest`)*
+- [ ] **19.8 Pause, dann Hotspot [Gerät].** Handlung: Space in ein offenes WLAN mitnehmen, „Eigenen Hotspot nutzen“. Erwartet: Hotspot, neuer QR-Code, Medien und Teilnehmer bleiben.
+- [ ] **19.9 Hotspot, dann „Im vorhandenen WLAN weiter“ [Gerät, Xperia].** Erwartet in unbestätigtem WLAN: erst die Frage. *(`SpaceRunningViewModelTest`, `SpaceRunnerTest`)*
+- [ ] **19.10 Prozess-Ende [Gerät].** Handlung: Space im gemerkten WLAN, App-Prozess beenden. Erwartet: Fortsetzen wie bisher. In einem unbestätigten WLAN bleibt er unterbrochen. *(`SpaceRunnerTest`)*
+- [ ] **19.11 Vergessen [Gerät].** Handlung: in der Einrichtung „Gemerkte WLANs vergessen“, starten. Erwartet: Rückmeldung, danach wieder die Frage.
+- [ ] **19.12 Eigener Hotspot unverändert [Gerät].** Erwartet: keine neue Frage.
+- [ ] **19.13 Bedienhilfen [Gerät].** TalkBack liest Titel als Überschrift, alle Antworten sind erreichbar, auch bei großer Schrift.

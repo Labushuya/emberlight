@@ -204,6 +204,9 @@ internal fun SpaceSetupScreen(
             mode = state.mode.takeIf { viewModel.startMode },
             hotspotSupported = state.hotspotSupported,
             onMode = viewModel::selectMode,
+            rememberedWifi = state.rememberedWifi,
+            wifiForgotten = state.wifiForgotten,
+            onForgetWifi = viewModel::forgetWifi,
         )
     }
 
@@ -245,15 +248,30 @@ internal fun SpaceSetupScreen(
         )
     }
 
-    state.outcome?.let { outcome ->
-        StartOutcomeDialog(
-            outcome = outcome,
+    val wifiCheck = state.outcome as? StartOutcome.WifiCheck
+    if (wifiCheck != null) {
+        WifiPromptDialog(
+            verdict = wifiCheck.verdict,
+            onConfirm = { viewModel.confirmWifi { viewModel.spaceId?.let { onRunning(it.value) } } },
+            onHotspot =
+                if (state.hotspotSupported) {
+                    { viewModel.useHotspot { viewModel.spaceId?.let { onRunning(it.value) } } }
+                } else {
+                    null
+                },
             onDismiss = viewModel::dismissOutcome,
-            onEdit = {
-                viewModel.dismissOutcome()
-                viewModel.spaceId?.let { onEdit(it.value) }
-            },
         )
+    } else {
+        state.outcome?.let { outcome ->
+            StartOutcomeDialog(
+                outcome = outcome,
+                onDismiss = viewModel::dismissOutcome,
+                onEdit = {
+                    viewModel.dismissOutcome()
+                    viewModel.spaceId?.let { onEdit(it.value) }
+                },
+            )
+        }
     }
 }
 
@@ -334,6 +352,9 @@ internal fun SpaceSetupContent(
     mode: HostMode? = null,
     hotspotSupported: Boolean = true,
     onMode: (HostMode) -> Unit = {},
+    rememberedWifi: Boolean = false,
+    wifiForgotten: Boolean = false,
+    onForgetWifi: () -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -354,6 +375,7 @@ internal fun SpaceSetupContent(
             Spacer(Modifier.height(16.dp))
             if (mode != null) {
                 HostModeChoice(mode = mode, hotspotSupported = hotspotSupported, onMode = onMode)
+                ForgetWifiRow(remembered = rememberedWifi, forgotten = wifiForgotten, onForget = onForgetWifi)
                 Spacer(Modifier.height(16.dp))
             }
             items.forEachIndexed { index, item ->
@@ -607,6 +629,11 @@ private fun outcomeText(outcome: StartOutcome): String =
 
             StartOutcome.NoWifi -> {
                 R.string.space_setup_error_no_wifi
+            }
+
+            // Eigener Dialog ([WifiPromptDialog]), hier nur der Vollständigkeit halber.
+            is StartOutcome.WifiCheck -> {
+                R.string.space_wifi_blocked_text
             }
 
             StartOutcome.ServiceRefused -> {

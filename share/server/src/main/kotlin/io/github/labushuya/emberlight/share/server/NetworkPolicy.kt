@@ -30,15 +30,21 @@ object NetworkPolicy {
         b: WifiAddress,
     ): Boolean = a.ipv4 == b.ipv4 && a.prefixLength == b.prefixLength && a.gateway == b.gateway
 
-    /** Der Server läuft an [bound]. [current] ist das WLAN jetzt, `null` wenn keines mit Adresse steht. */
+    /**
+     * Der Server läuft an [bound]. [current] ist das WLAN jetzt, `null` wenn keines mit Adresse steht. [verdict] gilt für
+     * [current] (ADR 0028). Gleiche Adressen reichen nicht: Ein neuer Verbindungsaufbau muss erlaubt sein, sonst könnte es
+     * ein fremdes WLAN mit demselben Adressbereich sein. Dieselbe Verbindung bleibt, was sie war.
+     */
     fun whileRunning(
         bound: WifiAddress,
         current: WifiAddress?,
+        verdict: WifiVerdict,
     ): NetworkAction =
         when {
             current == null -> NetworkAction.Lost
-            sameNetwork(bound, current) -> NetworkAction.Keep
-            else -> NetworkAction.Changed(current)
+            !sameNetwork(bound, current) || verdict == WifiVerdict.Blocked -> NetworkAction.Changed(current)
+            bound.connection != current.connection && verdict != WifiVerdict.Allowed -> NetworkAction.Changed(current)
+            else -> NetworkAction.Keep
         }
 
     /**
@@ -48,10 +54,11 @@ object NetworkPolicy {
     fun whilePaused(
         lastBound: WifiAddress,
         current: WifiAddress?,
+        verdict: WifiVerdict,
     ): NetworkAction =
         when {
             current == null -> NetworkAction.Keep
-            sameNetwork(lastBound, current) -> NetworkAction.Resume(current)
+            sameNetwork(lastBound, current) && verdict == WifiVerdict.Allowed -> NetworkAction.Resume(current)
             else -> NetworkAction.Changed(current)
         }
 }

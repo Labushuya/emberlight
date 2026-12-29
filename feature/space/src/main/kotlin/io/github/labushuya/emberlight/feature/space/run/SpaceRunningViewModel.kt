@@ -8,6 +8,8 @@ import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
+import io.github.labushuya.emberlight.share.server.WifiAddress
+import io.github.labushuya.emberlight.share.server.WifiVerdict
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
@@ -32,6 +34,27 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Was nach „Ja, mein WLAN“ oder „Eigenen Hotspot nutzen“ passiert. */
+enum class WifiStep {
+    /** Unterbrochenen Space fortsetzen. */
+    RESUME,
+
+    /** Entwurf starten. */
+    START,
+
+    /** Nach dem Verlust des Hotspots ins WLAN wechseln. */
+    SWITCH,
+
+    /** In einem neuen WLAN weitermachen. */
+    CONFIRM,
+}
+
+data class WifiPrompt(
+    val address: WifiAddress,
+    val verdict: WifiVerdict,
+    val step: WifiStep,
+)
+
 /** Zustand des laufenden Space. [nowMillis] ist die Wand-Uhr für „noch X“, sie tickt regelmäßig. */
 data class SpaceRunningUiState(
     val record: SpaceRecord? = null,
@@ -53,6 +76,8 @@ data class SpaceRunningUiState(
     val hotspotFailure: HotspotFailure? = null,
     /** Netzart des letzten Starts dieses Space. */
     val savedMode: HostMode = HostMode.EXISTING_WIFI,
+    /** Offene Frage oder Sperre zum WLAN (ADR 0028). */
+    val wifiPrompt: WifiPrompt? = null,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -109,6 +134,7 @@ class SpaceRunningViewModel
     ) : ViewModel() {
         private val spaceId: SpaceId? = savedStateHandle.get<String>(ARG_ID)?.let { SpaceId.parse(it) }
         private val resumeFailure = MutableStateFlow<StartOutcome?>(null)
+        private val wifiPrompt = MutableStateFlow<WifiPrompt?>(null)
 
         /**
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
@@ -160,7 +186,7 @@ class SpaceRunningViewModel
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
             return combine(
-                base,
+                combine(base, wifiPrompt) { state, prompt -> state.copy(wifiPrompt = prompt) },
                 runs.observeParticipants(id),
                 hostActions.changes(),
                 network,
@@ -259,9 +285,76 @@ class SpaceRunningViewModel
             return problem
         }
 
-        /** Bestätigt den Wechsel in ein neues WLAN. */
+        /** Bestätigt den Wechsel in ein neues WLAN. Ist es noch unbekannt, kommt zuerst die Frage. */
         fun confirmNetwork() {
-            controller.confirmNetwork()
+            val paused = state.value.runState as? RunState.Paused
+            val pending = paused?.pendingAddress
+            val verdict = paused?.wifiVerdict
+            if (pending == null || verdict == null || verdict == WifiVerdict.Allowed) {
+                // Der Dienst prüft selbst noch einmal.
+                controller.confirmNetwork()
+            } else {
+                wifiPrompt.value = WifiPrompt(pending, verdict, WifiStep.CONFIRM)
+            }
+        }
+
+        /** „Ja, mein WLAN“: merken und das Angefangene tun. */
+        fun confirmWifi() {
+            val prompt = wifiPrompt.value ?: return
+            wifiPrompt.value = null
+            starter.approveWifi(prompt.address)
+            when (prompt.step) {
+                WifiStep.RESUME -> resume(HostMode.EXISTING_WIFI)
+                WifiStep.START -> startAgain(HostMode.EXISTING_WIFI)
+                WifiStep.SWITCH -> switchToWifi()
+                WifiStep.CONFIRM -> controller.confirmNetwork()
+            }
+        }
+
+        /** „Eigenen Hotspot nutzen“. Die Antwort wird nicht gemerkt. */
+        fun useHotspot() {
+            val prompt = wifiPrompt.value
+            wifiPrompt.value = null
+            when (prompt?.step) {
+                WifiStep.RESUME -> {
+                    resume(HostMode.HOTSPOT)
+                }
+
+                WifiStep.START -> {
+                    startAgain(HostMode.HOTSPOT)
+                }
+
+                WifiStep.SWITCH -> {
+                    controller.restartHotspot()
+                }
+
+                WifiStep.CONFIRM -> {
+                    controller.switchToHotspot()
+                }
+
+                null -> {}
+            }
+        }
+
+        /** Von der Pause-Karte aus: ohne Frage in den eigenen Hotspot. */
+        fun switchToHotspot() {
+            controller.switchToHotspot()
+        }
+
+        fun dismissWifiPrompt() {
+            wifiPrompt.value = null
+        }
+
+        private fun keepOutcome(
+            outcome: StartOutcome,
+            step: WifiStep,
+        ) {
+            if (outcome is StartOutcome.WifiCheck) {
+                wifiPrompt.value = WifiPrompt(outcome.address, outcome.verdict, step)
+                resumeFailure.value = null
+            } else {
+                resumeFailure.value = outcome.takeUnless { it == StartOutcome.Started }
+            }
         }
 
         /** Setzt einen unterbrochenen Space fort. Scheitert der Start, bleibt der Space aktiv und die Oberfläche sagt es. */
@@ -274,7 +367,7 @@ class SpaceRunningViewModel
         fun resume(mode: HostMode) {
             val id = state.value.record?.id ?: spaceId ?: return
             viewModelScope.launch {
-                resumeFailure.value = starter.resume(id, mode).takeUnless { it == StartOutcome.Started }
+                keepOutcome(starter.resume(id, mode), WifiStep.RESUME)
             }
         }
 
@@ -282,7 +375,7 @@ class SpaceRunningViewModel
         fun startAgain(mode: HostMode) {
             val id = state.value.record?.id ?: spaceId ?: return
             viewModelScope.launch {
-                resumeFailure.value = starter.start(id, mode).takeUnless { it == StartOutcome.Started }
+                keepOutcome(starter.start(id, mode), WifiStep.START)
             }
         }
 
@@ -291,6 +384,12 @@ class SpaceRunningViewModel
         }
 
         fun switchToWifi() {
+            val problem = starter.wifiProblem() as? StartOutcome.WifiCheck
+            if (problem != null) {
+                wifiPrompt.value = WifiPrompt(problem.address, problem.verdict, WifiStep.SWITCH)
+                return
+            }
+            // Ohne WLAN meldet der Dienst das selbst.
             controller.switchToWifi()
         }
 

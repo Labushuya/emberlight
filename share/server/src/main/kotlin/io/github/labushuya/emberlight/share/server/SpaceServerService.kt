@@ -83,6 +83,8 @@ class SpaceServerService : Service() {
         QueuedStartStore(getSharedPreferences(QUEUED_START_PREFS, MODE_PRIVATE))
     }
 
+    private val wifiTrust: WifiTrust by lazy { wifiTrustFactory(this) }
+
     private val hotspot: Hotspot by lazy { hotspotFactory(this) }
 
     private val modes: HostModeStore by lazy { HostModeStore(this) }
@@ -123,6 +125,11 @@ class SpaceServerService : Service() {
 
             ACTION_SWITCH_TO_WIFI -> {
                 runner.submit(RunCommand.SwitchToWifi)
+                return START_STICKY
+            }
+
+            ACTION_SWITCH_TO_HOTSPOT -> {
+                runner.submit(RunCommand.SwitchToHotspot)
                 return START_STICKY
             }
 
@@ -253,6 +260,8 @@ class SpaceServerService : Service() {
 
         override fun currentWifi(): WifiAddress? = networkProvider.currentAddress()
 
+        override fun wifiVerdict(address: WifiAddress): WifiVerdict = wifiTrust.verdict(address)
+
         override fun wifiChanges(): Flow<WifiAddress?> = networkProvider.changes()
 
         override suspend fun startHotspot(): HotspotState = hotspot.start()
@@ -360,10 +369,23 @@ class SpaceServerService : Service() {
                 }
 
                 is RunEvent.NetworkChanged -> {
-                    postAlert(
-                        getString(R.string.space_server_network_changed_prompt),
-                        route = ROUTE_CONFIRM_NETWORK,
-                    )
+                    val text =
+                        when (wifiTrust.verdict(event.address)) {
+                            WifiVerdict.Blocked -> R.string.space_server_wifi_blocked
+                            is WifiVerdict.Ask -> R.string.space_server_wifi_unconfirmed
+                            WifiVerdict.Allowed -> R.string.space_server_network_changed_prompt
+                        }
+                    postAlert(getString(text), route = ROUTE_CONFIRM_NETWORK)
+                }
+
+                is RunEvent.WifiNotApproved -> {
+                    val text =
+                        if (event.verdict == WifiVerdict.Blocked) {
+                            R.string.space_server_wifi_blocked
+                        } else {
+                            R.string.space_server_wifi_unconfirmed
+                        }
+                    postAlert(getString(text))
                 }
 
                 is RunEvent.HotspotFailed -> {
@@ -680,6 +702,7 @@ class SpaceServerService : Service() {
         const val ACTION_EXTEND = "io.github.labushuya.emberlight.share.server.EXTEND"
         const val ACTION_RESTART_HOTSPOT = "io.github.labushuya.emberlight.share.server.RESTART_HOTSPOT"
         const val ACTION_SWITCH_TO_WIFI = "io.github.labushuya.emberlight.share.server.SWITCH_TO_WIFI"
+        const val ACTION_SWITCH_TO_HOTSPOT = "io.github.labushuya.emberlight.share.server.SWITCH_TO_HOTSPOT"
         const val ACTION_CANCEL_START = "io.github.labushuya.emberlight.share.server.CANCEL_START"
         const val EXTRA_MODE = "io.github.labushuya.emberlight.share.server.MODE"
         const val EXTRA_PORT = "io.github.labushuya.emberlight.share.server.PORT"
@@ -765,6 +788,7 @@ class SpaceServerService : Service() {
         internal var networkFactory: (Context) -> WifiNetworkProvider = { context ->
             ConnectivityWifiNetworkProvider(context)
         }
+        internal var wifiTrustFactory: (Context) -> WifiTrust = { context -> PrefsWifiTrust.shared(context) }
         internal var hotspotFactory: (Context) -> Hotspot = { context -> Hotspots.shared(context) }
         internal var locksFactory: (SpaceServerService) -> ServerLocks = { service -> service.createServerLocks() }
 
@@ -816,6 +840,10 @@ class SpaceServerService : Service() {
         /** Startet den verlorenen Hotspot neu. Nur aus der sichtbaren Oberfläche. */
         fun restartHotspotIntent(context: Context): Intent =
             Intent(context, SpaceServerService::class.java).setAction(ACTION_RESTART_HOTSPOT)
+
+        /** Führt den im WLAN pausierten Space im eigenen Hotspot weiter. Nur aus der sichtbaren Oberfläche. */
+        fun switchToHotspotIntent(context: Context): Intent =
+            Intent(context, SpaceServerService::class.java).setAction(ACTION_SWITCH_TO_HOTSPOT)
 
         /** Führt den Space nach dem Verlust des Hotspots im vorhandenen WLAN weiter. Nur aus der sichtbaren Oberfläche. */
         fun switchToWifiIntent(context: Context): Intent =

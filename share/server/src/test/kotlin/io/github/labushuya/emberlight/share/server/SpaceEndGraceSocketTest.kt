@@ -125,6 +125,8 @@ class SpaceEndGraceSocketTest {
 
         override fun currentWifi(): WifiAddress? = wifi
 
+        override fun wifiVerdict(address: WifiAddress): WifiVerdict = WifiVerdict.Allowed
+
         override fun wifiChanges(): Flow<WifiAddress?> = flowOf(wifi)
 
         override fun acquireLocks() = Unit

@@ -501,4 +501,16 @@
     <string name="space_hotspot_error_already_active">Ein Hotspot-Auftrag läuft noch. Versuche es in einem Moment erneut.</string>
     <string name="space_hotspot_error_unsupported">Dieses Gerät kann keinen eigenen Hotspot öffnen.</string>
     <string name="space_hotspot_error_generic">Der Hotspot ließ sich nicht starten. Prüfe, ob das WLAN eingeschaltet ist, und versuche es erneut.</string>
+    <string name="space_wifi_ask_title">Ist das dein eigenes WLAN?</string>
+    <string name="space_wifi_ask_text">Fotos und Videos werden in diesem WLAN unverschlüsselt übertragen. Wer das WLAN betreibt, könnte mitlesen.</string>
+    <string name="space_wifi_ask_unknown">Ob dieses WLAN ein Passwort hat, ließ sich nicht prüfen. Verwende hier kein WLAN ohne Passwort.</string>
+    <string name="space_wifi_ask_yes">Ja, mein WLAN</string>
+    <string name="space_wifi_ask_no">Nein, eigenen Hotspot nutzen</string>
+    <string name="space_wifi_blocked_title">WLAN ohne sicheres Passwort</string>
+    <string name="space_wifi_blocked_text">Dieses WLAN hat kein Passwort oder nur eine veraltete, leicht zu knackende Verschlüsselung (WEP). Andere könnten mitlesen. Der Space startet hier nicht.</string>
+    <string name="space_wifi_use_hotspot">Eigenen Hotspot nutzen</string>
+    <string name="space_wifi_paused_blocked">Dieses WLAN hat kein sicheres Passwort. Der Space bleibt pausiert.</string>
+    <string name="space_wifi_paused_ask">Der Space bleibt pausiert, bis du bestätigst, dass dies dein WLAN ist.</string>
+    <string name="space_wifi_forget">Gemerkte WLANs vergessen</string>
+    <string name="space_wifi_forgotten">Gemerkte WLANs vergessen. Beim nächsten Start wird wieder gefragt.</string>
 </resources>

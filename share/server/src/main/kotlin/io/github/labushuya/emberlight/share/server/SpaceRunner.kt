@@ -55,6 +55,9 @@ internal sealed interface RunCommand {
     /** Der Gastgeber führt den Space nach dem Verlust des Hotspots im vorhandenen WLAN weiter. */
     data object SwitchToWifi : RunCommand
 
+    /** Der Gastgeber führt den im WLAN pausierten Space im eigenen Hotspot weiter. */
+    data object SwitchToHotspot : RunCommand
+
     /** Das eigene WLAN des Gastgebers, während er im Hotspot hostet. */
     data class OwnWifi(
         val available: Boolean,
@@ -128,6 +131,11 @@ internal sealed interface RunEvent {
     /** Der Server ließ sich nach einer Pause nicht wieder binden. Er bleibt pausiert. */
     data object ResumeFailed : RunEvent
 
+    /** Der Start im vorhandenen WLAN ist nicht erlaubt: ohne Passwort oder nicht bestätigt (ADR 0028). */
+    data class WifiNotApproved(
+        val verdict: WifiVerdict,
+    ) : RunEvent
+
     /** Das System hat den Dienst pausiert, eine Lücke im Herzschlag. */
     data class PauseDetected(
         val event: PauseEvent,
@@ -190,6 +198,9 @@ internal interface RunHost {
     ): OpenedServer
 
     fun currentWifi(): WifiAddress?
+
+    /** Darf der Server in diesem WLAN lauschen (ADR 0028)? Bewusst ohne Vorgabe, damit niemand die Prüfung vergisst. */
+    fun wifiVerdict(address: WifiAddress): WifiVerdict
 
     /** Öffnet den Hotspot. Liefert [HotspotState.Running] oder [HotspotState.Failed]. */
     suspend fun startHotspot(): HotspotState = HotspotState.Failed(HotspotFailure.UNSUPPORTED)
@@ -415,6 +426,7 @@ internal class SpaceRunner(
             RunCommand.HotspotChanged -> hotspotChanged()
             RunCommand.RestartHotspot -> restartHotspot()
             RunCommand.SwitchToWifi -> switchToWifi()
+            RunCommand.SwitchToHotspot -> switchToHotspot()
             is RunCommand.OwnWifi -> ownWifi(command.available)
         }
     }
@@ -456,10 +468,18 @@ internal class SpaceRunner(
             if (mode == HostMode.HOTSPOT) {
                 openHotspot(setup, revert) ?: return
             } else {
-                host.currentWifi() ?: run {
+                val current = host.currentWifi()
+                if (current == null) {
                     fail(setup, RunEvent.NoWifi, revert = revert)
                     return
                 }
+                // Früh abbrechen, bevor etwas geöffnet wird. Die verbindliche Prüfung steht in [bind].
+                val verdict = host.wifiVerdict(current)
+                if (verdict != WifiVerdict.Allowed) {
+                    fail(setup, RunEvent.WifiNotApproved(verdict), revert = revert)
+                    return
+                }
+                current
             }
         val opened =
             try {
@@ -635,6 +655,11 @@ internal class SpaceRunner(
             publish(pausedState(paused.setup, paused.cause, null))
             return
         }
+        val verdict = host.wifiVerdict(wifi)
+        if (verdict != WifiVerdict.Allowed) {
+            host.onEvent(RunEvent.WifiNotApproved(verdict))
+            return
+        }
         jobs?.cancel()
         mode = HostMode.EXISTING_WIFI
         if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
@@ -652,6 +677,40 @@ internal class SpaceRunner(
             if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
             switchedToWifi = false
             publish(pausedState(paused.setup, paused.cause, null))
+        }
+        startJobs()
+    }
+
+    /**
+     * Führt einen im WLAN pausierten Space im eigenen Hotspot weiter, nur auf Wunsch des Gastgebers. Server, Teilnehmer und
+     * Medien bleiben, Zugangsdaten und Adresse sind neu. Scheitert der Hotspot, bleibt es bei der Pause im WLAN.
+     */
+    private suspend fun switchToHotspot() {
+        val paused = phase as? Phase.Paused ?: return
+        if (mode != HostMode.EXISTING_WIFI) return
+        jobs?.cancel()
+        mode = HostMode.HOTSPOT
+        if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
+        hadOwnWifi = false
+        ownWifiLost = false
+        switchedToWifi = false
+        hotspotFailure = null
+        val result = startCancellableHotspot(paused.setup.spaceId)
+        if (result is HotspotState.Running) {
+            hotspot = result.credentials
+            hotspotRestarted = true
+            resume(paused, result.address.toWifiAddress())
+        }
+        if (phase !is Phase.Running) {
+            host.stopHotspot()
+            hotspot = null
+            hotspotRestarted = false
+            mode = HostMode.EXISTING_WIFI
+            if (paused.setup.persisted) host.rememberMode(paused.setup.spaceId, mode)
+            hotspotFailure = (result as? HotspotState.Failed)?.failure
+            publish(pausedState(paused.setup, paused.cause, paused.pending))
+        } else {
+            host.dismissAlert()
         }
         startJobs()
     }
@@ -1002,8 +1061,15 @@ internal class SpaceRunner(
             is Phase.Idle, is Phase.Closing -> {}
 
             is Phase.Running -> {
-                when (val action = NetworkPolicy.whileRunning(current.address, address)) {
-                    NetworkAction.Keep, is NetworkAction.Resume -> {}
+                when (val action = NetworkPolicy.whileRunning(current.address, address, verdictOf(address))) {
+                    is NetworkAction.Resume -> {}
+
+                    NetworkAction.Keep -> {
+                        // Neue, bestätigte Verbindung mit denselben Adressen: Sie ist jetzt die Bezugs-Verbindung.
+                        if (address != null && address.connection != current.address.connection) {
+                            phase = Phase.Running(current.setup, current.opened, address, current.port)
+                        }
+                    }
 
                     NetworkAction.Lost -> {
                         pauseRunning(current, PauseCause.NETWORK_LOST, null, RunEvent.NetworkLost)
@@ -1021,7 +1087,7 @@ internal class SpaceRunner(
             }
 
             is Phase.Paused -> {
-                when (val action = NetworkPolicy.whilePaused(current.lastAddress, address)) {
+                when (val action = NetworkPolicy.whilePaused(current.lastAddress, address, verdictOf(address))) {
                     NetworkAction.Lost, NetworkAction.Keep -> {}
 
                     is NetworkAction.Resume -> {
@@ -1039,6 +1105,9 @@ internal class SpaceRunner(
             }
         }
     }
+
+    private fun verdictOf(address: WifiAddress?): WifiVerdict =
+        address?.let(host::wifiVerdict) ?: WifiVerdict.Ask(securityUnknown = true)
 
     /** Der Gastgeber hat ein neues Netz bestätigt. Der Server bindet an die aktuelle Adresse. */
     private suspend fun confirm() {
@@ -1092,6 +1161,12 @@ internal class SpaceRunner(
         address: WifiAddress,
     ) {
         val setup = paused.setup
+        if (mode == HostMode.EXISTING_WIFI && host.wifiVerdict(address) != WifiVerdict.Allowed) {
+            phase = paused.copy(cause = PauseCause.NETWORK_CHANGED, pending = address)
+            publish(pausedState(setup, PauseCause.NETWORK_CHANGED, address))
+            host.onEvent(RunEvent.NetworkChanged(address))
+            return
+        }
         val bound =
             bind(paused.opened.server, address, paused.port, setup) ?: run {
                 host.onEvent(RunEvent.ResumeFailed)
@@ -1116,6 +1191,8 @@ internal class SpaceRunner(
                 }
             }
         }
+        // Der Hinweis „bitte bestätigen“ ist erledigt, sobald der Server wieder läuft.
+        if (paused.cause == PauseCause.NETWORK_CHANGED) host.dismissAlert()
         phase = Phase.Running(setup, paused.opened, address, bound)
         publish(runningState(setup, bound, address, setup.startedAtMillis ?: clock.wallMillis()))
     }
@@ -1223,6 +1300,8 @@ internal class SpaceRunner(
         preferredPort: Int,
         setup: ServerSetup,
     ): Int? {
+        // Die eine Stelle, durch die jede Bindung geht: Start, Fortsetzen, Neustart, Netzwechsel (ADR 0028).
+        if (mode == HostMode.EXISTING_WIFI && host.wifiVerdict(address) != WifiVerdict.Allowed) return null
         for (port in listOf(preferredPort, 0).distinct()) {
             try {
                 return server.start(serverConfig(port, address, setup))
@@ -1276,6 +1355,7 @@ internal class SpaceRunner(
             pendingAddress = pending,
             hotspotFailure = hotspotFailure,
             wifiMissing = wifiMissing,
+            wifiVerdict = pending?.takeIf { mode == HostMode.EXISTING_WIFI }?.let(host::wifiVerdict),
         )
 
     private fun publish(value: RunState) {

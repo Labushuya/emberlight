@@ -497,4 +497,16 @@
     <string name="space_hotspot_error_already_active">A hotspot request is still pending. Try again in a moment.</string>
     <string name="space_hotspot_error_unsupported">This device cannot open its own hotspot.</string>
     <string name="space_hotspot_error_generic">The hotspot could not be started. Check that Wi-Fi is turned on and try again.</string>
+    <string name="space_wifi_ask_title">Is this your own Wi-Fi?</string>
+    <string name="space_wifi_ask_text">Photos and videos are sent unencrypted over this Wi-Fi. Whoever runs the network could read along.</string>
+    <string name="space_wifi_ask_unknown">It could not be checked whether this Wi-Fi has a password. Do not use a Wi-Fi without a password here.</string>
+    <string name="space_wifi_ask_yes">Yes, my Wi-Fi</string>
+    <string name="space_wifi_ask_no">No, use my own hotspot</string>
+    <string name="space_wifi_blocked_title">Wi-Fi without a secure password</string>
+    <string name="space_wifi_blocked_text">This Wi-Fi has no password or only outdated, easily broken encryption (WEP). Others could read along. The space will not start here.</string>
+    <string name="space_wifi_use_hotspot">Use my own hotspot</string>
+    <string name="space_wifi_paused_blocked">This Wi-Fi has no secure password. The space stays paused.</string>
+    <string name="space_wifi_paused_ask">The space stays paused until you confirm that this is your Wi-Fi.</string>
+    <string name="space_wifi_forget">Forget remembered Wi-Fi networks</string>
+    <string name="space_wifi_forgotten">Remembered Wi-Fi networks forgotten. You will be asked again next time.</string>
 </resources>

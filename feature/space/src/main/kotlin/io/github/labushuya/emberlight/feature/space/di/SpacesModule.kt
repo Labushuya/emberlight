@@ -9,7 +9,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.labushuya.emberlight.feature.space.setup.SetupStore
 import io.github.labushuya.emberlight.share.server.ConnectivityWifiNetworkProvider
+import io.github.labushuya.emberlight.share.server.PrefsWifiTrust
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
+import io.github.labushuya.emberlight.share.server.WifiTrust
 import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
@@ -118,6 +120,12 @@ object SpacesModule {
     fun provideWifiNetworkProvider(
         @ApplicationContext context: Context,
     ): WifiNetworkProvider = ConnectivityWifiNetworkProvider(context)
+
+    /** Dieselbe Instanz wie im Dienst, damit eine Bestätigung in der Oberfläche dort gilt (ADR 0028). */
+    @Provides
+    fun provideWifiTrust(
+        @ApplicationContext context: Context,
+    ): WifiTrust = PrefsWifiTrust.shared(context)
 
     @Provides
     @Singleton

@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.WifiTrustFake
 import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
+import io.github.labushuya.emberlight.share.server.WifiVerdict
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
@@ -47,6 +49,7 @@ class SpaceStarterTest {
     private val id = SpaceId.generate()
     private lateinit var database: SpacesDatabase
     private lateinit var runs: SpaceRunRepository
+    private val trust = WifiTrustFake()
 
     @Before
     fun setUp() {
@@ -154,6 +157,43 @@ class SpaceStarterTest {
             assertEquals(HostMode.HOTSPOT.name, intent.getStringExtra(SpaceServerService.EXTRA_MODE))
         }
 
+    @Test
+    fun anUnapprovedWifiStartsNothingAndLeavesTheDatabaseAlone() =
+        runBlocking {
+            draft(SpaceStatus.DRAFT)
+            val verdicts = listOf(WifiVerdict.Blocked, WifiVerdict.Ask(false), WifiVerdict.Ask(true))
+            for (verdict in verdicts) {
+                trust.verdict = verdict
+
+                assertEquals(StartOutcome.WifiCheck(WIFI, verdict), starter(wifi = WIFI).start(id))
+                assertEquals(StartOutcome.WifiCheck(WIFI, verdict), starter(wifi = WIFI).resume(id))
+            }
+
+            assertEquals(SpaceStatus.DRAFT.name, database.spaces().find(id.value)?.status)
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+        }
+
+    @Test
+    fun theHotspotNeedsNoAnswerAboutTheWifi() =
+        runBlocking {
+            draft(SpaceStatus.DRAFT)
+            trust.verdict = WifiVerdict.Blocked
+
+            assertEquals(StartOutcome.Started, starter(wifi = WIFI).start(id, HostMode.HOTSPOT))
+        }
+
+    @Test
+    fun afterTheConfirmationTheStartGoesThrough() =
+        runBlocking {
+            draft(SpaceStatus.DRAFT)
+            trust.verdict = WifiVerdict.Ask(false)
+            val starter = starter(wifi = WIFI)
+
+            starter.approveWifi(WIFI)
+
+            assertEquals(StartOutcome.Started, starter.start(id))
+        }
+
     private fun starter(
         wifi: WifiAddress?,
         context: Context = this.context,
@@ -163,6 +203,7 @@ class SpaceStarterTest {
             runs = runs,
             storage = StorageProbe { FREE_BYTES },
             wifi = FixedWifi(wifi),
+            trust = trust,
         )
 
     private suspend fun draft(

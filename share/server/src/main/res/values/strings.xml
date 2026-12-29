@@ -28,4 +28,6 @@
     <string name="space_server_ended_text">Space ‚%1$s‘ has ended – kept until %2$s</string>
     <string name="space_server_hotspot_failed">The hotspot could not be started. Open the space in emberlight.</string>
     <string name="space_server_hotspot_lost">The hotspot is off. Guests cannot reach the space. Open emberlight to restart it.</string>
+    <string name="space_server_wifi_blocked">The server does not run on this Wi-Fi: it is not protected by a secure password. Use your own hotspot.</string>
+    <string name="space_server_wifi_unconfirmed">The server does not run on this Wi-Fi yet. Open the app and confirm that it is your Wi-Fi.</string>
 </resources>

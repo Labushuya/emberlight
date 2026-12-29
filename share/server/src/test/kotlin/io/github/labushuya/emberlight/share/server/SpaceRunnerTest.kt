@@ -48,6 +48,175 @@ class SpaceRunnerTest {
     private val expires = START + HOUR
 
     @Test
+    fun noStartPathBindsInAWifiThatIsNotApproved() =
+        runTest {
+            for (verdict in listOf(WifiVerdict.Blocked, WifiVerdict.Ask(securityUnknown = true))) {
+                for (resume in listOf(false, true)) {
+                    val env = Env(this)
+                    env.setup = persistedSetup()
+                    env.host.verdictFor = { verdict }
+
+                    env.submit(RunCommand.Start(spaceId, port = 0, resume = resume))
+                    runCurrent()
+
+                    assertTrue(env.servers.isEmpty())
+                    assertEquals(RunState.Idle, env.state.value)
+                    // Ein frischer Start geht auf Entwurf zurück, ein fortgesetzter Space bleibt aktiv.
+                    assertEquals(if (resume) emptyList<SpaceId>() else listOf(spaceId), env.host.aborted)
+                    assertTrue(env.host.events.contains(RunEvent.WifiNotApproved(verdict)))
+                }
+            }
+        }
+
+    @Test
+    fun aRestartByAndroidStaysInterruptedInAnUnapprovedWifi() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.beats.save(RunBeat(spaceId, START, 0L, START, 0L, FIXED_PORT))
+            env.host.verdictFor = { WifiVerdict.Ask(securityUnknown = false) }
+
+            env.submit(RunCommand.Restart)
+            runCurrent()
+
+            assertTrue(env.servers.isEmpty())
+            assertTrue(env.host.aborted.isEmpty())
+            assertTrue(env.host.ended.isEmpty())
+        }
+
+    @Test
+    fun aQueuedStartIsCheckedWhenItFinallyRuns() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+            val next = SpaceId.generate()
+            env.setup = persistedSetup().copy(spaceId = next)
+            env.submit(RunCommand.Start(next, port = 0))
+            runCurrent()
+
+            // Während des Nachlaufs wechselt das Handy in ein fremdes WLAN.
+            env.host.verdictFor = { WifiVerdict.Ask(securityUnknown = false) }
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(1, env.servers.size)
+            assertEquals(listOf(next), env.host.aborted)
+        }
+
+    @Test
+    fun aChangeToAnotherWifiWithTheSameAddressesPausesUntilApproved() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            val cafe = wifi.copy(connection = 7)
+            val ask = WifiVerdict.Ask(securityUnknown = false)
+            env.host.verdictFor = { if (it.connection == 7L) ask else WifiVerdict.Allowed }
+            env.wifiNow = cafe
+
+            env.submit(RunCommand.Network(cafe))
+            runCurrent()
+
+            val paused = env.state.value as RunState.Paused
+            assertEquals(PauseCause.NETWORK_CHANGED, paused.cause)
+            assertEquals(ask, paused.wifiVerdict)
+            assertEquals(1, env.servers.single().stops)
+
+            // Ohne Bestätigung ändert auch „Hier fortsetzen“ nichts.
+            env.submit(RunCommand.ConfirmNetwork)
+            runCurrent()
+            assertTrue(env.state.value is RunState.Paused)
+            assertEquals(1, env.servers.single().starts)
+
+            env.host.verdictFor = { WifiVerdict.Allowed }
+            env.submit(RunCommand.ConfirmNetwork)
+            runCurrent()
+            assertTrue(env.state.value is RunState.Running)
+        }
+
+    @Test
+    fun theSameWifiComingBackWithoutRouterFeaturePausesUntilApproved() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.submit(RunCommand.Network(null))
+            runCurrent()
+            env.host.verdictFor = { WifiVerdict.Ask(securityUnknown = false) }
+
+            env.submit(RunCommand.Network(wifi.copy(connection = 2)))
+            runCurrent()
+
+            assertEquals(PauseCause.NETWORK_CHANGED, (env.state.value as RunState.Paused).cause)
+            assertEquals(1, env.servers.single().starts)
+        }
+
+    @Test
+    fun switchingFromTheHotspotToAnUnapprovedWifiStaysPaused() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0, mode = HostMode.HOTSPOT))
+            runCurrent()
+            env.host.hotspot.value = HotspotState.Off
+            runCurrent()
+            env.host.verdictFor = { WifiVerdict.Blocked }
+
+            env.submit(RunCommand.SwitchToWifi)
+            runCurrent()
+
+            assertEquals(PauseCause.HOTSPOT_LOST, (env.state.value as RunState.Paused).cause)
+            assertEquals(HostMode.HOTSPOT, env.host.modes[spaceId])
+            assertEquals(1, env.servers.single().starts)
+        }
+
+    @Test
+    fun aPausedSpaceMovesToTheOwnHotspotOnRequest() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.host.verdictFor = { WifiVerdict.Blocked }
+            env.submit(RunCommand.Network(wifi.copy(connection = 9)))
+            runCurrent()
+
+            env.submit(RunCommand.SwitchToHotspot)
+            runCurrent()
+
+            val running = env.state.value as RunState.Running
+            assertNotNull(running.hotspot)
+            assertEquals(HostMode.HOTSPOT, env.host.modes[spaceId])
+        }
+
+    @Test
+    fun aFailedHotspotLeavesThePausedSpaceInWifiMode() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.host.verdictFor = { WifiVerdict.Blocked }
+            env.submit(RunCommand.Network(wifi.copy(connection = 9)))
+            runCurrent()
+            env.host.hotspotResult = HotspotState.Failed(HotspotFailure.GENERIC)
+
+            env.submit(RunCommand.SwitchToHotspot)
+            runCurrent()
+
+            val paused = env.state.value as RunState.Paused
+            assertEquals(HotspotFailure.GENERIC, paused.hotspotFailure)
+            assertEquals(HostMode.EXISTING_WIFI, env.host.modes[spaceId])
+            assertEquals(1, env.servers.single().starts)
+        }
+
+    @Test
     fun aStopOfAnInterruptedSpaceEndsItWithoutServerOrHotspot() =
         runTest {
             val env = Env(this)
@@ -1878,6 +2047,10 @@ class SpaceRunnerTest {
         override fun savedMode(spaceId: SpaceId): HostMode = modes[spaceId] ?: HostMode.EXISTING_WIFI
 
         override fun currentWifi(): WifiAddress? = env.wifiNow
+
+        var verdictFor: (WifiAddress) -> WifiVerdict = { WifiVerdict.Allowed }
+
+        override fun wifiVerdict(address: WifiAddress): WifiVerdict = verdictFor(address)
 
         override fun wifiChanges(): Flow<WifiAddress?> = env.wifiFlow.flow()
 

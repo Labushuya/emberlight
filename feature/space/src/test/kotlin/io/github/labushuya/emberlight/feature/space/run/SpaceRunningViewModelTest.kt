@@ -7,9 +7,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.WifiTrustFake
+import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
+import io.github.labushuya.emberlight.share.server.WifiVerdict
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceVaults
@@ -62,6 +65,7 @@ class SpaceRunningViewModelTest {
     private val clock = FixedClock(NOW)
     private val id = SpaceId.generate()
     private var wifi: WifiAddress? = WIFI
+    private val trust = WifiTrustFake()
     private lateinit var database: SpacesDatabase
     private lateinit var runs: SpaceRunRepository
     private lateinit var collector: Job
@@ -188,6 +192,75 @@ class SpaceRunningViewModelTest {
         }
 
     @Test
+    fun resumingInAnUnknownWifiAsksAndStartsOnlyAfterYes() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            trust.verdict = WifiVerdict.Ask(securityUnknown = false)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.resume()
+            awaitState { it.wifiPrompt?.step == WifiStep.RESUME }
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+
+            vm.confirmWifi()
+            val started = nextStartedService { it.action == SpaceServerService.ACTION_START }
+            assertTrue(started.getBooleanExtra(SpaceServerService.EXTRA_RESUME, false))
+        }
+
+    @Test
+    fun closingTheQuestionStartsNothingAndHotspotIsNotRemembered() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            trust.verdict = WifiVerdict.Ask(securityUnknown = true)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.resume()
+            awaitState { it.wifiPrompt != null }
+            vm.dismissWifiPrompt()
+            awaitState { it.wifiPrompt == null }
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+
+            vm.resume()
+            awaitState { it.wifiPrompt != null }
+            vm.useHotspot()
+            val started = nextStartedService { it.action == SpaceServerService.ACTION_START }
+            assertEquals(HostMode.HOTSPOT.name, started.getStringExtra(SpaceServerService.EXTRA_MODE))
+            assertTrue(trust.approved.isEmpty())
+        }
+
+    @Test
+    fun switchingToAnUnknownWifiAsksFirst() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            trust.verdict = WifiVerdict.Blocked
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.switchToWifi()
+
+            awaitState { it.wifiPrompt?.step == WifiStep.SWITCH }
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+            vm.useHotspot()
+            nextStartedService { it.action == SpaceServerService.ACTION_RESTART_HOTSPOT }
+            Unit
+        }
+
+    @Test
+    fun aPauseInTheWifiCanMoveToTheHotspot() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.switchToHotspot()
+
+            nextStartedService { it.action == SpaceServerService.ACTION_SWITCH_TO_HOTSPOT }
+            Unit
+        }
+
+    @Test
     fun aPauseIsShownUntilTheHostAcknowledgesIt() =
         runBlocking {
             seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
@@ -217,7 +290,7 @@ class SpaceRunningViewModelTest {
                 spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
                 runs = runs,
                 controller = SpaceRunController(context),
-                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, FixedWifi { wifi }),
+                starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, FixedWifi { wifi }, trust),
                 clock = clock,
                 hostActions = SpaceHostActions(SpaceVaults.create(database, spacesDir), FakeInviteSecretCipher()),
             )

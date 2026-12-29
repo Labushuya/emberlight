@@ -5,6 +5,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.WifiTrustFake
 import io.github.labushuya.emberlight.feature.space.media.HostMediaStore
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
@@ -199,7 +200,7 @@ class HostLiveUpdatesTest {
             spaces = SpaceRepository(database, SpaceCoverStore(spacesDir), spacesDir, StorageProbe { FREE_BYTES }),
             runs = runs,
             controller = SpaceRunController(context),
-            starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, NoWifi),
+            starter = SpaceStarter(context, runs, StorageProbe { FREE_BYTES }, NoWifi, WifiTrustFake()),
             clock = clock,
             hostActions = SpaceHostActions(vaults, cipher),
         )

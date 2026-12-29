@@ -5,11 +5,13 @@ package io.github.labushuya.emberlight.feature.space.setup
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.feature.space.WifiTrustFake
 import io.github.labushuya.emberlight.feature.space.run.SpaceStarter
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
 import io.github.labushuya.emberlight.share.server.HostMode
 import io.github.labushuya.emberlight.share.server.WifiAddress
 import io.github.labushuya.emberlight.share.server.WifiNetworkProvider
+import io.github.labushuya.emberlight.share.server.WifiVerdict
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
@@ -52,6 +54,7 @@ class SpaceSetupViewModelTest {
     private lateinit var database: SpacesDatabase
     private lateinit var store: SetupStore
     private var wifi: WifiAddress? = WIFI
+    private val trust = WifiTrustFake()
 
     @Before
     fun setUp() {
@@ -152,6 +155,57 @@ class SpaceSetupViewModelTest {
         }
 
     @Test
+    fun yesRemembersTheWifiAndStarts() =
+        runBlocking {
+            seed()
+            trust.verdict = WifiVerdict.Ask(securityUnknown = false)
+            val vm = viewModel(id)
+            vm.selectMode(HostMode.EXISTING_WIFI)
+            var started = false
+            vm.start { started = true }
+            awaitTrue { vm.state.value.outcome is StartOutcome.WifiCheck }
+            assertFalse(started)
+
+            vm.confirmWifi { started = true }
+
+            awaitTrue { started }
+            assertEquals(listOf(WIFI), trust.approved)
+        }
+
+    @Test
+    fun noSwitchesToTheHotspotWithoutRememberingAnything() =
+        runBlocking {
+            seed()
+            trust.verdict = WifiVerdict.Blocked
+            val vm = viewModel(id, startMode = true)
+            vm.refresh(FakeEnvironment(sdkInt = 34, targetSdk = 34, localNetworkGranted = true))
+            vm.selectMode(HostMode.EXISTING_WIFI)
+            vm.start {}
+            awaitTrue { vm.state.value.outcome is StartOutcome.WifiCheck }
+            var started = false
+
+            vm.useHotspot { started = true }
+
+            awaitTrue { started }
+            assertEquals(HostMode.HOTSPOT, vm.state.value.mode)
+            assertTrue(trust.approved.isEmpty())
+        }
+
+    @Test
+    fun rememberedWifisCanBeForgotten() {
+        trust.remembered = true
+        val vm = viewModel(id, startMode = true)
+        vm.refresh(FakeEnvironment(sdkInt = 34, targetSdk = 34, localNetworkGranted = true))
+        assertTrue(vm.state.value.rememberedWifi)
+
+        vm.forgetWifi()
+
+        assertFalse(vm.state.value.rememberedWifi)
+        assertTrue(vm.state.value.wifiForgotten)
+        assertFalse(trust.remembered)
+    }
+
+    @Test
     fun dismissingTheErrorClearsIt() =
         runBlocking {
             seed()
@@ -222,6 +276,7 @@ class SpaceSetupViewModelTest {
                 runs = SpaceRunRepository(database, SystemRunClock),
                 storage = StorageProbe { FREE_BYTES },
                 wifi = FixedWifi { wifi },
+                trust = trust,
             )
         return SpaceSetupViewModel(savedStateHandle = handle, starter = starter, store = store)
     }

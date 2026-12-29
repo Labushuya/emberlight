@@ -43,6 +43,11 @@ class SpaceRunController
             context.startService(SpaceServerService.switchToWifiIntent(context))
         }
 
+        /** Führt den im WLAN pausierten Space im eigenen Hotspot weiter. */
+        fun switchToHotspot() {
+            context.startService(SpaceServerService.switchToHotspotIntent(context))
+        }
+
         /** Bricht den laufenden Hotspot-Start ab. */
         fun cancelHotspotStart() {
             context.startService(SpaceServerService.cancelStartIntent(context))

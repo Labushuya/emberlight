@@ -48,6 +48,8 @@ class SpaceServerServiceTest {
     private val originalBattery = SpaceServerService.batteryExemptFactory
     private val originalCipher = SpaceServerService.inviteCipherFactory
     private val originalGrace = SpaceServerService.closeGraceMillis
+    private val originalTrust = SpaceServerService.wifiTrustFactory
+    private val trust = WifiTrustFake()
     private var controller: ServiceController<SpaceServerService>? = null
 
     @Before
@@ -65,6 +67,7 @@ class SpaceServerServiceTest {
         }
         SpaceServerService.networkFactory = { _ -> FixedNetwork(WIFI) }
         SpaceServerService.locksFactory = { _ -> locks }
+        SpaceServerService.wifiTrustFactory = { _ -> trust }
         SpaceServerService.beatStoreFactory = { MemoryRunBeatStore() }
         SpaceServerService.batteryExemptFactory = { true }
         SpaceServerService.closeGraceMillis = SHORT_GRACE_MILLIS
@@ -82,6 +85,7 @@ class SpaceServerServiceTest {
         SpaceServerService.inviteCipherFactory = originalCipher
         SpaceServerService.networkFactory = originalNetwork
         SpaceServerService.locksFactory = originalLocks
+        SpaceServerService.wifiTrustFactory = originalTrust
         SpaceServerService.foregroundStarter = originalForeground
         SpaceServerService.closeGraceMillis = originalGrace
         SpaceServerService.beatStoreFactory = originalBeats
@@ -103,6 +107,23 @@ class SpaceServerServiceTest {
             // Der Nachlauf hält die Sperren, bis er vorbei ist (ADR 0017, Nachtrag 21.10.2026).
             awaitLocksReleased()
             assertTrue(!locks.cpuHeld && !locks.wifiHeld)
+        }
+
+    @Test
+    fun aStartInAnUnapprovedWifiNeverRunsTheServer() =
+        runBlocking {
+            for (verdict in listOf(WifiVerdict.Blocked, WifiVerdict.Ask(securityUnknown = false))) {
+                trust.verdict = verdict
+                val service = create()
+
+                service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+
+                delay(SHORT_GRACE_MILLIS * 4)
+                assertEquals(RunState.Idle, SpaceServerService.runState.value)
+                assertEquals(0, serverStarts)
+                controller?.destroy()
+                controller = null
+            }
         }
 
     @Test

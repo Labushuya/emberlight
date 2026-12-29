@@ -24,6 +24,10 @@ data class SpaceSetupUiState(
     /** Gewählte Netzart. Der Hotspot ist der Standard (PLAN-M4). */
     val mode: HostMode = HostMode.HOTSPOT,
     val hotspotSupported: Boolean = true,
+    /** Es gibt bestätigte WLANs, die sich wieder vergessen lassen. */
+    val rememberedWifi: Boolean = false,
+    /** Gerade vergessen, für die Rückmeldung. */
+    val wifiForgotten: Boolean = false,
 )
 
 /**
@@ -62,7 +66,13 @@ class SpaceSetupViewModel
             // Ohne Start-Knopf geht es nur um die Einrichtung eines laufenden Space, ohne Netzwahl.
             val items = SetupChecks.items(env, if (startMode) mode else HostMode.EXISTING_WIFI)
             mutableState.update {
-                it.copy(items = items, gate = SetupChecks.gate(items), mode = mode, hotspotSupported = supported)
+                it.copy(
+                    items = items,
+                    gate = SetupChecks.gate(items),
+                    mode = mode,
+                    hotspotSupported = supported,
+                    rememberedWifi = starter.hasRememberedWifi(),
+                )
             }
         }
 
@@ -97,6 +107,26 @@ class SpaceSetupViewModel
                 }
                 if (outcome is StartOutcome.Started) onStarted()
             }
+        }
+
+        /** „Ja, mein WLAN“: merken und starten. */
+        fun confirmWifi(onStarted: () -> Unit) {
+            val check = mutableState.value.outcome as? StartOutcome.WifiCheck ?: return
+            starter.approveWifi(check.address)
+            mutableState.update { it.copy(outcome = null) }
+            start(onStarted)
+        }
+
+        /** „Eigenen Hotspot nutzen“: umschalten und, wenn die Einrichtung dafür vollständig ist, gleich starten. */
+        fun useHotspot(onStarted: () -> Unit) {
+            mutableState.update { it.copy(outcome = null) }
+            selectMode(HostMode.HOTSPOT)
+            if (!mutableState.value.gate.blocked) start(onStarted)
+        }
+
+        fun forgetWifi() {
+            starter.forgetWifi()
+            mutableState.update { it.copy(rememberedWifi = false, wifiForgotten = true) }
         }
 
         /** Die Oberfläche hat den Fehler gezeigt. */
