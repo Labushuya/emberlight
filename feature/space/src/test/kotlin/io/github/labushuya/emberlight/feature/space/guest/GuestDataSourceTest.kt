@@ -19,7 +19,14 @@ class GuestDataSourceTest {
 
     @Test
     fun itReadsFromTheRequestedPosition() {
-        val length = source.open(DataSpec.Builder().setUri(guestMediaUri("a")).setPosition(2).build())
+        val length =
+            source.open(
+                DataSpec
+                    .Builder()
+                    .setUri(guestMediaUri("a"))
+                    .setPosition(2)
+                    .build(),
+            )
         val buffer = ByteArray(16)
         val read = source.read(buffer, 0, buffer.size)
 

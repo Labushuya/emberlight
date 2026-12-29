@@ -23,13 +23,17 @@ class LiveAuthorizer(
     private val snapshot = AtomicReference(build(initial))
 
     override fun authorize(authorizationHeader: String?): Principal? =
-        snapshot.get().tokens.authorize(authorizationHeader)?.also { seen[it.participantId] = nanos() }
+        snapshot
+            .get()
+            .tokens
+            .authorize(authorizationHeader)
+            ?.also { seen[it.participantId] = nanos() }
 
     /** Wer von [ids] sich seit [ABSENT_AFTER_MILLIS] nicht gemeldet hat. */
     fun absent(
         ids: List<ParticipantId>,
         now: Long = nanos(),
-    ): Set<ParticipantId> = 
+    ): Set<ParticipantId> =
         ids
             .filter { id -> seen[id].let { it == null || now - it > ABSENT_AFTER_MILLIS * NANOS_PER_MILLI } }
             .toSet()

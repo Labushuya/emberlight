@@ -89,9 +89,11 @@ internal fun guestMedia(
                 val again =
                     when {
                         items == null -> RETRY_MILLIS
+
                         // Vorschauen entstehen beim Gastgeber nacheinander, ohne neuen Stand der Liste.
                         items.any { it.previewState == null || it.previewState == PREVIEW_PENDING } &&
                             ++reloads <= PENDING_RELOADS -> PENDING_RELOAD_MILLIS
+
                         else -> return@transformLatest
                     }
                 delay(again)
@@ -151,7 +153,11 @@ class GuestSpaceViewModel
         }
 
         fun download(ids: Set<String>) {
-            val saved = runtime.download(state.value.media.items.filter { it.id in ids })
+            val saved =
+                runtime.download(
+                    state.value.media.items
+                        .filter { it.id in ids },
+                )
             if (saved > 0) mutableNotice.value = GuestNotice(alreadySaved = saved)
             clearSelection()
         }

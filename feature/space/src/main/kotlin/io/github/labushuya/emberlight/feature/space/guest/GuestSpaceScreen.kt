@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import io.github.labushuya.emberlight.feature.space.run.Tag
 import io.github.labushuya.emberlight.feature.space.run.UploaderCaption
 import io.github.labushuya.emberlight.feature.space.run.VideoPlayerDetail
 import io.github.labushuya.emberlight.feature.space.run.ZoomableImage
+import io.github.labushuya.emberlight.share.client.GuestContent
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.Transfer
 import io.github.labushuya.emberlight.share.client.TransferKind
@@ -117,9 +119,10 @@ internal fun GuestSpaceScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val visibility by rememberUpdatedState(onVisible)
     LifecycleResumeEffect(Unit) {
-        onVisible(true)
-        onPauseOrDispose { onVisible(false) }
+        visibility(true)
+        onPauseOrDispose { visibility(false) }
     }
     // Für die Meldung des Dienstes mit „Verlassen“. Ohne sie läuft alles, nur ohne sichtbare Meldung.
     val notifications =
@@ -185,7 +188,13 @@ internal fun GuestSpaceScreen(
     }
     openId?.let { id ->
         state.media.items.firstOrNull { it.id == id }?.let { item ->
-            GuestMediaDialog(item, viewModel, onDismiss = { openId = null })
+            GuestMediaDialog(
+                item = item,
+                content = viewModel::content,
+                original = viewModel::original,
+                onDownload = { viewModel.download(setOf(item.id)) },
+                onDismiss = { openId = null },
+            )
         }
     }
     if (confirmLeave) {
@@ -306,32 +315,34 @@ private fun MediaArea(
     preview: @Composable (MediaItem, Modifier) -> Unit,
 ) {
     val media = state.media
-    when {
-        !media.loaded -> {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
-                if (media.failed) Hint(stringResource(R.string.space_guest_list_failed))
+    Column(Modifier.fillMaxSize()) {
+        when {
+            !media.loaded -> {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    if (media.failed) Hint(stringResource(R.string.space_guest_list_failed))
+                }
             }
-        }
 
-        media.items.isEmpty() -> {
-            Column(Modifier.fillMaxWidth()) {
-                Hint(stringResource(R.string.space_guest_empty))
-                Hint(stringResource(R.string.space_join_joined_hint))
+            media.items.isEmpty() -> {
+                Column(Modifier.fillMaxWidth()) {
+                    Hint(stringResource(R.string.space_guest_empty))
+                    Hint(stringResource(R.string.space_join_joined_hint))
+                }
             }
-        }
 
-        else -> {
-            Hint(stringResource(R.string.space_guest_select_hint))
-            Spacer(Modifier.height(4.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(TILE_DP.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(media.items, key = { it.id }) { item ->
-                    GuestTile(item, state.selection, actions, preview)
+            else -> {
+                Hint(stringResource(R.string.space_guest_select_hint))
+                Spacer(Modifier.height(4.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(TILE_DP.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(media.items, key = { it.id }) { item ->
+                        GuestTile(item, state.selection, actions, preview)
+                    }
                 }
             }
         }
@@ -537,7 +548,9 @@ private fun problemText(problem: TransferProblem): Int =
 @Composable
 private fun GuestMediaDialog(
     item: MediaItem,
-    viewModel: GuestSpaceViewModel,
+    content: () -> GuestContent?,
+    original: suspend (MediaItem) -> File?,
+    onDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -550,15 +563,16 @@ private fun GuestMediaDialog(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (item.isVideo) {
                         VideoPlayerDetail(key = item.id) {
-                            val source = ProgressiveMediaSource.Factory(GuestDataSource.Factory(viewModel::content))
+                            val source = ProgressiveMediaSource.Factory(GuestDataSource.Factory(content))
                             setMediaSource(
                                 source.createMediaSource(
-                                    androidx.media3.common.MediaItem.fromUri(guestMediaUri(item.id)),
+                                    androidx.media3.common.MediaItem
+                                        .fromUri(guestMediaUri(item.id)),
                                 ),
                             )
                         }
                     } else {
-                        GuestPhoto(item, viewModel)
+                        GuestPhoto(item, original)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -572,7 +586,7 @@ private fun GuestMediaDialog(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        viewModel.download(setOf(item.id))
+                        onDownload()
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -585,11 +599,12 @@ private fun GuestMediaDialog(
 @Composable
 private fun GuestPhoto(
     item: MediaItem,
-    viewModel: GuestSpaceViewModel,
+    original: suspend (MediaItem) -> File?,
 ) {
     var loaded by remember(item.id) { mutableStateOf(false) }
+    val load by rememberUpdatedState(original)
     val file by produceState<File?>(null, item.id) {
-        value = viewModel.original(item)
+        value = load(item)
         loaded = true
     }
     val current = file

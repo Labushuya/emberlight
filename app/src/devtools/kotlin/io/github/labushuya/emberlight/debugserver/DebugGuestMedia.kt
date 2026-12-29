@@ -130,7 +130,11 @@ internal class DebugGuestMedia(
         fun header(
             size: Long,
             type: String,
-        ) = ByteBuffer.allocate(8).putInt(size.toInt()).put(type.toByteArray(Charsets.ISO_8859_1)).array()
+        ) = ByteBuffer
+            .allocate(8)
+            .putInt(size.toInt())
+            .put(type.toByteArray(Charsets.ISO_8859_1))
+            .array()
         val payload = (kib.toLong() * KIB).coerceAtMost(Int.MAX_VALUE - 64L)
         val random = Random(file.name.hashCode())
         val buffer = ByteArray(64 * KIB)

@@ -188,7 +188,8 @@ class SpaceClient(
                     failures = 0
                 }
                 onStarted(begin.uploadId)
-                onProgress(begin.offset)
+                // Liegt schon alles beim Gastgeber, fehlt nur der Abschluss.
+                if (begin.offset == size) onProgress(size)
                 val crc = sendFrom(begin, size, onProgress, open)
                 val body = CompleteBody(crc.toString(16).padStart(8, '0'), keepLocation)
                 return complete(begin.uploadId, body)

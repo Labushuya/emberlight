@@ -268,8 +268,14 @@ class GuestTransfers(
         watcher.cancel()
         running.remove(id)
         when (find(id)?.status) {
-            TransferStatus.RUNNING -> change(id) { it.copy(status = TransferStatus.WAITING) }
-            TransferStatus.CANCELLED, TransferStatus.FAILED, null -> cleanUp(id, client)
+            TransferStatus.RUNNING -> {
+                change(id) { it.copy(status = TransferStatus.WAITING) }
+            }
+
+            TransferStatus.CANCELLED, TransferStatus.FAILED, null -> {
+                cleanUp(id, client)
+            }
+
             else -> {}
         }
     }

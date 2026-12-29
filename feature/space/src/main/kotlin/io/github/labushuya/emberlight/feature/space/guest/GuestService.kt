@@ -155,10 +155,21 @@ class GuestService : Service() {
     private fun notification(notice: Notice): Notification {
         val text =
             when {
-                !notice.connected -> getString(R.string.space_guest_notice_lost)
-                notice.transfers > 0 ->
-                    resources.getQuantityString(R.plurals.space_guest_notice_transfers, notice.transfers, notice.transfers)
-                else -> getString(R.string.space_guest_notice_connected)
+                !notice.connected -> {
+                    getString(R.string.space_guest_notice_lost)
+                }
+
+                notice.transfers > 0 -> {
+                    resources.getQuantityString(
+                        R.plurals.space_guest_notice_transfers,
+                        notice.transfers,
+                        notice.transfers,
+                    )
+                }
+
+                else -> {
+                    getString(R.string.space_guest_notice_connected)
+                }
             }
         val builder =
             NotificationCompat

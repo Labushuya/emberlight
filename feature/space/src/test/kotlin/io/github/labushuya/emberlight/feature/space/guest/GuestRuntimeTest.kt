@@ -61,7 +61,10 @@ class GuestRuntimeTest {
         harness.idle()
 
         assertTrue(!file!!.exists())
-        assertTrue(harness.runtime.transfers.transfers.value.isEmpty())
+        assertTrue(
+            harness.runtime.transfers.transfers.value
+                .isEmpty(),
+        )
     }
 
     @Test

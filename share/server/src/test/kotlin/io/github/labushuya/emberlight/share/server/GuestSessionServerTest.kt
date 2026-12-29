@@ -2,6 +2,8 @@ package io.github.labushuya.emberlight.share.server
 
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.client.BoundNetwork
+import io.github.labushuya.emberlight.share.client.DownloadTarget
+import io.github.labushuya.emberlight.share.client.GuestContent
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestMembership
 import io.github.labushuya.emberlight.share.client.GuestRole
@@ -9,12 +11,19 @@ import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.GuestTarget
 import io.github.labushuya.emberlight.share.client.GuestTiming
+import io.github.labushuya.emberlight.share.client.GuestTransfers
 import io.github.labushuya.emberlight.share.client.GuestVault
 import io.github.labushuya.emberlight.share.client.GuestWifi
+import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.PinnedGuestLinks
+import io.github.labushuya.emberlight.share.client.Transfer
+import io.github.labushuya.emberlight.share.client.TransferProblem
+import io.github.labushuya.emberlight.share.client.TransferStatus
+import io.github.labushuya.emberlight.share.client.UploadSource
 import io.github.labushuya.emberlight.share.client.WifiEvent
 import io.github.labushuya.emberlight.share.client.WifiSecurity
 import io.github.labushuya.emberlight.share.server.TlsTestIdentity.fingerprint
+import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -29,45 +38,36 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.net.Proxy
-import io.github.labushuya.emberlight.share.client.DownloadTarget
-import io.github.labushuya.emberlight.share.client.GuestContent
-import io.github.labushuya.emberlight.share.client.GuestTransfers
-import io.github.labushuya.emberlight.share.client.MediaItem
-import io.github.labushuya.emberlight.share.client.Transfer
-import io.github.labushuya.emberlight.share.client.TransferProblem
-import io.github.labushuya.emberlight.share.client.TransferStatus
-import io.github.labushuya.emberlight.share.client.UploadSource
-import io.github.labushuya.emberlight.share.space.MediaId
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertThrows
-import org.junit.rules.TestName
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.Proxy
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.random.Random
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 private const val MIB = 1024 * 1024
 
@@ -428,11 +428,15 @@ class GuestSessionServerTest {
 
     // Der Space aus Sicht des Gasts (ADR 0033).
 
-    private fun content(): GuestContent = runBlocking { withTimeout(10_000) { session.content.filterNotNull().first() } }
+    private fun content(): GuestContent =
+        runBlocking { withTimeout(10_000) { session.content.filterNotNull().first() } }
 
     private val transfers by lazy { GuestTransfers(scope, session.content, retryPauseMillis = 50) }
 
-    private fun onTransfers(block: GuestTransfers.() -> Unit) = runBlocking { withContext(dispatcher) { transfers.block() } }
+    private fun onTransfers(block: GuestTransfers.() -> Unit) =
+        runBlocking {
+            withContext(dispatcher) { transfers.block() }
+        }
 
     private fun awaitTransfers(expected: (List<Transfer>) -> Boolean): List<Transfer> {
         transfers
@@ -518,7 +522,14 @@ class GuestSessionServerTest {
         name: String = "video.mp4",
     ): MediaItem {
         val content = content()
-        val result = runBlocking { content.upload(name, bytes.size.toLong(), "0000000b-%08x".format(bytes.size)) { ByteArrayInputStream(bytes) } }
+        val result =
+            runBlocking {
+                content.upload(
+                    name,
+                    bytes.size.toLong(),
+                    "0000000b-%08x".format(bytes.size),
+                ) { ByteArrayInputStream(bytes) }
+            }
         return runBlocking { content.media().items.single { it.id == result.id } }
     }
 
@@ -553,7 +564,7 @@ class GuestSessionServerTest {
     @Test
     fun aLostNetworkStopsEveryAccessEvenForImagesAndVideo() {
         admitted()
-        val item = uploaded(mp4(100_000))
+        val item = uploaded(mp4(8 * MIB))
         val old = content()
         val stream = old.openStream(item.id, 0)
         wifi.enabled.value = false
@@ -566,12 +577,17 @@ class GuestSessionServerTest {
         assertThrows(IOException::class.java) { old.openStream(item.id, 0) }
         assertThrows(IOException::class.java) { runBlocking { old.preview(item.id, ByteArrayOutputStream()) } }
         assertThrows(IOException::class.java) { runBlocking { old.media() } }
-        assertThrows(IOException::class.java) {
-            // Auch ein schon offener Strom ist getrennt.
-            val buffer = ByteArray(8_192)
-            while (stream.input.read(buffer) >= 0) Unit
-            if (stream.length > 0) throw IOException("Ende ohne Fehler")
-        }
+        // Auch ein schon offener Strom ist getrennt: Er liefert nicht mehr die ganze Datei.
+        val received =
+            try {
+                stream.input
+                    .readBytes()
+                    .size
+                    .toLong()
+            } catch (cut: IOException) {
+                -1L
+            }
+        assertTrue("$received von ${stream.length}", received < stream.length)
         assertEquals(before, opened.get())
     }
 
@@ -640,7 +656,13 @@ class GuestSessionServerTest {
         val target = MemoryTarget(atByte = MIB) { scope.launch { transfers.cancel(2L) } }
 
         onTransfers {
-            upload(listOf(source(mp4(12 * MIB), atByte = 6 * MIB) { scope.launch { this@GuestSessionServerTest.transfers.cancel(1L) } }))
+            upload(
+                listOf(
+                    source(mp4(12 * MIB), atByte = 6 * MIB) {
+                        scope.launch { this@GuestSessionServerTest.transfers.cancel(1L) }
+                    },
+                ),
+            )
             download(listOf(item to target))
         }
 
@@ -693,8 +715,20 @@ class GuestSessionServerTest {
 
         await { it is GuestState.Joined }
         assertEquals(1, guests().size)
-        assertTrue(access.joinRequests.pending.value.isEmpty())
-        assertEquals(item.id, runBlocking { content().media().items.single().id })
+        assertTrue(
+            access.joinRequests.pending.value
+                .isEmpty(),
+        )
+        assertEquals(
+            item.id,
+            runBlocking {
+                content()
+                    .media()
+                    .items
+                    .single()
+                    .id
+            },
+        )
     }
 
     @Test

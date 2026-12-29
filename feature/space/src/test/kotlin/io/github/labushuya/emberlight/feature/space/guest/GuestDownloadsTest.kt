@@ -87,7 +87,12 @@ class GuestDownloadsTest {
             target.commit()
 
             assertTrue(downloads.isDownloaded("s1", "a"))
-            assertEquals("Grill_abend", sink.files.values.single().folderName)
+            assertEquals(
+                "Grill_abend",
+                sink.files.values
+                    .single()
+                    .folderName,
+            )
 
             // In der Galerie gelöscht: Dann darf es noch einmal kommen.
             PresenceProvider.gone += "1"

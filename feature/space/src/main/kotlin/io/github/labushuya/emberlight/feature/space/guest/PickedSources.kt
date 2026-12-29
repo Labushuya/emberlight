@@ -70,4 +70,8 @@ internal fun fingerprintOf(
 ): String = crcHex(description) + "-" + crcHex(head)
 
 private fun crcHex(bytes: ByteArray): String =
-    CRC32().apply { update(bytes) }.value.toString(16).padStart(8, '0')
+    CRC32()
+        .apply { update(bytes) }
+        .value
+        .toString(16)
+        .padStart(8, '0')
