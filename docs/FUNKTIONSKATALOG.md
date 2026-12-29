@@ -2,6 +2,8 @@
 
 Jede für die Nutzerin bzw. den Nutzer sichtbare Funktion der App, aus dem Code ermittelt (Stand: `main`, Dezember 2026). Er ist der Maßstab für den Rückbau ("Vorhandenes WLAN", Gäste ohne App) und den Ausbau (Beitritt per App).
 
+Die App läuft ab Android 10 ([ADR 0030](adr/0030-mindestens-android-10.md)). Wege nur für Android 8 und 9 sind entfallen, die Funktionen selbst bleiben alle.
+
 **Einstufung zum Umbau**
 
 - **unberührt**: kein gemeinsamer Code mit dem Umbau.

@@ -11,6 +11,8 @@ android {
     namespace = "io.github.labushuya.emberlight.netlab"
     defaultConfig {
         applicationId = "io.github.labushuya.emberlight.netlab"
+        // Das Messwerkzeug misst auch ältere Geräte und behält seine Untergrenze. Die App selbst beginnt bei Android 10.
+        minSdk = 26
         // Gerätetests (Netlab-Automat, Paket 4.0): laufen in der Netlab-Debug-App über UiAutomator.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

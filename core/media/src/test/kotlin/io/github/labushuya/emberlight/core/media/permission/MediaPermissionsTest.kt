@@ -17,7 +17,7 @@ class MediaPermissionsTest {
 
     @Test
     fun requiredPermissionsBeforeAndroid13() {
-        listOf(26, 29, 32).forEach { sdk ->
+        listOf(29, 32).forEach { sdk ->
             assertEquals("sdk $sdk", listOf(readExternal), requiredPermissions(sdk))
         }
     }
@@ -67,7 +67,7 @@ class MediaPermissionsTest {
     @Test
     fun legacyStorageOnlyCountsUpToAndroid12() {
         assertEquals(MediaAccess.FULL, mediaAccess(32, setOf(readExternal)))
-        assertEquals(MediaAccess.FULL, mediaAccess(26, setOf(readExternal)))
+        assertEquals(MediaAccess.FULL, mediaAccess(29, setOf(readExternal)))
         // Ab Android 13 hat READ_EXTERNAL_STORAGE keine Wirkung mehr.
         assertEquals(MediaAccess.NONE, mediaAccess(33, setOf(readExternal)))
         assertEquals(MediaAccess.NONE, mediaAccess(37, setOf(readExternal)))
@@ -75,7 +75,7 @@ class MediaPermissionsTest {
 
     @Test
     fun noPermissionMeansNone() {
-        for (sdk in listOf(26, 32, 33, 34, 37)) {
+        for (sdk in listOf(29, 32, 33, 34, 37)) {
             assertEquals("sdk $sdk", MediaAccess.NONE, mediaAccess(sdk, emptySet()))
         }
     }

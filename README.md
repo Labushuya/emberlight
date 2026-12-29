@@ -5,7 +5,7 @@
 **A private photo and video gallery for events. Your phone is the server, not someone else's service.**
 
 <img alt="Status: pre-release" src="https://img.shields.io/badge/Status-pre--release-ff8a3d?style=flat-square">
-<img alt="Android 8 or newer" src="https://img.shields.io/badge/Android-8%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+<img alt="Android 10 or newer" src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
 <img alt="No cloud" src="https://img.shields.io/badge/Cloud-none-2a1410?style=flat-square">
 <img alt="License GPL-3.0-or-later" src="https://img.shields.io/badge/License-GPL--3.0--or--later-8b2635?style=flat-square">
 
@@ -131,7 +131,7 @@ flowchart LR
 3. Check the signing certificate: `apksigner verify --print-certs emberlight-vX.Y.Z.apk` from the Android build tools. The SHA-256 digest must be `633d1c795eb14f06d02b3e985baf4b0d0e8a34b1d2471928fa2e060e93bd1e36`.
 4. Open the file on the device. Android asks once for permission to install from unknown sources.
 
-Requires Android 8.0 or newer.
+Requires Android 10 or newer.
 
 **Pre-releases:** the current one is `v0.3.0-alpha.2`. Please **do not use `v0.3.0-alpha.1` any more**. In that version, location data stayed in some camera photos (for example from Honor phones). This is fixed in alpha.2. An update from alpha.1 to alpha.2 is possible, the database is migrated. Going back to an older version works only by uninstalling, and the space data is lost.
 

@@ -100,16 +100,6 @@ class AndroidPreviewRendererTest {
     }
 
     @Test
-    @Config(sdk = [26])
-    fun heicWithoutThePlatformDecoderBelowApi28FailsWithoutTryingToDecode() {
-        val source = File(folder.root, "bild.heic").apply { writeBytes(ByteArray(16)) }
-        val target = File(folder.root, "heic-vorschau.jpg")
-
-        assertFailed(renderer.renderImage(source, "image/heic", PreviewRules.VIEW_LONG_EDGE, target))
-        assertFalse(target.exists())
-    }
-
-    @Test
     @Config(sdk = [30])
     fun avifWithoutThePlatformDecoderBelowApi31FailsWithoutTryingToDecode() {
         val source = File(folder.root, "bild.avif").apply { writeBytes(ByteArray(16)) }

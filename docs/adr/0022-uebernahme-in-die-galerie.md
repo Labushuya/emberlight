@@ -49,6 +49,8 @@ haben (`checkSpaceSources`). Die Übernahme braucht deshalb eine eigene Schreibs
 | 10 und neuer (API 29+) | Medienspeicher: `RELATIVE_PATH = Pictures/Emberlight/<Ordner>/`, `IS_PENDING = 1` bis zur Prüfung, dann `0`. Bilder in der Bilder-Tabelle, Videos in der Video-Tabelle. Keine Berechtigung nötig, weil die App nur ihre eigenen Einträge bearbeitet. |
 | 8 bis 9 (API 26 bis 28) | Direkte Datei unter `Pictures/Emberlight/<Ordner>/`, danach Medienindex (`MediaScannerConnection`). `WRITE_EXTERNAL_STORAGE` mit `maxSdkVersion="28"` im Manifest von `share:export`. Die Galerie (`core:media`) bekommt die Berechtigung nicht. |
 
+> Nachtrag 29.12.2026: Der Weg für Android 8 und 9 ist mit [ADR 0030](0030-mindestens-android-10.md) entfallen, samt `WRITE_EXTERNAL_STORAGE`.
+
 ### Platz
 
 - Vor dem Start wird der Platz geprüft: Summe der Dateien plus **2 GiB Mindest-Restspeicher** (ADR 0013). Die Reserve bleibt
