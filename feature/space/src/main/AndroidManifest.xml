@@ -26,6 +26,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!--
+        Beitritt als Gast. Die Kamera liest nur den QR-Code und wird erst beim Scannen angefragt. Ohne Kamera bleibt die App
+        installierbar. Die WLAN-Anfrage über WifiNetworkSpecifier braucht die drei Netz-Berechtigungen ohne Rückfrage.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <application>
         <!-- Wecker und Aktion „1 Tag länger aufbewahren“ der Erinnerung zur Aufbewahrung (Paket 3.6b, ADR 0021). Nicht exportiert. -->
         <receiver

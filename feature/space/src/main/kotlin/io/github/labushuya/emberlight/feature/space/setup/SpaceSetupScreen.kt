@@ -616,6 +616,10 @@ private fun outcomeText(outcome: StartOutcome): String =
                 R.string.space_setup_error_service
             }
 
+            StartOutcome.GuestActive -> {
+                R.string.space_setup_error_guest
+            }
+
             is StartOutcome.Refused -> {
                 when (outcome.problem) {
                     StartProblem.ANOTHER_ACTIVE -> R.string.space_setup_error_another_active

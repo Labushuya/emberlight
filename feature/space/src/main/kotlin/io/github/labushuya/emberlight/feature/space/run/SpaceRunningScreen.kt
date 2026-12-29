@@ -370,7 +370,6 @@ internal fun SpaceRunningContent(
                     val link = state.invite
                     if (link != null) {
                         HotspotInviteSection(
-                            credentials = address.hotspot,
                             link = link,
                             restarted = address.hotspotRestarted,
                             addressChanged = state.addressChanged,
@@ -380,14 +379,9 @@ internal fun SpaceRunningContent(
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.space_running_address_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "http://${address.address.ipv4}:${address.port}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = stringResource(R.string.space_invite_unavailable),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     Spacer(Modifier.height(24.dp))
@@ -583,6 +577,7 @@ private fun InterruptedCard(
 private fun failureTextRes(failure: StartOutcome?): Int? =
     when (failure) {
         StartOutcome.ServiceRefused -> R.string.space_setup_error_service
+        StartOutcome.GuestActive -> R.string.space_setup_error_guest
         else -> null
     }
 

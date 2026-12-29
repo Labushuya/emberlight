@@ -137,7 +137,7 @@ class SpaceAccess internal constructor(
                 throw failure
             }
         if (outcome !is JoinOutcome.Joined) {
-            joinRequests.release(key)
+            joinRequests.release(key, full = true)
             return AdmitResult.FULL
         }
         live.replace(vault.credentials())

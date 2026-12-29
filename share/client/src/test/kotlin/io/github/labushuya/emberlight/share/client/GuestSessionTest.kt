@@ -1,0 +1,618 @@
+package io.github.labushuya.emberlight.share.client
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.net.URL
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+
+private const val SPACE = "Grillabend"
+private const val FINGERPRINT = "ab"
+
+private class FakeRequest(
+    val wpa3: Boolean,
+    val timeoutMillis: Int,
+    val emit: (WifiEvent) -> Unit,
+) {
+    var closed = false
+}
+
+private class FakeWifi(
+    override val wpa3Supported: Boolean = true,
+) : GuestWifi {
+    override val enabled = MutableStateFlow(true)
+    val requests = mutableListOf<FakeRequest>()
+    val open get() = requests.count { !it.closed }
+    val last get() = requests.last()
+    var mostOpen = 0
+
+    override fun request(
+        ssid: String,
+        passphrase: String,
+        wpa3: Boolean,
+        timeoutMillis: Int,
+        onEvent: (WifiEvent) -> Unit,
+    ): AutoCloseable {
+        val request = FakeRequest(wpa3, timeoutMillis, onEvent)
+        requests += request
+        mostOpen = maxOf(mostOpen, open)
+        return AutoCloseable { request.closed = true }
+    }
+
+    fun connect() = last.emit(WifiEvent.Available(BoundNetwork { throw IOException("Kein echtes Netz.") }))
+
+    fun lose() = last.emit(WifiEvent.Lost)
+
+    fun refuse() = last.emit(WifiEvent.Unavailable)
+}
+
+private class FakeVault : GuestVault {
+    var stored: GuestMembership? = null
+
+    override fun load() = stored
+
+    override fun save(membership: GuestMembership) {
+        stored = membership
+    }
+
+    override fun extend(endsAtEpochSeconds: Long) = Unit
+
+    override fun clear() {
+        stored = null
+    }
+}
+
+private class FakeRole : GuestRole {
+    var free = true
+    var held = 0
+
+    override suspend fun claim(): Boolean {
+        if (free) held++
+        return free
+    }
+
+    override fun release() {
+        held--
+    }
+}
+
+/** Der Gastgeber im Test: Antworten setzt der Test, Aufrufe zählt er. */
+private class FakeHost : GuestLinks {
+    var answer = CompletableDeferred<JoinResult>()
+    var joinFailure: Exception? = null
+    var meFailure: Exception? = null
+    var spaceFailure: Exception? = null
+    var joins = 0
+    var cancelled = 0
+    var mes = 0
+    var spaces = 0
+    var leaves = 0
+    var full: ((Boolean) -> Unit)? = null
+    val networks = mutableListOf<BoundNetwork>()
+
+    val calls get() = joins + mes + spaces + leaves
+
+    fun admit() {
+        answer.complete(JoinResult.Admitted("token", "p1", "Anna", "space-1"))
+    }
+
+    override fun open(
+        network: BoundNetwork,
+        target: GuestTarget,
+        token: String?,
+    ): GuestLink {
+        networks += network
+        return object : GuestLink {
+            override suspend fun join(
+                inviteSecret: String,
+                displayName: String,
+                onWaiting: () -> Unit,
+                onFull: (Boolean) -> Unit,
+            ): JoinResult {
+                joins++
+                joinFailure?.let { throw it }
+                onWaiting()
+                full = onFull
+                try {
+                    return answer.await()
+                } finally {
+                    if (!answer.isCompleted) cancelled++
+                }
+            }
+
+            override suspend fun me(): Member {
+                mes++
+                meFailure?.let { throw it }
+                return Member("space-1", "p1", "Anna", "guest")
+            }
+
+            override suspend fun space(): SpaceInfo {
+                spaces++
+                spaceFailure?.let { throw it }
+                return SpaceInfo(SPACE, 1, 0, 3_600, null, 1, UploadLimits(1, 1))
+            }
+
+            override suspend fun leave() {
+                leaves++
+            }
+
+            override fun close() = Unit
+        }
+    }
+}
+
+/** Die Zustandsmaschine des Gasts gegen einen falschen WLAN-Rand, in virtueller Zeit. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class GuestSessionTest {
+    private val wifi = FakeWifi()
+    private val host = FakeHost()
+    private val vault = FakeVault()
+    private val role = FakeRole()
+
+    private fun target(security: WifiSecurity = WifiSecurity.TRANSITION) =
+        GuestTarget("netz", "passwort", security, "192.168.43.1", 4443, FINGERPRINT, "geheim", SPACE)
+
+    private fun TestScope.session(sdk: Int = 34) =
+        GuestSession(backgroundScope, wifi, host, vault, role, sdk, nowMillis = { 0L })
+
+    private fun TestScope.asking(
+        sdk: Int = 34,
+        security: WifiSecurity = WifiSecurity.TRANSITION,
+    ): GuestSession {
+        val session = session(sdk)
+        session.join(target(security), "Anna")
+        runCurrent()
+        return session
+    }
+
+    private fun TestScope.waiting(sdk: Int = 34): GuestSession {
+        val session = asking(sdk)
+        wifi.connect()
+        runCurrent()
+        assertEquals(GuestState.Waiting(SPACE), session.state.value)
+        return session
+    }
+
+    private fun TestScope.joined(sdk: Int = 34): GuestSession {
+        val session = waiting(sdk)
+        host.admit()
+        runCurrent()
+        assertEquals(GuestState.Joined(SPACE), session.state.value)
+        return session
+    }
+
+    private fun TestScope.pass(millis: Long) {
+        advanceTimeBy(millis)
+        runCurrent()
+    }
+
+    @Test
+    fun theRequestWaitsAtLeastSixtySecondsAndThenOffersARetry() =
+        runTest {
+            val session = asking()
+            assertEquals(60_000, wifi.last.timeoutMillis)
+
+            pass(59_000)
+            assertEquals(GuestState.Connecting(SPACE), session.state.value)
+            pass(7_000)
+
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.WIFI_REFUSED, admitted = false, canRetry = true),
+                session.state.value,
+            )
+            assertEquals(0, wifi.open)
+            assertEquals(0, role.held)
+        }
+
+    @Test
+    fun theOtherEncryptionComesOnlyAfterAFailureAndOnDemand() =
+        runTest {
+            val session = asking(sdk = 29)
+            assertTrue("Android 10 beginnt mit WPA3", wifi.last.wpa3)
+            wifi.refuse()
+            runCurrent()
+
+            pass(600_000)
+            assertEquals("Ohne Knopfdruck kein zweiter Dialog", 1, wifi.requests.size)
+
+            session.retry()
+            runCurrent()
+            assertEquals(2, wifi.requests.size)
+            assertFalse(wifi.last.wpa3)
+        }
+
+    @Test
+    fun aNewerDeviceStartsWithWpa2() =
+        runTest {
+            asking(sdk = 30)
+
+            assertFalse(wifi.last.wpa3)
+        }
+
+    @Test
+    fun wifiOffIsSaidAtOnce() =
+        runTest {
+            wifi.enabled.value = false
+
+            val session = asking()
+
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.WIFI_OFF, admitted = false, canRetry = true),
+                session.state.value,
+            )
+            assertTrue(wifi.requests.isEmpty())
+        }
+
+    @Test
+    fun aSecondTapDoesNotAskTwice() =
+        runTest {
+            val session = asking()
+
+            session.join(target(), "Anna")
+            runCurrent()
+
+            assertEquals(1, wifi.requests.size)
+        }
+
+    @Test
+    fun aRunningSpaceOfOnesOwnBlocksTheJoin() =
+        runTest {
+            role.free = false
+
+            val session = asking()
+
+            assertEquals(GuestState.Ended(SPACE, GuestEnd.HOST_ACTIVE), session.state.value)
+            assertTrue(wifi.requests.isEmpty())
+        }
+
+    @Test
+    fun admittedMeansStoredAndJoined() =
+        runTest {
+            joined()
+
+            assertEquals("token", vault.stored?.token)
+            assertEquals("space-1", vault.stored?.spaceId)
+            assertEquals(1, wifi.open)
+        }
+
+    @Test
+    fun aFullSpaceIsShownWhileWaiting() =
+        runTest {
+            val session = waiting()
+
+            host.full?.invoke(true)
+
+            assertEquals(GuestState.Waiting(SPACE, full = true), session.state.value)
+        }
+
+    @Test
+    fun everyAnswerHasItsOwnEnd() =
+        runTest {
+            val cases =
+                mapOf(
+                    JoinResult.Rejected to GuestEnd.REJECTED,
+                    JoinResult.Expired to GuestEnd.REQUEST_EXPIRED,
+                    JoinResult.Withdrawn to GuestEnd.REQUEST_WITHDRAWN,
+                    JoinResult.SpaceEnded to GuestEnd.SPACE_ENDED,
+                )
+            val session = session()
+            for ((answer, reason) in cases) {
+                host.answer = CompletableDeferred(answer)
+                session.join(target(), "Anna")
+                runCurrent()
+                wifi.connect()
+                runCurrent()
+
+                assertEquals(GuestState.Ended(SPACE, reason), session.state.value)
+                assertEquals(0, wifi.open)
+                session.acknowledge()
+                assertEquals(GuestState.Idle, session.state.value)
+            }
+        }
+
+    @Test
+    fun aForeignKeyStopsWithItsOwnMessage() =
+        runTest {
+            host.joinFailure = SSLHandshakeException("x").apply { initCause(CertificateException("Fremd.")) }
+            val session = asking()
+
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Ended(SPACE, GuestEnd.WRONG_KEY), session.state.value)
+            assertEquals(0, wifi.open)
+        }
+
+    @Test
+    fun anOldCodeAsksForANewScan() =
+        runTest {
+            host.joinFailure = SpaceApiException(403, "invite_invalid")
+            val session = asking()
+
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Ended(SPACE, GuestEnd.CODE_INVALID), session.state.value)
+        }
+
+    @Test
+    fun cancelWithdrawsAndReleasesInEveryState() =
+        runTest {
+            val connecting = asking()
+            connecting.cancel()
+            runCurrent()
+            assertEquals(GuestState.Idle, connecting.state.value)
+            assertEquals(0, wifi.open)
+
+            val waiting = waiting()
+            waiting.cancel()
+            runCurrent()
+            assertEquals(GuestState.Idle, waiting.state.value)
+            assertEquals("Die Anfrage wird zurückgezogen", 1, host.cancelled)
+            assertEquals(0, wifi.open)
+
+            val failed = asking()
+            wifi.refuse()
+            runCurrent()
+            failed.cancel()
+            runCurrent()
+            assertEquals(GuestState.Idle, failed.state.value)
+
+            val lost = waiting()
+            wifi.enabled.value = false
+            wifi.lose()
+            runCurrent()
+            lost.cancel()
+            runCurrent()
+            wifi.enabled.value = true
+            pass(60_000)
+            assertEquals(GuestState.Idle, lost.state.value)
+            assertEquals(0, wifi.open)
+            assertEquals(0, role.held)
+            assertEquals("Nie zwei Anfragen zugleich", 1, wifi.mostOpen)
+        }
+
+    @Test
+    fun cancelWhileJoinedKeepsTheAccessAndLeaveDropsIt() =
+        runTest {
+            val session = joined()
+            session.cancel()
+            runCurrent()
+            assertEquals(0, wifi.open)
+            assertEquals("token", vault.stored?.token)
+
+            session.leave()
+            runCurrent()
+
+            assertNull(vault.stored)
+            assertEquals(GuestState.Idle, session.state.value)
+        }
+
+    @Test
+    fun leavingTellsTheHostAndReleasesTheNetwork() =
+        runTest {
+            val session = joined()
+
+            session.leave()
+            runCurrent()
+
+            assertEquals(1, host.leaves)
+            assertEquals(GuestState.Idle, session.state.value)
+            assertNull(vault.stored)
+            assertEquals(0, wifi.open)
+            assertEquals(0, role.held)
+        }
+
+    @Test
+    fun theHostIsOnlyAskedWhileTheGuestScreenIsShown() =
+        runTest {
+            val session = joined()
+            val before = host.calls
+
+            // Galerie oder Hintergrund: Die Gast-Ansicht ist nicht zu sehen.
+            pass(3_600_000)
+            assertEquals(before, host.calls)
+
+            session.setVisible(true)
+            pass(11_000)
+            assertEquals(before + 3, host.calls)
+
+            session.setVisible(false)
+            runCurrent()
+            val after = host.calls
+            pass(3_600_000)
+            assertEquals(after, host.calls)
+        }
+
+    @Test
+    fun removedAndEndedDropTheAccess() =
+        runTest {
+            for ((status, reason) in listOf(401 to GuestEnd.REMOVED, 410 to GuestEnd.SPACE_ENDED)) {
+                host.spaceFailure = null
+                host.answer = CompletableDeferred()
+                vault.stored = null
+                val session = joined()
+                host.spaceFailure = SpaceApiException(status, "x")
+
+                session.setVisible(true)
+                runCurrent()
+
+                assertEquals(GuestState.Ended(SPACE, reason), session.state.value)
+                assertNull(vault.stored)
+                assertEquals(0, wifi.open)
+            }
+        }
+
+    @Test
+    fun aLostNetworkSendsNothingMoreAndReleasesTheRequest() =
+        runTest {
+            joined()
+            val used = host.networks.last()
+            wifi.enabled.value = false
+
+            wifi.lose()
+            runCurrent()
+
+            assertEquals(0, wifi.open)
+            val refused = runCatching { used.open(URL("https://192.168.43.1:4443/api/v1/space")) }
+            assertEquals("Netz verloren.", refused.exceptionOrNull()?.message)
+        }
+
+    @Test
+    fun withWifiOffItWaitsAndThenAsksAnew() =
+        runTest {
+            val session = joined()
+            wifi.enabled.value = false
+            wifi.lose()
+            runCurrent()
+
+            pass(600_000)
+            assertEquals(GuestState.Reconnecting(SPACE, wifiOff = true, admitted = true), session.state.value)
+            assertEquals(1, wifi.requests.size)
+
+            wifi.enabled.value = true
+            pass(1_000)
+            assertEquals(2, wifi.requests.size)
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Joined(SPACE), session.state.value)
+            assertEquals("Ohne neue Zulassung", 1, host.joins)
+            assertEquals(1, host.mes)
+        }
+
+    @Test
+    fun aRequestIsOnlyMadeInTheForeground() =
+        runTest {
+            val session = joined()
+            session.setForeground(false)
+            wifi.lose()
+
+            pass(600_000)
+            assertEquals(1, wifi.requests.size)
+
+            session.setForeground(true)
+            pass(1_000)
+            assertEquals(2, wifi.requests.size)
+        }
+
+    @Test
+    fun outOfRangeItRetriesAFewTimesWithGrowingPauses() =
+        runTest {
+            val session = joined(sdk = 34)
+            wifi.lose()
+            runCurrent()
+
+            for ((index, pause) in listOf(1_000L, 5_000L, 15_000L, 30_000L).withIndex()) {
+                pass(pause - 1)
+                assertEquals(index + 1, wifi.requests.size)
+                pass(1)
+                assertEquals(index + 2, wifi.requests.size)
+                wifi.refuse()
+                runCurrent()
+            }
+            pass(600_000)
+
+            assertEquals(5, wifi.requests.size)
+            assertEquals(0, wifi.open)
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
+                session.state.value,
+            )
+        }
+
+    @Test
+    fun androidTenGetsOneDialogAndNoChain() =
+        runTest {
+            val session = joined(sdk = 29)
+            wifi.lose()
+            pass(1_000)
+            assertEquals(2, wifi.requests.size)
+            wifi.refuse()
+            pass(600_000)
+
+            assertEquals(2, wifi.requests.size)
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
+                session.state.value,
+            )
+        }
+
+    @Test
+    fun aRemovalDuringTheAbsenceIsReportedOnReturn() =
+        runTest {
+            val session = joined()
+            wifi.lose()
+            pass(1_000)
+            host.meFailure = SpaceApiException(401, "unauthorized")
+
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Ended(SPACE, GuestEnd.REMOVED), session.state.value)
+            assertNull(vault.stored)
+        }
+
+    @Test
+    fun aFreshScanWithAnInvalidTokenSimplyAsksAgain() =
+        runTest {
+            vault.stored = GuestMembership(FINGERPRINT, "space-0", SPACE, "old", Long.MAX_VALUE)
+            host.meFailure = SpaceApiException(401, "unauthorized")
+            val session = session()
+            session.join(target(), "Anna")
+            runCurrent()
+
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Waiting(SPACE), session.state.value)
+            assertNull(vault.stored)
+        }
+
+    @Test
+    fun aStoredTokenComesBackWithoutAskingAfterARestartOfTheApp() =
+        runTest {
+            vault.stored = GuestMembership(FINGERPRINT, "space-1", SPACE, "token", Long.MAX_VALUE)
+            val session = session()
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.SCAN_AGAIN, admitted = true, canRetry = false),
+                session.state.value,
+            )
+
+            session.join(target(), "Anna")
+            runCurrent()
+            wifi.connect()
+            runCurrent()
+
+            assertEquals(GuestState.Joined(SPACE), session.state.value)
+            assertEquals(0, host.joins)
+        }
+
+    @Test
+    fun aSilentHostIsReported() =
+        runTest {
+            host.answer = CompletableDeferred(JoinResult.ConnectionLost)
+            val session = asking()
+            host.joinFailure = IOException("still")
+
+            wifi.connect()
+            pass(10_000)
+
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.HOST_UNREACHABLE, admitted = false, canRetry = true),
+                session.state.value,
+            )
+            assertEquals(0, wifi.open)
+        }
+}

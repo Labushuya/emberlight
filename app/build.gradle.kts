@@ -69,6 +69,8 @@ dependencies {
     implementation(project(":share:server"))
     // Typen des Space für den Debug-Einstieg (src/devtools). Die Abhängigkeit von share:server ist nur implementation.
     implementation(project(":share:space"))
+    // Sitzung des Gasts: Hilt baut sie im Modul der Spaces, der Debug-Einstieg liest ihren Zustand.
+    implementation(project(":share:client"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)

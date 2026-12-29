@@ -30,6 +30,9 @@ internal sealed interface JoinOpen {
 internal sealed interface JoinStatus {
     data object Waiting : JoinStatus
 
+    /** Offen, aber das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
+    data object Full : JoinStatus
+
     data class Admitted(
         val participantId: ParticipantId,
         val displayName: String,
@@ -71,6 +74,7 @@ class JoinRequests internal constructor(
         var phase: Phase = Phase.PENDING,
         var admitted: JoinStatus.Admitted? = null,
         var collected: Boolean = false,
+        var full: Boolean = false,
     ) {
         val open: Boolean get() = phase == Phase.PENDING || phase == Phase.ADMITTING
     }
@@ -112,7 +116,7 @@ class JoinRequests internal constructor(
         entry.seen = nowMillis()
         return when (entry.phase) {
             Phase.PENDING, Phase.ADMITTING -> {
-                JoinStatus.Waiting
+                if (entry.full) JoinStatus.Full else JoinStatus.Waiting
             }
 
             Phase.ADMITTED -> {
@@ -151,8 +155,13 @@ class JoinRequests internal constructor(
 
     /** Das Zulassen ging nicht (Space voll, Fehler). Die Anfrage bleibt offen. */
     @Synchronized
-    internal fun release(key: String) {
-        entries[key]?.takeIf { it.phase == Phase.ADMITTING }?.phase = Phase.PENDING
+    internal fun release(
+        key: String,
+        full: Boolean = false,
+    ) {
+        val entry = entries[key]?.takeIf { it.phase == Phase.ADMITTING } ?: return
+        entry.phase = Phase.PENDING
+        entry.full = full
     }
 
     /** Liefert `false`, wenn die Anfrage inzwischen zurückgezogen oder verworfen ist. */

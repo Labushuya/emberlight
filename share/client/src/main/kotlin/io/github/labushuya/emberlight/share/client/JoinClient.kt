@@ -55,6 +55,7 @@ private data class StatusAnswer(
     val participantId: String? = null,
     val displayName: String? = null,
     val spaceId: String? = null,
+    val full: Boolean = false,
 )
 
 /** Fehlschläge in Folge, nach denen die Verbindung als weg gilt. */
@@ -89,8 +90,8 @@ class JoinClient(
     }
 
     /**
-     * Stellt die Anfrage und wartet. [onWaiting] läuft, sobald sie beim Gastgeber liegt. Ein Abbruch der Coroutine zieht
-     * sie zurück.
+     * Stellt die Anfrage und wartet. [onWaiting] läuft, sobald sie beim Gastgeber liegt, [onFull], wenn sich ändert, ob
+     * der Gastgeber wegen eines vollen Space nicht zulassen kann. Ein Abbruch der Coroutine zieht sie zurück.
      *
      * Wirft [SpaceApiException], wenn der Gastgeber die Anfrage gar nicht annimmt (`invite_invalid`, `name_invalid`,
      * `too_many_requests`), und [SSLException], wenn sein Schlüssel nicht zum Code passt.
@@ -98,6 +99,7 @@ class JoinClient(
     suspend fun join(
         inviteSecret: String,
         displayName: String,
+        onFull: (Boolean) -> Unit = {},
         onWaiting: () -> Unit = {},
     ): JoinResult {
         val ticket =
@@ -112,15 +114,19 @@ class JoinClient(
             }
         onWaiting()
         return try {
-            await(TicketBody(ticket))
+            await(TicketBody(ticket), onFull)
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) { sendCancel(TicketBody(ticket)) }
             throw cancelled
         }
     }
 
-    private suspend fun await(ticket: TicketBody): JoinResult {
+    private suspend fun await(
+        ticket: TicketBody,
+        onFull: (Boolean) -> Unit,
+    ): JoinResult {
         var failures = 0
+        var full = false
         while (true) {
             if (withdrawn) {
                 sendCancel(ticket)
@@ -136,6 +142,10 @@ class JoinClient(
                         checkNotNull(answer.displayName),
                         checkNotNull(answer.spaceId),
                     )
+                }
+                if (answer.full != full) {
+                    full = answer.full
+                    onFull(full)
                 }
             } catch (refused: SpaceApiException) {
                 outcomeOf(refused)?.let { return it }

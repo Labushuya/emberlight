@@ -49,6 +49,13 @@ internal fun Route.admissionRoutes(access: SpaceAccess) {
                 call.respondJson(HttpStatusCode.OK, JsonObject(mapOf("status" to JsonPrimitive("pending"))))
             }
 
+            JoinStatus.Full -> {
+                call.respondJson(
+                    HttpStatusCode.OK,
+                    JsonObject(mapOf("status" to JsonPrimitive("pending"), "full" to JsonPrimitive(true))),
+                )
+            }
+
             is JoinStatus.Admitted -> {
                 call.respondJson(
                     HttpStatusCode.Created,

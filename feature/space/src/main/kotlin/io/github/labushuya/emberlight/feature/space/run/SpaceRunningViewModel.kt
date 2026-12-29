@@ -47,7 +47,7 @@ data class SpaceRunningUiState(
     val resumeFailure: StartOutcome? = null,
     /** Aktive Teilnehmer, Gastgeber zuerst (ADR 0018). */
     val participants: List<ParticipantInfo> = emptyList(),
-    /** Beitrittsadresse mit Einladung, nur solange der Server läuft. */
+    /** Inhalt des QR-Codes (`#e2=`), nur solange der Server läuft. Geheim. */
     val invite: String? = null,
     /** Der Start dieses Space wartet auf den Nachlauf des vorigen (bis zu 60 s). Der Server läuft dann noch nicht. */
     val startQueued: Boolean = false,
@@ -171,22 +171,16 @@ class SpaceRunningViewModel
                 ) { state, participants, _, failure ->
                     state.copy(
                         participants = participants,
-                        invite = inviteFor(state.runState, id),
+                        invite =
+                            (state.runState as? RunState.Running)
+                                ?.takeIf { it.spaceId == id }
+                                ?.let { hostActions.inviteLink(it, participants) },
                         hotspotFailure = failure,
                     )
                 }
             return combine(session, hostActions.joinRequests(id), requestsFull) { state, requests, full ->
                 state.copy(requests = requests, requestsFull = full && requests.isNotEmpty())
             }
-        }
-
-        private fun inviteFor(
-            runState: RunState,
-            id: SpaceId,
-        ): String? {
-            val running = runState as? RunState.Running ?: return null
-            val secret = hostActions.currentInvite(id) ?: return null
-            return InviteLink.of(running.address.ipv4, running.port, secret)
         }
 
         /** Lässt eine Anfrage zu (ADR 0031). */

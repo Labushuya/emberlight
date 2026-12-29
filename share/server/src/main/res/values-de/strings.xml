@@ -31,4 +31,5 @@
         <item quantity="one">%d Anfrage wartet. Zum Ansehen tippen.</item>
         <item quantity="other">%d Anfragen warten. Zum Ansehen tippen.</item>
     </plurals>
+    <string name="space_server_guest_active">Du bist Gast in einem anderen Space. Verlasse ihn zuerst.</string>
 </resources>

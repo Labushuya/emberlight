@@ -1010,7 +1010,13 @@ internal class SpaceRunner(
             inviteRenewed = inviteRenewed,
             hotspot = checkNotNull(hotspot) { "Ohne Hotspot läuft kein Server." },
             hotspotRestarted = hotspotRestarted,
+            tlsPort = runningTlsPort(),
         )
+
+    private fun runningTlsPort(): Int? {
+        val server = (phase as? Phase.Running)?.opened?.server ?: return null
+        return (server.state.value as? ServerState.Running)?.tlsPort
+    }
 
     /** Bindet an die Adresse. Gelingt der alte Port nicht, nimmt der Server einen freien. Liefert `null` bei Misserfolg. */
     private suspend fun bind(

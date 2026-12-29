@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import io.github.labushuya.emberlight.share.server.ActiveSpaces
 import io.github.labushuya.emberlight.share.server.AdmitResult
 import io.github.labushuya.emberlight.share.server.PendingJoin
+import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.space.DeleteOutcome
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.ParticipantId
@@ -35,8 +36,10 @@ class SpaceHostActions
     constructor(
         private val vaults: SpaceVaults,
         private val inviteCipher: InviteSecretCipher,
+        keys: HostKeySource,
     ) {
         private val changes = MutableStateFlow(0)
+        private val hostInvite = HostInvite(keys)
 
         /** Zählt jede Änderung an Teilnehmern oder Einladung. Die Anzeige lädt dann neu. */
         fun changes(): StateFlow<Int> = changes.asStateFlow()
@@ -66,6 +69,18 @@ class SpaceHostActions
 
         /** Einladungsgeheimnis des laufenden Space, `null` wenn für diesen Space kein Server läuft. */
         fun currentInvite(spaceId: SpaceId): String? = runningFor(spaceId)?.inviteSecret
+
+        /**
+         * Inhalt des QR-Codes für den laufenden Space, `null` ohne Server oder ohne sicheren Zugang. Geheim.
+         */
+        fun inviteLink(
+            running: RunState.Running,
+            participants: List<ParticipantInfo>,
+        ): String? {
+            val secret = currentInvite(running.spaceId) ?: return null
+            val hostName = participants.firstOrNull { it.role == Role.HOST }?.displayName
+            return hostInvite.link(running, secret, hostName)
+        }
 
         suspend fun participants(spaceId: SpaceId): List<ParticipantInfo> = vaultFor(spaceId)?.participants().orEmpty()
 

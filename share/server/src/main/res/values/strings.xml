@@ -31,4 +31,5 @@
         <item quantity="one">%d request is waiting. Tap to view.</item>
         <item quantity="other">%d requests are waiting. Tap to view.</item>
     </plurals>
+    <string name="space_server_guest_active">You are a guest in another space. Leave it first.</string>
 </resources>

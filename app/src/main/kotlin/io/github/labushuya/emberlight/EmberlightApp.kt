@@ -63,6 +63,7 @@ import io.github.labushuya.emberlight.feature.gallery.viewer.ViewerImageSourceCo
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceDetail
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceEdit
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceExport
+import io.github.labushuya.emberlight.feature.space.navigateToSpaceJoin
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceRunning
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceSetup
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceTemplate
@@ -221,6 +222,7 @@ private fun AppNavHost(navController: NavHostController) {
             onEdit = { id -> navController.navigateToSpaceEdit(id) },
             onTemplate = { id -> navController.navigateToSpaceTemplate(id) },
             onExport = { id -> navController.navigateToSpaceExport(id) },
+            onJoin = { navController.navigateToSpaceJoin() },
             onStart = { id -> navController.navigateToSpaceSetup(id, startMode = true) },
             onSetup = { id -> navController.navigateToSpaceSetup(id) },
             onOpenRunning = { id -> navController.navigateToSpaceRunning(id) },

@@ -1,11 +1,5 @@
 package io.github.labushuya.emberlight.feature.space.run
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -40,8 +32,8 @@ import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.Role as ParticipantRole
 
 /**
- * Einladung des laufenden Space: QR-Code, Link als Text, Teilen und Kopieren, Erneuern (ADR 0018). Solange der Block steht,
- * bleibt der Bildschirm an und hell.
+ * Einladung des laufenden Space: der QR-Code für emberlight und Erneuern (ADR 0018, ADR 0032). Kein Link und keine
+ * Zugangsdaten als Text. Solange der Block steht, bleibt der Bildschirm an und hell.
  */
 @Composable
 internal fun InviteSection(
@@ -52,7 +44,6 @@ internal fun InviteSection(
     onAcknowledgeInvite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     KeepScreenBrightWhileShown()
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -85,55 +76,18 @@ internal fun InviteSection(
             InviteQrImage(content = link, modifier = Modifier.fillMaxWidth(QR_WIDTH_FRACTION))
         }
         Spacer(Modifier.height(12.dp))
-        SelectionContainer {
-            Text(
-                text = link,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         Text(
             text = stringResource(R.string.space_invite_hint),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(4.dp))
-        GuestPageHint()
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { shareLink(context, link) },
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.space_invite_share)) }
-            OutlinedButton(
-                onClick = { copyLink(context, link) },
-                modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.space_invite_copy)) }
-        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onRotate, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.space_invite_rotate))
         }
     }
-}
-
-/**
- * Hinweis zu den mobilen Daten beim Code für WLAN und Einladung. Eine Seite, die nicht lädt, kann nichts erklären, deshalb
- * steht er beim Gastgeber.
- */
-@Composable
-internal fun GuestPageHint() {
-    Text(
-        text = stringResource(R.string.space_guest_page_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 /** Teilnehmerliste mit Gastgeber-Kennzeichen. Entfernen nur bei Gästen (ADR 0018). */
@@ -277,24 +231,3 @@ internal fun RotateInviteDialog(
 }
 
 private const val QR_WIDTH_FRACTION = 0.8f
-
-private fun shareLink(
-    context: Context,
-    link: String,
-) {
-    val send =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, link)
-        }
-    context.startActivity(Intent.createChooser(send, null))
-}
-
-private fun copyLink(
-    context: Context,
-    link: String,
-) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.space_invite_title), link))
-    Toast.makeText(context, R.string.space_invite_copied, Toast.LENGTH_SHORT).show()
-}

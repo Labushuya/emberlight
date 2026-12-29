@@ -157,8 +157,15 @@ class SpaceServerService : Service() {
         val spaceId = intent.getStringExtra(EXTRA_SPACE_ID)?.let(::SpaceId) ?: SpaceId.generate()
         val port = intent.getIntExtra(EXTRA_PORT, 0)
         val resume = intent.getBooleanExtra(EXTRA_RESUME, false)
+        // Auch Starts, die nicht aus der Oberfläche kommen, gehen durch die Sperre Gastgeber oder Gast.
+        if (!DeviceRole.beginHostStart(this)) {
+            postAlert(getString(R.string.space_server_guest_active))
+            if (runState.value is RunState.Idle) stopSelf(startId)
+            return START_STICKY
+        }
         hotspotFailureFlow.value = null
         runner.submit(RunCommand.Start(spaceId, port, resume))
+        DeviceRole.endHostStart()
         return START_STICKY
     }
 

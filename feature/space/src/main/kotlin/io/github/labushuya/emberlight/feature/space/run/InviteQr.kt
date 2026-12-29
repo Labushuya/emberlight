@@ -22,18 +22,6 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import io.github.labushuya.emberlight.feature.space.R
 
-/**
- * Adresse des Beitritts (ADR 0018): `http://<ip>:<port>/#i=<einladung>`. Das Geheimnis steht nur im Fragment, und der
- * Browser schickt das Fragment nie an den Server.
- */
-internal object InviteLink {
-    fun of(
-        ipv4: String,
-        port: Int,
-        secret: String,
-    ): String = "http://$ipv4:$port/#i=$secret"
-}
-
 /** QR-Code für den Beitritt: Fehlerkorrektur M, Ruhezone von vier Modulen (ADR 0018). */
 internal object InviteQr {
     /** Ruhezone in Modulen, nach QR-Standard vier. */
