@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Titelbilder im Space-Speicher (Paket 3.2). Die Bereinigung beim Serverstart darf sie nie entfernen, und das Löschen
@@ -27,6 +28,15 @@ class SpaceStorageCoversTest {
         assertEquals("cover-$hash", storage.coverPath(hash).fileName.toString())
         val rejected = runCatching { storage.coverPath("ABC") }
         assertTrue(rejected.isFailure)
+    }
+
+    @Test
+    fun aSpaceDirectoryThatVanishesWhileOpeningMakesTheCoverMissing() {
+        // Die Ansicht sucht das Titelbild, während der Speicher des Space gelöscht wird.
+        val storage = SpaceStorage(folder.newFolder("spaces"), SpaceId.generate()) { Files.deleteIfExists(it) }
+
+        assertFalse(Files.exists(storage.coverPath(hash)))
+        assertEquals(0, storage.deleteCoversExcept(emptySet()))
     }
 
     @Test

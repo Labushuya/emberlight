@@ -26,20 +26,22 @@ class UnsafeStoragePathException(
  * Dateien und Ordner können jederzeit verschwinden, weil parallel ein Medium, ein Teilnehmer oder der Space gelöscht
  * wird. Zwischen einer Prüfung und dem Zugriff gilt das als „nicht vorhanden“, nie als Fehler.
  */
-class SpaceStorage(
+class SpaceStorage internal constructor(
     spacesDir: File,
     val spaceId: SpaceId,
+    /** Nur für Tests: läuft unmittelbar vor dem Auflösen eines Pfads und erzwingt so die Reihenfolge eines Wettlaufs. */
+    internal var beforeRealPath: (Path) -> Unit,
 ) {
+    constructor(spacesDir: File, spaceId: SpaceId) : this(spacesDir, spaceId, {})
+
     private val base: Path = spacesDir.toPath().toAbsolutePath().normalize()
     private val directory: Path = base.resolve(spaceId.value)
     private val realRoot: Path
 
-    /** Nur für Tests: läuft unmittelbar vor dem Auflösen eines Pfads und erzwingt so die Reihenfolge eines Wettlaufs. */
-    internal var beforeRealPath: (Path) -> Unit = {}
-
     init {
         Files.createDirectories(directory)
         rejectSymlinks(directory)
+        beforeRealPath(directory)
         realRoot = directory.toRealPath()
     }
 
