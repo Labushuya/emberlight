@@ -69,6 +69,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
+/**
+ * Länger als das Lesezeitlimit des Clients (30 s): Auf dem JDK endet eine laufende Anfrage beim Trennen nicht immer
+ * sofort, auf dem CI-Runner lief ein Warten von 10 s schon einmal ab.
+ */
+private const val SESSION_TIMEOUT_MILLIS = 40_000L
+
 private const val MIB = 1024 * 1024
 
 /**
@@ -259,7 +265,7 @@ class GuestSessionServerTest {
     private fun onSession(block: GuestSession.() -> Unit) = runBlocking { withContext(dispatcher) { session.block() } }
 
     private fun await(expected: (GuestState) -> Boolean): GuestState =
-        runBlocking { withTimeout(20_000) { session.state.first(expected) } }
+        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { session.state.first(expected) } }
 
     private fun awaitEnd(reason: GuestEnd) =
         assertEquals(
@@ -377,7 +383,7 @@ class GuestSessionServerTest {
 
         wifi.emit(WifiEvent.Lost)
         runBlocking {
-            withTimeout(10_000) {
+            withTimeout(SESSION_TIMEOUT_MILLIS) {
                 while (wifi.requests.get() < 2) delay(20)
             }
         }
@@ -543,7 +549,7 @@ class GuestSessionServerTest {
     private fun loseAndReturn() {
         val before = wifi.requests.get()
         wifi.emit(WifiEvent.Lost)
-        runBlocking { withTimeout(10_000) { while (wifi.requests.get() == before) delay(10) } }
+        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { while (wifi.requests.get() == before) delay(10) } }
     }
 
     @Test
@@ -825,7 +831,8 @@ class GuestSessionServerTest {
         closure.markClosed()
 
         awaitEnd(GuestEnd.SPACE_ENDED)
-        assertNull(session.content.value)
+        // Der Test liest aus einem anderen Thread: Der Inhalt fällt erst kurz nach dem gemeldeten Ende weg.
+        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { session.content.first { it == null } } }
         assertNull(stored.membership)
     }
 
