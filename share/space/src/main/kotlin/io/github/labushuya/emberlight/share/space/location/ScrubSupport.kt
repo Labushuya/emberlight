@@ -442,6 +442,72 @@ internal class ScrubPass private constructor(
 }
 
 /**
+ * Regex-Suche über Bytes (ISO 8859-1), ohne jedes Fenster in Text zu wandeln. Geprüft wird nur an Stellen, an denen ein
+ * Treffer beginnen kann: Vorzeichen vor einer Ziffer für Koordinaten nach ISO 6709, sonst die Anfänge `la`, `lo`, `gp`
+ * und `ex` ohne Groß-/Kleinschreibung. Jede Alternative der übergebenen Muster muss so beginnen. Das Ergebnis gleicht
+ * `containsMatchIn` bzw. `findAll` über den ganzen Text.
+ */
+internal object LocationCandidates {
+    private class Latin1(
+        private val bytes: ByteArray,
+        override val length: Int,
+    ) : CharSequence {
+        override fun get(index: Int): Char = (bytes[index].toInt() and 0xFF).toChar()
+
+        override fun subSequence(
+            startIndex: Int,
+            endIndex: Int,
+        ): CharSequence = String(bytes, startIndex, endIndex - startIndex, Charsets.ISO_8859_1)
+
+        override fun toString(): String = String(bytes, 0, length, Charsets.ISO_8859_1)
+    }
+
+    /**
+     * `true`, wenn in den ersten [length] Bytes ein Treffer von [coordinates] oder [property] liegt. Mit
+     * [needsDigitInGroup] zählt ein Treffer von [property] nur, wenn dessen erste Gruppe eine Ziffer enthält.
+     */
+    fun find(
+        bytes: ByteArray,
+        length: Int,
+        coordinates: Regex,
+        property: Regex,
+        needsDigitInGroup: Boolean,
+    ): Boolean {
+        val text = Latin1(bytes, length)
+        val coordinate = coordinates.toPattern().matcher(text)
+        val named = property.toPattern().matcher(text)
+        // Wie `findAll`: Die Suche nach dem nächsten Treffer beginnt hinter dem letzten.
+        var namedFrom = 0
+        for (i in 0 until length - 1) {
+            val first = bytes[i].toInt()
+            val second = bytes[i + 1].toInt()
+            if (first == '+'.code || first == '-'.code) {
+                if (second >= '0'.code && second <= '9'.code && coordinate.region(i, length).lookingAt()) return true
+                continue
+            }
+            if (i < namedFrom || !startsName(first or LOWER_CASE, second or LOWER_CASE)) continue
+            if (!named.region(i, length).lookingAt()) continue
+            if (!needsDigitInGroup || (named.start(1) until named.end(1)).any { text[it].isDigit() }) return true
+            namedFrom = named.end()
+        }
+        return false
+    }
+
+    private const val LOWER_CASE = 0x20
+
+    private fun startsName(
+        first: Int,
+        second: Int,
+    ): Boolean =
+        when (first) {
+            'l'.code -> second == 'a'.code || second == 'o'.code
+            'g'.code -> second == 'p'.code
+            'e'.code -> second == 'x'.code
+            else -> false
+        }
+}
+
+/**
  * Textsuche nach Standort-Resten im Byte-Strom. Erkennt ISO-6709-Koordinaten und nicht geleerte GPS-Eigenschaften
  * (ADR 0015, Prüfung danach). Streamend, ohne den Bereich komplett zu laden.
  */
@@ -459,9 +525,15 @@ internal object LocationText {
         )
 
     /** Prüft einen Text. Ein GPS-Eigenschaft zählt nur, wenn ihr Wert eine Ziffer enthält. */
-    fun containsIn(text: String): Boolean =
-        iso6709.containsMatchIn(text) ||
-            gpsProperty.findAll(text).any { match -> match.groupValues[1].any { it.isDigit() } }
+    fun containsIn(text: String): Boolean {
+        val bytes = text.toByteArray(Charsets.ISO_8859_1)
+        return containsIn(bytes, bytes.size)
+    }
+
+    private fun containsIn(
+        bytes: ByteArray,
+        length: Int,
+    ): Boolean = LocationCandidates.find(bytes, length, iso6709, gpsProperty, needsDigitInGroup = true)
 
     /** Prüft den Bereich [start, end) des Speichers in Fenstern. */
     fun containsIn(
@@ -473,8 +545,7 @@ internal object LocationText {
         while (true) {
             val count = minOf(WINDOW.toLong(), end - pos).toInt()
             if (count <= 0) return false
-            val window = String(store.read(pos, count), Charsets.ISO_8859_1)
-            if (containsIn(window)) return true
+            if (containsIn(store.read(pos, count), count)) return true
             if (pos + count >= end) return false
             pos += WINDOW - OVERLAP
         }
@@ -489,14 +560,18 @@ internal object LocationText {
         digest: MessageDigest?,
     ): Boolean {
         var pos = 0L
-        var carry = ""
+        // Ein Puffer für alle Fenster: vorn die letzten Bytes des vorigen Fensters, dahinter das nächste Stück.
+        val window = ByteArray(OVERLAP + WINDOW)
+        var carried = 0
         while (pos < store.length) {
             val count = minOf(WINDOW.toLong(), store.length - pos).toInt()
             val bytes = store.read(pos, count)
             digest?.update(bytes)
-            val window = carry + String(bytes, Charsets.ISO_8859_1)
-            if (containsIn(window)) return true
-            carry = window.takeLast(OVERLAP)
+            bytes.copyInto(window, carried)
+            val length = carried + count
+            if (containsIn(window, length)) return true
+            carried = minOf(OVERLAP, length)
+            window.copyInto(window, 0, length - carried, length)
             pos += count
         }
         return false

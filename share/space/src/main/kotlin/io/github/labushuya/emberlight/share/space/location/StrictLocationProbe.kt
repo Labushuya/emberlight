@@ -66,8 +66,9 @@ internal object StrictLocationProbe {
                     }
                 }
             }
-            val text = String(bytes, Charsets.ISO_8859_1)
-            if (ISO_6709.containsMatchIn(text) || GPS_VALUE.containsMatchIn(text)) found += "location_text"
+            if (LocationCandidates.find(bytes, count, ISO_6709, GPS_VALUE, needsDigitInGroup = false)) {
+                found += "location_text"
+            }
             if (last) break
             pos += count - OVERLAP
         }
