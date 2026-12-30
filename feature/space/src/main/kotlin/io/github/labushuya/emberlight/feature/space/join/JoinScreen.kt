@@ -64,6 +64,7 @@ import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceViewModel
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.space.participants.ParticipantName
 
 private const val LAST_SDK_DIALOG_EVERY_TIME = 29
 private const val SDK_LOCAL_NETWORK = 37
@@ -328,9 +329,20 @@ private fun ColumnScope.PreviewContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(16.dp))
+    // Dieselbe Regel wie beim Gastgeber, damit er den Namen nicht erst nach dem WLAN-Aufbau ablehnt.
+    val checked = ParticipantName.normalize(name)
+    val problem =
+        when ((checked as? ParticipantName.Result.Invalid)?.reason) {
+            ParticipantName.Reason.TOO_LONG -> R.string.space_join_name_too_long
+            ParticipantName.Reason.FORBIDDEN_CHARACTER -> R.string.space_join_name_forbidden
+            ParticipantName.Reason.EMPTY, null -> null
+        }
+    val supporting: (@Composable () -> Unit)? = problem?.let { { Text(stringResource(it)) } }
     OutlinedTextField(
         value = name,
         onValueChange = { name = it.take(NAME_MAX_CHARS) },
+        isError = problem != null,
+        supportingText = supporting,
         label = { Text(stringResource(R.string.space_join_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
@@ -342,7 +354,7 @@ private fun ColumnScope.PreviewContent(
     Spacer(Modifier.height(16.dp))
     Button(
         onClick = { actions.onJoin(invitation, name) },
-        enabled = name.isNotBlank(),
+        enabled = checked is ParticipantName.Result.Valid,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.space_join_action))

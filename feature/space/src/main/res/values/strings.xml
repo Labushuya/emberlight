@@ -499,6 +499,8 @@
     <string name="space_join_code_expired">This code has expired.</string>
     <string name="space_join_until">Runs until %1$s</string>
     <string name="space_join_name">Your name</string>
+    <string name="space_join_name_too_long">24 characters at most.</string>
+    <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
     <string name="space_join_action">Join</string>
     <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
     <string name="space_join_dialog_again">If nothing happens, tap again.</string>

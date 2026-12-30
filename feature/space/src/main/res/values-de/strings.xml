@@ -503,6 +503,8 @@
     <string name="space_join_code_expired">Dieser Code ist abgelaufen.</string>
     <string name="space_join_until">Läuft bis %1$s</string>
     <string name="space_join_name">Dein Name</string>
+    <string name="space_join_name_too_long">Höchstens 24 Zeichen.</string>
+    <string name="space_join_name_forbidden">Nur Buchstaben, Ziffern, Leerzeichen und - _ . \'</string>
     <string name="space_join_action">Beitreten</string>
     <string name="space_join_dialog_hint">Android fragt nach dem Netz. Tippe dort auf „Verbinden“.</string>
     <string name="space_join_dialog_again">Passiert nichts, tippe noch einmal.</string>
