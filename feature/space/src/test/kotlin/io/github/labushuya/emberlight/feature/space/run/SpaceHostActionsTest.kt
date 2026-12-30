@@ -188,7 +188,7 @@ class SpaceHostActionsTest {
     @Test
     fun rotatingTheInviteReplacesTheOldCodeAndKeepsJoinedGuests() {
         val old = runBlocking { vault.ensureInvite().secret }
-        val joined = runBlocking { vault.join(old, "Ben") } as JoinOutcome.Joined
+        val joined = runBlocking { vault.admit("Ben") } as JoinOutcome.Joined
         val before = actions.changes().value
 
         val fresh = runBlocking { actions.rotateInvite(space) }
@@ -196,8 +196,8 @@ class SpaceHostActionsTest {
         assertFalse(fresh == old)
         assertEquals(before + 1, actions.changes().value)
         assertEquals(Secrets.hashHex(fresh), runBlocking { database.spaces().find(space.value) }?.inviteHash)
-        assertEquals(JoinOutcome.InviteInvalid, runBlocking { vault.join(old, "Clara") })
-        assertTrue(runBlocking { vault.join(fresh, "Clara") } is JoinOutcome.Joined)
+        assertFalse(runBlocking { vault.inviteMatches(old) })
+        assertTrue(runBlocking { vault.inviteMatches(fresh) })
         assertTrue(runBlocking { vault.credentials() }.any { it.participantId == joined.participantId })
     }
 

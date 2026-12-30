@@ -26,16 +26,15 @@ class HostInviteTest {
 
     private fun running(
         passphrase: String = "testpass-123456",
-        tlsPort: Int? = 4443,
+        port: Int = 4443,
     ) = RunState.Running(
         spaceId = SpaceId.generate(),
         spaceName = "Grillabend",
-        port = 8787,
+        port = port,
         address = HotspotAddress("ap0", "192.168.43.1", 24),
         startedAtMillis = 0L,
         expiresAtMillis = System.currentTimeMillis() + 3_600_000,
         hotspot = HotspotCredentials("AndroidShare_0000", passphrase, HotspotEncryption.WPA2_WPA3),
-        tlsPort = tlsPort,
     )
 
     private fun read(link: String?) = readScan(checkNotNull(link)) as ScanResult.Invitation
@@ -50,7 +49,7 @@ class HostInviteTest {
         assertEquals("testpass-123456", target.passphrase)
         assertEquals(WifiSecurity.TRANSITION, target.security)
         assertEquals("192.168.43.1", target.host)
-        assertEquals("Der TLS-Port, nicht der für Browser", 4443, target.port)
+        assertEquals(4443, target.port)
         assertEquals(secret, target.inviteSecret)
         assertEquals("Grillabend", target.spaceName)
         assertEquals(hostFingerprint(testHostKeyPair.public), target.fingerprint)
@@ -69,12 +68,12 @@ class HostInviteTest {
             first,
             invite.link(state.copy(hotspot = running("neu-98765432").hotspot), secret, "Lena"),
         )
-        assertNotEquals("Neuer TLS-Port", first, invite.link(state.copy(tlsPort = 4444), secret, "Lena"))
+        assertNotEquals("Neuer Port", first, invite.link(state.copy(port = 4444), secret, "Lena"))
         assertNotEquals("Neues Geheimnis", first, invite.link(state, Secrets.generate(), "Lena"))
     }
 
     @Test
-    fun withoutSecureAccessThereIsNoCode() {
-        assertNull(invite.link(running(tlsPort = null), secret, "Lena"))
+    fun withoutAFixedEndThereIsNoCode() {
+        assertNull(invite.link(running().copy(expiresAtMillis = null), secret, "Lena"))
     }
 }

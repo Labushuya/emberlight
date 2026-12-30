@@ -77,7 +77,7 @@ class SpacesDatabaseMigrationToVersionFiveTest {
                     FakeInviteSecretCipher(),
                 )
             val secret = vault.ensureInvite().secret
-            val outcome = vault.join(secret, "Neu")
+            val outcome = vault.admit("Neu")
             assertTrue("Erwartet Joined, war $outcome", outcome is JoinOutcome.Joined)
             assertTrue(Secrets.isWellFormed(secret))
             // Der Altbestand hat keinen Space-Bezug (Platzhalter), gezählt wird nur der neue Gast.

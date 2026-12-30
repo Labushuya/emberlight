@@ -62,10 +62,6 @@ object NetworkIsolationGuard {
             "inner.connect(InetSocketAddress(LOOPBACK, innerPort)",
         )
 
-    /** Die Gäste-Seite lädt und sendet nur relativ zum Gastgeber. */
-    val FORBIDDEN_ASSET_TOKENS: List<String> =
-        listOf("http://", "https://", "ws://", "wss://", "sendBeacon", "src=\"//", "url(//")
-
     private val FORBIDDEN_MODULES: List<Pair<String, String>> =
         listOf(
             "com.squareup.okhttp3" to "",

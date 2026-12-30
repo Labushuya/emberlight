@@ -2,14 +2,15 @@ package io.github.labushuya.emberlight.share.server
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpaceLimits
 import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
-import io.github.labushuya.emberlight.share.space.management.SpaceAccentPalette
 import io.github.labushuya.emberlight.share.space.participants.ParticipantRoster
+import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
 import io.github.labushuya.emberlight.share.space.participants.Secrets
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
@@ -45,9 +46,8 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 
 /**
- * Beitritt, `/me` und die Gastgeber-Routen über die Ktor-Testumgebung mit echter Datenbank (ADR 0018). Die
- * Drosselung läuft
- * mit fester Uhr, keine echten Wartezeiten.
+ * Beitritt mit Zulassung, `/me` und Entfernen über die Ktor-Testumgebung mit echter Datenbank (ADR 0018, ADR 0031). Die
+ * Drosselung läuft mit fester Uhr, keine echten Wartezeiten.
  */
 @RunWith(RobolectricTestRunner::class)
 class JoinApiTest {
@@ -106,7 +106,6 @@ class JoinApiTest {
                 live = LiveAuthorizer(runBlocking { vault.credentials() }),
                 uploads = ActiveUploads(),
                 invite = invite,
-                hostToken = hostToken,
             )
     }
 
@@ -148,13 +147,6 @@ class JoinApiTest {
             )
         }
 
-    private suspend fun HttpClient.preview(secret: String): HttpResponse =
-        post("/api/v1/join/preview") {
-            header(HttpHeaders.Host, "localhost")
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject { put("inviteSecret", secret) }.toString())
-        }
-
     private suspend fun HttpClient.api(
         method: String,
         path: String,
@@ -175,11 +167,23 @@ class JoinApiTest {
     private suspend fun json(response: HttpResponse): JsonObject =
         Json.parseToJsonElement(response.bodyAsText()).jsonObject
 
-    /** Tritt bei und liefert die Antwort-Daten. */
+    /** Fragt an, lässt als Gastgeber zu und liefert die Antwort, die der Gast abholt. */
     private suspend fun HttpClient.joinOk(name: String): JsonObject {
-        val response = join(currentInvite(), name)
-        assertEquals(HttpStatusCode.Created, response.status)
-        return json(response)
+        val asked = join(currentInvite(), name)
+        assertEquals(HttpStatusCode.Accepted, asked.status)
+        val ticket = json(asked).getValue("requestId").jsonPrimitive.content
+        val request =
+            access.joinRequests.pending.value
+                .single { it.name == name }
+        assertEquals(AdmitResult.ADMITTED, access.admit(request.key))
+        val answer =
+            post("/api/v1/join/status") {
+                header(HttpHeaders.Host, "localhost")
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("requestId", ticket) }.toString())
+            }
+        assertEquals(HttpStatusCode.Created, answer.status)
+        return json(answer)
     }
 
     private fun currentInvite(): String = access.inviteSecret
@@ -192,7 +196,6 @@ class JoinApiTest {
             val body = client.joinOk("Anna")
 
             assertEquals("Anna", body.getValue("displayName").jsonPrimitive.content)
-            assertEquals("GUEST", body.getValue("role").jsonPrimitive.content)
             assertEquals(spaceId.value, body.getValue("spaceId").jsonPrimitive.content)
             val token = body.getValue("token").jsonPrimitive.content
             assertTrue(Secrets.isWellFormed(token))
@@ -200,6 +203,7 @@ class JoinApiTest {
             val me = client.api("GET", "/api/v1/me", token)
             assertEquals(HttpStatusCode.OK, me.status)
             assertEquals("Anna", json(me).getValue("displayName").jsonPrimitive.content)
+            assertEquals("GUEST", json(me).getValue("role").jsonPrimitive.content)
         }
 
     @Test
@@ -234,7 +238,7 @@ class JoinApiTest {
             assertTrue(blocked.headers[HttpHeaders.RetryAfter]!!.toLong() > 0)
 
             clock = JoinLimiter.WINDOW_MILLIS
-            assertEquals(HttpStatusCode.Created, client.join(currentInvite(), "Anna").status)
+            assertEquals(HttpStatusCode.Accepted, client.join(currentInvite(), "Anna").status)
         }
 
     @Test
@@ -262,17 +266,15 @@ class JoinApiTest {
         }
 
     @Test
-    fun takenNameIsConflictWithASuggestionAndKeepsTheFirstGuest() =
+    fun aTakenNameGetsANumberAtTheAdmissionAndKeepsTheFirstGuest() =
         testApplication {
             install()
             client.joinOk("Anna")
 
-            val response = client.join(currentInvite(), "ANNA")
+            client.joinOk("ANNA")
 
-            assertEquals(HttpStatusCode.Conflict, response.status)
-            val body = json(response)
-            assertEquals("name_taken", body.getValue("error").jsonPrimitive.content)
-            assertEquals("ANNA 2", body.getValue("suggestion").jsonPrimitive.content)
+            val names = runBlocking { access.vault.participants() }.map { it.displayName }
+            assertTrue(names.toString(), "Anna" in names && "ANNA 2" in names)
         }
 
     @Test
@@ -280,20 +282,21 @@ class JoinApiTest {
         testApplication {
             install()
             val oldInvite = currentInvite()
-            val anna = client.joinOk("Anna")
-            val annaToken = anna.getValue("token").jsonPrimitive.content
+            val annaToken =
+                client
+                    .joinOk("Anna")
+                    .getValue("token")
+                    .jsonPrimitive.content
 
-            val rotated = client.api("POST", "/api/v1/invite/rotate", hostToken)
-            assertEquals(HttpStatusCode.OK, rotated.status)
-            val fresh = json(rotated).getValue("invite").jsonPrimitive.content
+            runBlocking { access.rotateInvite() }
 
             assertEquals(HttpStatusCode.Forbidden, client.join(oldInvite, "Ben").status)
-            assertEquals(HttpStatusCode.Created, client.join(fresh, "Ben").status)
+            assertEquals(HttpStatusCode.Accepted, client.join(currentInvite(), "Ben").status)
             assertEquals(HttpStatusCode.OK, client.api("GET", "/api/v1/me", annaToken).status)
         }
 
     @Test
-    fun guestMayNotListParticipantsOrRotateTheInvite() =
+    fun participantsAndInviteCannotBeManagedOverTheNetwork() =
         testApplication {
             install()
             val guest =
@@ -302,12 +305,14 @@ class JoinApiTest {
                     .getValue("token")
                     .jsonPrimitive.content
 
-            assertEquals(HttpStatusCode.Forbidden, client.api("GET", "/api/v1/participants", guest).status)
-            assertEquals(HttpStatusCode.Forbidden, client.api("POST", "/api/v1/invite/rotate", guest).status)
+            for (token in listOf(guest, hostToken)) {
+                assertEquals(HttpStatusCode.NotFound, client.api("GET", "/api/v1/participants", token).status)
+                assertEquals(HttpStatusCode.NotFound, client.api("POST", "/api/v1/invite/rotate", token).status)
+            }
         }
 
     @Test
-    fun hostListsParticipantsAndTheGuestLeavesWithDeleteMe() =
+    fun theGuestLeavesWithDeleteMe() =
         testApplication {
             install()
             val guest =
@@ -315,12 +320,11 @@ class JoinApiTest {
                     .joinOk("Anna")
                     .getValue("token")
                     .jsonPrimitive.content
-
-            val list = json(client.api("GET", "/api/v1/participants", hostToken))
-            assertEquals(2, list.getValue("items").jsonArray.size)
+            assertEquals(2, runBlocking { access.vault.participants() }.size)
 
             assertEquals(HttpStatusCode.NoContent, client.api("DELETE", "/api/v1/me", guest).status)
             assertEquals(HttpStatusCode.Unauthorized, client.api("GET", "/api/v1/me", guest).status)
+            assertEquals(1, runBlocking { access.vault.participants() }.size)
         }
 
     @Test
@@ -331,10 +335,23 @@ class JoinApiTest {
 
             assertEquals(HttpStatusCode.Forbidden, client.api("DELETE", "/api/v1/me", hostToken).status)
             assertEquals(
-                HttpStatusCode.Forbidden,
-                client.api("DELETE", "/api/v1/participants/${hostId.value}", hostToken).status,
+                RemoveOutcome.HostCannotBeRemoved,
+                runBlocking { access.removeGuest(hostId, deleteUploads = false) },
             )
         }
+
+    /** Lädt als [token] ein Bild hoch. */
+    private suspend fun HttpClient.upload(token: String): HttpResponse =
+        post("/api/v1/media") {
+            header(HttpHeaders.Host, "localhost")
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header("X-Emberlight-Filename", "bild.jpg")
+            contentType(ContentType.Application.OctetStream)
+            setBody(MediaFixtures.jpeg(300))
+        }
+
+    private fun guestId(joined: JsonObject) =
+        checkNotNull(ParticipantId.parse(joined.getValue("participantId").jsonPrimitive.content))
 
     @Test
     fun removingAGuestKeepsItsUploadsMarkedAsRemoved() =
@@ -342,20 +359,11 @@ class JoinApiTest {
             install()
             val guest = client.joinOk("Anna")
             val token = guest.getValue("token").jsonPrimitive.content
-            val upload =
-                client.post("/api/v1/media") {
-                    header(HttpHeaders.Host, "localhost")
-                    header(HttpHeaders.Authorization, "Bearer $token")
-                    header("X-Emberlight-Filename", "bild.jpg")
-                    contentType(ContentType.Application.OctetStream)
-                    setBody(MediaFixtures.jpeg(300))
-                }
-            assertEquals(HttpStatusCode.Created, upload.status)
-            val guestId = guest.getValue("participantId").jsonPrimitive.content
+            assertEquals(HttpStatusCode.Created, client.upload(token).status)
 
-            val removed = client.api("DELETE", "/api/v1/participants/$guestId?deleteUploads=false", hostToken)
+            val removed = runBlocking { access.removeGuest(guestId(guest), deleteUploads = false) }
 
-            assertEquals(HttpStatusCode.NoContent, removed.status)
+            assertEquals(RemoveOutcome.Removed, removed)
             val items = json(client.api("GET", "/api/v1/media", hostToken)).getValue("items").jsonArray
             assertEquals(1, items.size)
             assertEquals(
@@ -374,17 +382,9 @@ class JoinApiTest {
         testApplication {
             install()
             val guest = client.joinOk("Anna")
-            val token = guest.getValue("token").jsonPrimitive.content
-            client.post("/api/v1/media") {
-                header(HttpHeaders.Host, "localhost")
-                header(HttpHeaders.Authorization, "Bearer $token")
-                header("X-Emberlight-Filename", "bild.jpg")
-                contentType(ContentType.Application.OctetStream)
-                setBody(MediaFixtures.jpeg(300))
-            }
-            val guestId = guest.getValue("participantId").jsonPrimitive.content
+            client.upload(guest.getValue("token").jsonPrimitive.content)
 
-            client.api("DELETE", "/api/v1/participants/$guestId?deleteUploads=true", hostToken)
+            runBlocking { access.removeGuest(guestId(guest), deleteUploads = true) }
 
             assertEquals(0, json(client.api("GET", "/api/v1/media", hostToken)).getValue("items").jsonArray.size)
         }
@@ -393,12 +393,15 @@ class JoinApiTest {
     fun aFullSpaceRefusesTheFiftyFirstParticipant() =
         testApplication {
             install()
-            repeat(ParticipantRoster.MAX_PARTICIPANTS - 1) { index -> client.joinOk("Gast ${index + 1}") }
+            runBlocking { repeat(ParticipantRoster.MAX_PARTICIPANTS - 1) { access.vault.admit("Gast ${it + 1}") } }
+            assertEquals(HttpStatusCode.Accepted, client.join(currentInvite(), "Überzählig").status)
 
-            val response = client.join(currentInvite(), "Überzählig")
+            val request =
+                access.joinRequests.pending.value
+                    .single()
 
-            assertEquals(HttpStatusCode.Conflict, response.status)
-            assertEquals("space_full", json(response).getValue("error").jsonPrimitive.content)
+            assertEquals(AdmitResult.FULL, runBlocking { access.admit(request.key) })
+            assertEquals(ParticipantRoster.MAX_PARTICIPANTS, runBlocking { access.vault.participants() }.size)
         }
 
     @Test
@@ -417,100 +420,19 @@ class JoinApiTest {
         }
 
     @Test
-    fun previewWithTheInviteShowsOnlyTheNameAndTheAccentColor() =
+    fun wrongInvitesShareTheLimitWithEveryJoinRoute() =
         testApplication {
             install()
+            repeat(JoinLimiter.PER_ADDRESS) { client.join(Secrets.generate(), "Anna") }
 
-            val response = client.preview(currentInvite())
-
-            assertEquals(HttpStatusCode.OK, response.status)
-            val body = json(response)
-            assertEquals(setOf("spaceName", "accentColor"), body.keys)
-            assertEquals("Test-Space", body.getValue("spaceName").jsonPrimitive.content)
-            assertTrue(Regex("#[0-9A-F]{6}").matches(body.getValue("accentColor").jsonPrimitive.content))
-        }
-
-    @Test
-    fun previewNeedsNoAuthorizationAndAWrongInviteIsForbidden() =
-        testApplication {
-            install()
-
-            val response = client.preview(Secrets.generate())
-
-            assertEquals(HttpStatusCode.Forbidden, response.status)
-            assertEquals("invite_invalid", json(response).getValue("error").jsonPrimitive.content)
-        }
-
-    @Test
-    fun previewRequiresJsonAndAWellFormedBody() =
-        testApplication {
-            install()
-
-            val plain =
-                client.post("/api/v1/join/preview") {
-                    header(HttpHeaders.Host, "localhost")
-                    contentType(ContentType.Text.Plain)
-                    setBody("""{"inviteSecret":"x"}""")
-                }
-            val malformed =
-                client.post("/api/v1/join/preview") {
+            val status =
+                client.post("/api/v1/join/status") {
                     header(HttpHeaders.Host, "localhost")
                     contentType(ContentType.Application.Json)
-                    setBody("""{"nichts":1}""")
+                    setBody("""{"requestId":"x"}""")
                 }
 
-            assertEquals(HttpStatusCode.UnsupportedMediaType, plain.status)
-            assertEquals(HttpStatusCode.BadRequest, malformed.status)
-        }
-
-    @Test
-    fun previewFailuresCountTowardsTheSameLimitAsJoin() =
-        testApplication {
-            install()
-
-            repeat(10) {
-                assertEquals(HttpStatusCode.Forbidden, client.preview(Secrets.generate()).status)
-            }
-
-            assertEquals(HttpStatusCode.TooManyRequests, client.preview(currentInvite()).status)
-            assertEquals(HttpStatusCode.TooManyRequests, client.join(currentInvite(), "Anna").status)
-        }
-
-    @Test
-    fun aSpaceNameWithMarkupComesBackAsPlainJsonTextAndTheAccentStaysInThePalette() =
-        testApplication {
-            val name = "<img src=x onerror=alert(1)> & \"Ü\""
-            val named =
-                SpaceAccess(
-                    vault = access.vault,
-                    spaceId = spaceId,
-                    spaceName = name,
-                    live = access.live,
-                    uploads = ActiveUploads(),
-                    invite = currentInvite(),
-                    hostToken = hostToken,
-                    accentColor = SpaceAccentPalette.hexAt(5),
-                )
-            application {
-                installEmberlightModule(
-                    ServerEnvironment(
-                        authorizer = named.live,
-                        expectedHost = { "localhost" },
-                        senderAllowed = { true },
-                        gates = gates,
-                        requestLog = {},
-                        debugLogging = false,
-                        closure = SpaceClosure.Open,
-                        joinLimiter = limiter,
-                    ),
-                    routes = spaceRoutes(named, gates, UploadTuning(pollMillis = 1)),
-                )
-            }
-
-            val body = json(client.preview(currentInvite()))
-
-            assertEquals(name, body.getValue("spaceName").jsonPrimitive.content)
-            assertEquals("#D9774A", body.getValue("accentColor").jsonPrimitive.content)
+            assertEquals(HttpStatusCode.TooManyRequests, status.status)
         }
 
     private companion object {

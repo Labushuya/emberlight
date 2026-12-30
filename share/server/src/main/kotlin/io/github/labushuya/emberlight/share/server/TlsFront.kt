@@ -97,6 +97,9 @@ internal class TlsFront(
     /** Tatsächlich gebundener Port. */
     val port: Int
 
+    /** Adresse, an der die Front lauscht. Für Tests. */
+    val boundAddress: InetAddress get() = server.inetAddress
+
     init {
         try {
             server.bind(InetSocketAddress(bindAddress, port), BACKLOG)

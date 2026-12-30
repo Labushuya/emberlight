@@ -26,7 +26,7 @@ class WifiAccess(
  * Inhalt einer Einladung (ADR 0023). [wifi] und [inviteSecret] sind geheim: nie loggen, nie in Fehlermeldungen.
  * [toString] nennt deshalb keine Werte.
  *
- * [hostIpv4] ist die Adresse des Gastgebers, [port] der HTTP-Port des Links (Browser), [tlsPort] der Port für die
+ * [hostIpv4] ist die Adresse des Gastgebers, [port] der Port im Link, [tlsPort] der Port für die
  * Verbindung von App zu App (TLS, Paket 4.3). Beide Ports dürfen gleich sein. [wifi] ist `null`, wenn Gastgeber und
  * Gast schon im selben WLAN sind. [inviteSecret] hat die Form aus ADR 0018.
  */

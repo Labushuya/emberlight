@@ -33,25 +33,18 @@ class SpaceAccess internal constructor(
     val inviteRenewed: Boolean = false,
     /** Akzentfarbe des Space als Hex-Wert aus der festen Palette (Paket 3.4, ADR 0018). */
     val accentColor: String = SpaceAccentPalette.hexAt(0),
-    /** Token des Gastgebers, nur im Speicher. Die Datenbank hat den Hash (ADR 0018). */
-    val hostToken: String?,
-    /** Schlüssel für signierte Medien-URLs, nur im Speicher je Serverlauf (ADR 0019). */
-    val mediaSigner: MediaUrlSigner = MediaUrlSigner.random(),
     endsAtMillis: Long? = null,
-    /** Grenzen für Dateigrößen und Speicher. Die Gäste-Seite prüft vorab (ADR 0019). */
+    /** Grenzen für Dateigrößen und Speicher, für die Auskunft an Gäste (ADR 0019). */
     val limits: SpaceLimits = SpaceLimits(),
     /** Uhr in Millisekunden seit der Epoche. Tests ersetzen sie. */
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Offene Beitrittsanfragen über TLS, nur im Speicher (ADR 0031). */
+    /** Offene Beitrittsanfragen, nur im Speicher (ADR 0031). */
     val joinRequests: JoinRequests = JoinRequests(),
 ) {
-    /** Prüfung signierter Medien-URLs. Entfernte Teilnehmer sind sofort ungültig (ADR 0019). */
-    val mediaAccess: SignedMediaAuthorizer = SignedMediaAuthorizer(mediaSigner, live::principalOf)
-
     private val revisionCounter = AtomicLong(0)
 
     /**
-     * Zähler für Änderungen an Medien, Teilnehmern und Space (ADR 0019). Die Gäste-Seite lädt die Liste nur neu, wenn er
+     * Zähler für Änderungen an Medien, Teilnehmern und Space (ADR 0019). Die Gast-App lädt die Liste nur neu, wenn er
      * sich ändert. Er steigt bei Uploads, Löschungen, Teilnehmer- und Einladungsänderungen.
      */
     val revision: Long
@@ -63,7 +56,7 @@ class SpaceAccess internal constructor(
     }
 
     init {
-        // Eine fertige Vorschau oder HEIC-Ansicht erhöht die Revision, damit die Gäste-Seite sie ohne neuen Upload sieht (ADR 0019).
+        // Eine fertige Vorschau oder HEIC-Ansicht erhöht die Revision, damit Gäste sie ohne neuen Upload sehen (ADR 0019).
         vault.onPreviewSettled = { bumpRevision() }
     }
 
@@ -75,7 +68,7 @@ class SpaceAccess internal constructor(
     var endsAtMillis: Long? = endsAtMillis
         private set
 
-    /** Neue Endzeit nach dem Verlängern (Paket 3.6a). Die Revision steigt, die Gäste-Seite lädt `/space` neu. */
+    /** Neue Endzeit nach dem Verlängern (Paket 3.6a). Die Revision steigt, die Gast-App liest `/space` neu. */
     fun extendEnd(newEndsAtMillis: Long) {
         endsAtMillis = newEndsAtMillis
         bumpRevision()
@@ -108,21 +101,6 @@ class SpaceAccess internal constructor(
         val outcome = vault.removeParticipant(id, deleteUploads)
         live.replace(vault.credentials())
         bumpRevision()
-        return outcome
-    }
-
-    /**
-     * Beitritt über die Einladung. Nach einem Erfolg kennt die Zugriffsprüfung den neuen Token sofort (ADR 0018).
-     */
-    suspend fun join(
-        inviteSecret: String,
-        rawName: String,
-    ): JoinOutcome {
-        val outcome = vault.join(inviteSecret, rawName)
-        if (outcome is JoinOutcome.Joined) {
-            live.replace(vault.credentials())
-            bumpRevision()
-        }
         return outcome
     }
 
@@ -167,7 +145,7 @@ class SpaceAccess internal constructor(
     }
 
     /**
-     * Löscht ein Medium für den Gastgeber aus der App. Läuft über die Sitzung, damit die Revision steigt und die Gäste-Seite
+     * Löscht ein Medium für den Gastgeber aus der App. Läuft über die Sitzung, damit die Revision steigt und die Gast-App
      * die Liste neu lädt (ADR 0019, Paket 3.5c).
      */
     suspend fun deleteMedia(
@@ -179,8 +157,8 @@ class SpaceAccess internal constructor(
         return outcome
     }
 
-    /** Prüft ein Einladungsgeheimnis für die Vorschau. Ändert nichts. */
-    suspend fun invitePreview(inviteSecret: String): Boolean = vault.inviteMatches(inviteSecret)
+    /** Prüft ein Einladungsgeheimnis vor dem Anlegen einer Anfrage. Ändert nichts. */
+    suspend fun inviteMatches(inviteSecret: String): Boolean = vault.inviteMatches(inviteSecret)
 
     /** Erneuert die Einladung. Der alte QR-Code ist sofort ungültig, offene Anfragen verfallen, Beigetretene bleiben. */
     suspend fun rotateInvite(): String {

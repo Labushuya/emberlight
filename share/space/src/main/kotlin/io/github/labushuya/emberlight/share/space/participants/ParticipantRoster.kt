@@ -17,16 +17,8 @@ sealed interface JoinOutcome {
         val token: String,
     ) : JoinOutcome
 
-    /** Einladung falsch, veraltet oder nicht vorhanden. Zählt als Fehlversuch für die Drosselung. */
-    data object InviteInvalid : JoinOutcome
-
     data class NameInvalid(
         val reason: ParticipantName.Reason,
-    ) : JoinOutcome
-
-    /** Name ist vergeben. [suggestion] ist ein freier Vorschlag, z. B. „Anna 2“. */
-    data class NameTaken(
-        val suggestion: String,
     ) : JoinOutcome
 
     /** Die Obergrenze aktiver Teilnehmer ist erreicht, der Gastgeber mitgezählt. */
@@ -163,34 +155,10 @@ class ParticipantRoster internal constructor(
         return secret.takeIf { Secrets.isWellFormed(it) && Secrets.hashesEqual(Secrets.hashHex(it), storedHash) }
     }
 
-    /** Prüft ein Einladungsgeheimnis, ohne etwas zu ändern. Grundlage für Beitritt und Vorschau (ADR 0018). */
+    /** Prüft ein Einladungsgeheimnis, ohne etwas zu ändern. Grundlage für die Beitrittsanfrage (ADR 0031). */
     suspend fun inviteMatches(inviteSecret: String): Boolean {
         val stored = database.spaces().find(spaceId.value)?.inviteHash ?: return false
         return Secrets.isWellFormed(inviteSecret) && Secrets.hashesEqual(Secrets.hashHex(inviteSecret), stored)
-    }
-
-    suspend fun join(
-        inviteSecret: String,
-        rawName: String,
-    ): JoinOutcome {
-        if (!inviteMatches(inviteSecret)) return JoinOutcome.InviteInvalid
-        val name =
-            when (val result = ParticipantName.normalize(rawName)) {
-                is ParticipantName.Result.Invalid -> return JoinOutcome.NameInvalid(result.reason)
-                is ParticipantName.Result.Valid -> result
-            }
-        return database.withTransaction {
-            if (dao.countActive(spaceId.value) >= MAX_PARTICIPANTS) {
-                JoinOutcome.SpaceFull
-            } else if (dao.findByNameKey(spaceId.value, name.key) != null) {
-                val taken = dao.activeOf(spaceId.value).map { it.nameKey }.toSet()
-                JoinOutcome.NameTaken(
-                    ParticipantName.suggestAlternative(name.display) { key -> key in taken },
-                )
-            } else {
-                addGuest(name.display, name.key)
-            }
-        }
     }
 
     /**
@@ -233,7 +201,7 @@ class ParticipantRoster internal constructor(
                 displayName = display,
                 nameKey = key,
                 role = Role.GUEST.name,
-                tokenHash = Secrets.hashHex(token),
+                tokenHash = storedHash(Role.GUEST, Secrets.hashHex(token)),
                 createdAt = nowMillis(),
             ),
         )
@@ -250,10 +218,20 @@ class ParticipantRoster internal constructor(
         return RemoveOutcome.Removed
     }
 
-    /** Aktive Zugangsschlüssel als Hash und Principal, für die Zugriffsprüfung. Entfernte fehlen. */
+    /**
+     * Aktive Zugangsschlüssel als Hash und Principal, für die Zugriffsprüfung. Entfernte fehlen, ebenso Gäste aus Ständen mit
+     * Browser-Zugang: Ihr Eintrag trägt kein [APP_GUEST_PREFIX] (ADR 0034). Sie bleiben als Teilnehmer sichtbar.
+     */
     suspend fun activeCredentials(): List<Credential> =
-        dao.activeOf(spaceId.value).map { row ->
-            Credential(row.tokenHash, ParticipantId(row.id), Role.valueOf(row.role))
+        dao.activeOf(spaceId.value).mapNotNull { row ->
+            val role = Role.valueOf(row.role)
+            val hash =
+                when {
+                    role != Role.GUEST -> row.tokenHash
+                    row.tokenHash.startsWith(APP_GUEST_PREFIX) -> row.tokenHash.removePrefix(APP_GUEST_PREFIX)
+                    else -> return@mapNotNull null
+                }
+            Credential(hash, ParticipantId(row.id), role)
         }
 
     suspend fun active(): List<ParticipantInfo> = dao.activeOf(spaceId.value).map { it.toInfo() }
@@ -268,6 +246,16 @@ class ParticipantRoster internal constructor(
         /** Anzeige des Gastgebers in der Datenbank. Oberflächen übersetzen über die Rolle. */
         const val HOST_DISPLAY_NAME = "Gastgeber"
         private const val HOST_NAME_KEY = "#host"
+
+        /** Steht vor dem Hash eines Gasts der App. Ohne Schema-Änderung die Grenze zu früheren Browser-Gästen (ADR 0034). */
+        private const val APP_GUEST_PREFIX = "app:"
+
+        /** So steht der Hash eines Zugangsschlüssels in der Datenbank. */
+        internal fun storedHash(
+            role: Role,
+            tokenSha256Hex: String,
+        ): String = if (role == Role.GUEST) APP_GUEST_PREFIX + tokenSha256Hex else tokenSha256Hex
+
         private const val REVOKED_PREFIX = ParticipantName.REVOKED_KEY_PREFIX
     }
 }

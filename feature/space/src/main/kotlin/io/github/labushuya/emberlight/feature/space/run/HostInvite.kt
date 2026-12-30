@@ -18,7 +18,7 @@ private const val FALLBACK_HOST_NAME = "emberlight"
 private const val MILLIS = 1_000L
 
 /**
- * Der eine QR-Code des Gastgebers (`#e2=`): Netz, TLS-Port, Geheimnis, Schlüssel und Signatur. Eine Signatur fällt jedes
+ * Der eine QR-Code des Gastgebers (`#e2=`): Netz, Port, Geheimnis, Schlüssel und Signatur. Eine Signatur fällt jedes
  * Mal anders aus, deshalb bleibt der Code gleich, solange sich sein Inhalt nicht ändert. Nach jedem Hotspot-Start und
  * nach „Einladung erneuern“ entsteht ein neuer.
  */
@@ -28,20 +28,18 @@ internal class HostInvite(
     private var cachedFor: List<Any?>? = null
     private var cached: String? = null
 
-    /** `null` ohne sicheren Zugang oder ohne Schlüssel. Der Code enthält Geheimnisse und darf nicht geloggt werden. */
+    /** `null` ohne festes Ende oder ohne Schlüssel. Der Code enthält Geheimnisse und darf nicht geloggt werden. */
     @Synchronized
     fun link(
         running: RunState.Running,
         secret: String,
         hostName: String?,
     ): String? {
-        val tlsPort = running.tlsPort ?: return null
         val endsAt = running.expiresAtMillis ?: return null
         val inputs =
             listOf(
                 running.address.ipv4,
                 running.port,
-                tlsPort,
                 running.hotspot.ssid,
                 running.hotspot.passphrase,
                 running.hotspot.encryption,
@@ -55,7 +53,8 @@ internal class HostInvite(
             InviteContent(
                 hostIpv4 = running.address.ipv4,
                 port = running.port,
-                tlsPort = tlsPort,
+                // Das Format kennt zwei Ports, seit es nur noch TLS gibt, sind sie gleich (ADR 0034).
+                tlsPort = running.port,
                 wifi =
                     WifiAccess(
                         running.hotspot.ssid,

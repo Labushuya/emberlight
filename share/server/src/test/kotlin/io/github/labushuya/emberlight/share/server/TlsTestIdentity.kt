@@ -70,20 +70,25 @@ internal object TlsTestIdentity {
     private const val PASSWORD = "nur-im-test"
 }
 
-/** Für Socket-Tests, die auch durch die TLS-Front laufen. */
-internal fun testTls(enabled: Boolean): (() -> TlsIdentity)? = if (enabled) ({ TlsTestIdentity.default }) else null
+/** Der Schlüssel, mit dem sich Test-Server ausweisen. */
+internal val testIdentity: () -> TlsIdentity = { TlsTestIdentity.default }
 
-/** Startet den Server auf dem Loopback und liefert den Port, an dem der Test verbindet: den der Front, falls es sie gibt. */
-internal fun KtorLocalServer.startForTest(): Int {
-    val http = runBlocking { start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
-    val tls = (state.value as ServerState.Running).tlsPort
-    if (tls == null) {
-        TlsWire.forget(http)
-        return http
-    }
-    TlsWire.register(tls, TlsTestIdentity.default)
-    return tls
+/**
+ * Startet den Server und merkt sich seinen Port für [TlsWire]. Der innere Port bleibt Klartext, damit Tests zeigen können,
+ * dass er Fremde abweist.
+ */
+internal suspend fun KtorLocalServer.startTls(config: ServerConfig): Int {
+    val port = start(config)
+    TlsWire.forget(checkNotNull(innerPort))
+    TlsWire.register(port, TlsTestIdentity.default)
+    return port
 }
+
+/** Wie [startTls] auf dem Loopback. */
+internal fun KtorLocalServer.startForTest(): Int =
+    runBlocking {
+        startTls(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8)))
+    }
 
 /** Rohe TLS-Verbindungen der Tests. Vertraut genau dem Zertifikat der Test-Identität. */
 internal object TlsWire {

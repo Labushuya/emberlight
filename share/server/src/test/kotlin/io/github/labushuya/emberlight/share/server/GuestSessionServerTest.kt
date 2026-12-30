@@ -212,7 +212,6 @@ class GuestSessionServerTest {
                     live = LiveAuthorizer(vault.credentials()),
                     uploads = ActiveUploads(),
                     invite = vault.ensureInvite().secret,
-                    hostToken = null,
                     joinRequests = JoinRequests(nowMillis = { now }),
                 )
         }
@@ -227,14 +226,13 @@ class GuestSessionServerTest {
                     routes = spaceRoutes(access, gates),
                     authorizer = access.live,
                     gates = gates,
-                    signedMedia = access.mediaAccess,
                     closure = closure,
                     tlsIdentity = { identity },
                     onStop = { access.joinRequests.discardOpen() },
                 )
-            server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8)))
+            server.startTls(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8)))
         }
-        tlsPort = checkNotNull((server.state.value as ServerState.Running).tlsPort)
+        tlsPort = (server.state.value as ServerState.Running).port
     }
 
     @After

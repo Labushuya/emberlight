@@ -25,7 +25,6 @@ class LiveAuthorizer(
     override fun authorize(authorizationHeader: String?): Principal? =
         snapshot
             .get()
-            .tokens
             .authorize(authorizationHeader)
             ?.also { seen[it.participantId] = nanos() }
 
@@ -37,9 +36,6 @@ class LiveAuthorizer(
         ids
             .filter { id -> seen[id].let { it == null || now - it > ABSENT_AFTER_MILLIS * NANOS_PER_MILLI } }
             .toSet()
-
-    /** Aktiver Teilnehmer mit dieser ID, `null` wenn er entfernt oder abgemeldet ist (ADR 0019, signierte URLs). */
-    fun principalOf(id: ParticipantId): Principal? = snapshot.get().principals[id]
 
     /** Ersetzt alle Zugangsschlüssel, etwa nach einer Änderung in der Datenbank. */
     fun replace(credentials: List<Credential>) {
@@ -57,22 +53,12 @@ class LiveAuthorizer(
         }
     }
 
-    private fun build(credentials: List<Credential>): Snapshot =
-        Snapshot(
-            tokens =
-                TokenAuthorizer(
-                    credentials.associate { credential ->
-                        hexToBytes(credential.tokenHash) to Principal(credential.participantId, credential.role)
-                    },
-                ),
-            principals = credentials.associate { it.participantId to Principal(it.participantId, it.role) },
+    private fun build(credentials: List<Credential>): TokenAuthorizer =
+        TokenAuthorizer(
+            credentials.associate { credential ->
+                hexToBytes(credential.tokenHash) to Principal(credential.participantId, credential.role)
+            },
         )
-
-    /** Ein Stand der Zugangsschlüssel. Tokenprüfung und Teilnehmer kommen aus demselben Stand. */
-    private class Snapshot(
-        val tokens: TokenAuthorizer,
-        val principals: Map<ParticipantId, Principal>,
-    )
 
     companion object {
         /** Die Gast-App meldet sich spätestens alle 10 s. */

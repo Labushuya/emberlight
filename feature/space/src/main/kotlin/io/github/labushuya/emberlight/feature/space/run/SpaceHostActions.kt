@@ -119,7 +119,7 @@ class SpaceHostActions
 
         /**
          * Entfernt ein Medium als Gastgeber. Der Gastgeber darf alles (ADR 0014, Löschen). Läuft ein Server, geht der Weg über
-         * die Sitzung, damit die Gäste-Seite die Änderung sofort sieht (Paket 3.5c).
+         * die Sitzung, damit Gäste die Änderung sofort sehen (Paket 3.5c).
          */
         suspend fun deleteMedia(
             spaceId: SpaceId,

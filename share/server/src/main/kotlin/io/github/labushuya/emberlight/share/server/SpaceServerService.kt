@@ -428,7 +428,7 @@ class SpaceServerService : Service() {
             spaceId: SpaceId,
             endsAtMillis: Long,
         ) {
-            // Die Gäste-Seite liest `/space` mit der neuen Endzeit und der neuen Revision (ADR 0019).
+            // Die Gast-App liest `/space` mit der neuen Endzeit und der neuen Revision (ADR 0019).
             ActiveSpaces.current()?.takeIf { it.spaceId == spaceId }?.extendEnd(endsAtMillis)
             // Die Vorwarnung gilt der neuen Endzeit. Die alte Meldung und ihre Merkung fallen weg (Paket 3.6a).
             endNotices.clearWarned(spaceId.value)
@@ -803,20 +803,19 @@ class SpaceServerService : Service() {
             { runtime, setup, closure ->
                 val gates = ServerGates()
                 KtorLocalServer(
-                    routes = serverRoutes(runtime.access, runtime.guestAssets, gates),
+                    routes = spaceRoutes(runtime.access, gates),
                     authorizer = runtime.access.live,
-                    signedMedia = runtime.access.mediaAccess,
                     requestLog = { line -> if (setup.debugLogging) Log.i(TAG, line) },
                     gates = gates,
                     closure = closure,
-                    // TLS-Zugang für die Gast-App (ADR 0029), mit dem Schlüssel des Space aus dem Keystore (ADR 0023).
+                    // Der einzige Zugang im Netz (ADR 0029), mit dem Schlüssel des Space aus dem Keystore (ADR 0023).
                     tlsIdentity = {
                         val key = AndroidKeyStoreHostKey()
                         TlsIdentity(key.keyPair().private, key.certificate())
                     },
                     onStop = { runtime.access.joinRequests.discardOpen() },
                     tlsFailed = { failure ->
-                        Log.w(TAG, "TLS-Zugang nicht verfügbar: ${failure.javaClass.simpleName}")
+                        Log.w(TAG, "TLS-Zugang nicht gestartet: ${failure.javaClass.simpleName}")
                     },
                 )
             }

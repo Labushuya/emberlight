@@ -61,6 +61,7 @@ class SpaceEndGraceSocketTest {
             try {
                 runner.submit(RunCommand.Start(spaceId, port = 0))
                 val port = awaitRunning(state).port
+                TlsWire.register(port, TlsTestIdentity.default)
                 assertEquals(200, RawHttp.get(port, MEDIA, *auth(port)).status)
 
                 runner.submit(RunCommand.Stop(StopReason.USER))
@@ -123,6 +124,7 @@ class SpaceEndGraceSocketTest {
                     routes = { get(MEDIA) { call.respondText("bild") } },
                     authorizer = authorizer,
                     closure = closure,
+                    tlsIdentity = testIdentity,
                 ),
                 release = {},
             )

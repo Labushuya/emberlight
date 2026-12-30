@@ -117,11 +117,10 @@ class HostLiveUpdatesTest {
     fun aGuestWhoJoinsAppearsInTheRunningSpaceWithoutReopeningIt() =
         runBlocking {
             val vault = vaults.vaultOf(space, cipher)!!
-            val invite = vault.ensureInvite().secret
             val running = track(runningViewModel().state, SpaceRunningUiState())
             awaitUntil { running.value.loaded && running.value.participants.size == 1 }
 
-            val outcome = vault.join(invite, "Anna")
+            val outcome = vault.admit("Anna")
 
             assertTrue(outcome is JoinOutcome.Joined)
             awaitUntil { running.value.participants.size == 2 }
@@ -132,7 +131,7 @@ class HostLiveUpdatesTest {
     fun aGuestsUploadShowsTheGuestsNameInTheHostMediaGrid() =
         runBlocking {
             val vault = vaults.vaultOf(space, cipher)!!
-            val joined = vault.join(vault.ensureInvite().secret, "Anna") as JoinOutcome.Joined
+            val joined = vault.admit("Anna") as JoinOutcome.Joined
             val result =
                 vault.ingest(
                     Principal(joined.participantId, Role.GUEST),
@@ -178,7 +177,7 @@ class HostLiveUpdatesTest {
             val grid = track(media.state, HostMediaUiState())
             awaitUntil { grid.value.loaded }
 
-            val joined = vault.join(vault.ensureInvite().secret, "Anna") as JoinOutcome.Joined
+            val joined = vault.admit("Anna") as JoinOutcome.Joined
             val result =
                 vault.ingest(
                     Principal(joined.participantId, Role.GUEST),

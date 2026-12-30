@@ -13,8 +13,8 @@ import javax.inject.Singleton
 
 /**
  * Dateien für die Medienansicht des Gastgebers (Paket 3.5c): Vorschau, HEIC-Ansicht und Original aus dem Space-Speicher. Nie
- * aus dem MediaStore, die Galerie bleibt getrennt (ADR 0014, KONZEPT Spaces). Die Dateien liefert die Vault, so wie sie die
- * Gäste-Seite über die Medienrouten bekommen.
+ * aus dem MediaStore, die Galerie bleibt getrennt (ADR 0014, KONZEPT Spaces). Die Dateien liefert die Vault, wie auch die
+ * Medienrouten des Servers.
  */
 @Singleton
 class HostMediaStore

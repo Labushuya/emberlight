@@ -11,7 +11,6 @@ import org.gradle.kotlin.dsl.register
  *   Ausgenommen sind nur die beiden folgenden, die eigene, engere Regeln haben (ADR 0029).
  * - `checkClientNetwork`: `share:client` verbindet nur per HTTPS über das vorgegebene Netz.
  * - `checkTlsFrontNetwork`: die TLS-Front verbindet nur zum Loopback.
- * - `checkGuestAssetsLocal`: die Gäste-Seite nennt keine absoluten Ziele.
  * - `checkNoNetworkClient`: kein Netzwerk-Client im Release-Classpath.
  */
 class NetworkIsolationConventionPlugin : Plugin<Project> {
@@ -32,7 +31,7 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
             excluded: List<String> = emptyList(),
         ) = target.tasks.register<CheckSourceIsolationTask>(taskName) {
             group = "verification"
-            description = "Bricht ab, wenn App-Code oder Gäste-Seite ein Ziel im Netz ansprechen."
+            description = "Bricht ab, wenn App-Code ein Ziel im Netz anspricht."
             forbiddenTokens.set(tokens)
             allowedForms.set(allowed)
             rule.set("Nur lokal: CLAUDE.md (Harte Grenzen), docs/adr/0029.")
@@ -73,12 +72,6 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
                 TLS_FRONT_SOURCE,
                 allowed = NetworkIsolationGuard.FRONT_ALLOWED_FORMS,
             )
-        val assets =
-            sources(
-                "checkGuestAssetsLocal",
-                NetworkIsolationGuard.FORBIDDEN_ASSET_TOKENS,
-                "share/server/src/main/assets/**",
-            )
         val clients =
             target.tasks.register<CheckNoNetworkClientTask>("checkNoNetworkClient") {
                 group = "verification"
@@ -94,6 +87,6 @@ class NetworkIsolationConventionPlugin : Plugin<Project> {
                 )
                 outputs.upToDateWhen { false }
             }
-        target.tasks.named("check") { it.dependsOn(code, client, front, assets, clients) }
+        target.tasks.named("check") { it.dependsOn(code, client, front, clients) }
     }
 }

@@ -281,7 +281,7 @@ internal class PreviewService(
             media.setPreviewState(id, state, bytes)
             media.setPreviewReason(id, reason)
         }
-        // Die Gäste-Seite soll fertige Vorschauen ohne neuen Upload sehen (ADR 0019). Gemeldet wird nur ein echter Wechsel.
+        // Gäste sollen fertige Vorschauen ohne neuen Upload sehen (ADR 0019). Gemeldet wird nur ein echter Wechsel.
         if (before != state && (state == PreviewState.READY || state == PreviewState.FAILED)) settled()
     }
 

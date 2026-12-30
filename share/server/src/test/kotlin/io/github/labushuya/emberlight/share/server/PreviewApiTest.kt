@@ -13,6 +13,7 @@ import io.github.labushuya.emberlight.share.space.StorageProbe
 import io.github.labushuya.emberlight.share.space.participants.Credential
 import io.github.labushuya.emberlight.share.space.participants.RemoveOutcome
 import io.github.labushuya.emberlight.share.space.participants.Secrets
+import io.github.labushuya.emberlight.share.space.preview.PreviewLookup
 import io.github.labushuya.emberlight.share.space.preview.PreviewRenderer
 import io.github.labushuya.emberlight.share.space.preview.RenderResult
 import io.ktor.client.HttpClient
@@ -30,7 +31,6 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -47,9 +47,8 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 
 /**
- * Vorschau und HEIC-Ansicht über die Ktor-Testumgebung (Paket 3.5a-2, ADR 0019): Zustände, `404 preview_unavailable`,
- * signierte Adresse gegen Header, kein Medien-Gate, Felder der Medienliste und der Entfernen-Fall. Der Renderer ist ein
- * Ersatz, die Zeit fest.
+ * Vorschau über die Ktor-Testumgebung (Paket 3.5a-2, ADR 0019): Zustände, `404 preview_unavailable`, nur mit Token im
+ * Header, kein Medien-Gate, Felder der Medienliste und der Entfernen-Fall. Der Renderer ist ein Ersatz.
  */
 @RunWith(RobolectricTestRunner::class)
 class PreviewApiTest {
@@ -60,8 +59,6 @@ class PreviewApiTest {
     private lateinit var vault: SpaceVault
     private lateinit var access: SpaceAccess
     private lateinit var spacesDir: File
-    private var now = 1_000_000L
-    private val signer = MediaUrlSigner.forTest(ByteArray(32) { (it + 7).toByte() }) { now }
     private val spaceId = SpaceId.generate()
     private val host = Principal(ParticipantId.generate(), Role.HOST)
     private val guest = Principal(ParticipantId.generate(), Role.GUEST)
@@ -107,7 +104,7 @@ class PreviewApiTest {
                 Credential(Secrets.hashHex(HOST_TOKEN), host.participantId, host.role),
                 Credential(Secrets.hashHex(GUEST_TOKEN), guest.participantId, guest.role),
             )
-        access = testAccess(vault, spaceId, credentials, "Test-Space", mediaSigner = signer, limits = limits)
+        access = testAccess(vault, spaceId, credentials, "Test-Space", limits = limits)
         val env =
             ServerEnvironment(
                 authorizer = access.live,
@@ -117,7 +114,6 @@ class PreviewApiTest {
                 requestLog = { },
                 closure = SpaceClosure.Open,
                 debugLogging = false,
-                signedMedia = access.mediaAccess,
             )
         application {
             installEmberlightModule(env, routes = spaceRoutes(access, gates, UploadTuning(pollMillis = 1)))
@@ -146,16 +142,6 @@ class PreviewApiTest {
             .jsonPrimitive.content
     }
 
-    private fun signedPath(
-        mediaId: String,
-        route: String,
-        purpose: MediaPurpose,
-        who: ParticipantId = guest.participantId,
-    ): String {
-        val grant = signer.grant(mediaId, purpose, who)
-        return "/api/v1/media/$mediaId/$route?pid=${who.value}&exp=${grant.expiresAt}&sig=${grant.signature}"
-    }
-
     private suspend fun HttpClient.authGet(
         path: String,
         token: String = GUEST_TOKEN,
@@ -163,11 +149,6 @@ class PreviewApiTest {
         get(path) {
             header(HttpHeaders.Host, "localhost")
             header(HttpHeaders.Authorization, "Bearer $token")
-        }
-
-    private suspend fun HttpClient.signedGet(path: String): HttpResponse =
-        get(path) {
-            header(HttpHeaders.Host, "localhost")
         }
 
     private suspend fun HttpClient.listItems(): Map<String, JsonObject> {
@@ -182,12 +163,6 @@ class PreviewApiTest {
     }
 
     private fun mediaHeaders(response: HttpResponse) {
-        assertEquals(listOf("no-referrer"), response.headers.getAll("Referrer-Policy"))
-        assertEquals(listOf("same-origin"), response.headers.getAll("Cross-Origin-Resource-Policy"))
-        assertEquals(
-            listOf("default-src 'none'; frame-ancestors 'none'"),
-            response.headers.getAll("Content-Security-Policy"),
-        )
         assertEquals(listOf("nosniff"), response.headers.getAll("X-Content-Type-Options"))
         assertEquals(listOf("no-store"), response.headers.getAll(HttpHeaders.CacheControl))
     }
@@ -204,15 +179,15 @@ class PreviewApiTest {
         testApplication {
             install()
             val id = client.upload(StubRenderer.BYTES_IN, "bild.jpg")
-            val path = signedPath(id, "preview", MediaPurpose.PREVIEW)
+            val path = "/api/v1/media/$id/preview"
 
-            val pending = client.signedGet(path)
+            val pending = client.authGet(path)
             assertEquals(HttpStatusCode.NotFound, pending.status)
             assertEquals("preview_unavailable", errorOf(pending))
 
             runBlocking { vault.renderPreviews(MediaId(id)) }
 
-            val ready = client.signedGet(path)
+            val ready = client.authGet(path)
             assertEquals(HttpStatusCode.OK, ready.status)
             assertEquals(ContentType.Image.JPEG.toString(), ready.headers[HttpHeaders.ContentType])
             assertEquals("inline", ready.headers[HttpHeaders.ContentDisposition])
@@ -221,7 +196,7 @@ class PreviewApiTest {
         }
 
     @Test
-    fun thePreviewAcceptsTheHeaderAndTheSignedUrlButNotASignatureOfAnotherRoute() =
+    fun thePreviewNeedsTheTokenInTheHeader() =
         testApplication {
             install()
             val id = client.upload(StubRenderer.BYTES_IN, "bild.jpg")
@@ -230,26 +205,33 @@ class PreviewApiTest {
             val byHeader = client.authGet("/api/v1/media/$id/preview")
             assertEquals(HttpStatusCode.OK, byHeader.status)
 
-            val wrongRoute = client.signedGet(signedPath(id, "preview", MediaPurpose.VIEW))
-            assertEquals(HttpStatusCode.Forbidden, wrongRoute.status)
-            assertEquals("url_invalid", errorOf(wrongRoute))
+            val byQuery =
+                client.get("/api/v1/media/$id/preview?pid=${guest.participantId.value}&exp=9999999999&sig=AAAA") {
+                    header(HttpHeaders.Host, "localhost")
+                }
+            assertEquals(HttpStatusCode.Unauthorized, byQuery.status)
         }
 
     @Test
-    fun theListLinksThePreviewOnlyOnceItIsReady() =
+    fun theListSaysWhenThePreviewIsReadyAndCarriesNoAddresses() =
         testApplication {
             install()
             val id = client.upload(StubRenderer.BYTES_IN, "bild.jpg")
-            assertEquals(JsonNull, client.listItems().getValue(id).getValue("previewUrl"))
+            assertEquals(
+                "pending",
+                client
+                    .listItems()
+                    .getValue(id)
+                    .getValue("previewState")
+                    .jsonPrimitive.content,
+            )
 
             runBlocking { vault.renderPreviews(MediaId(id)) }
 
             val item = client.listItems().getValue(id)
             assertEquals("ready", item.getValue("previewState").jsonPrimitive.content)
-            val url = item.getValue("previewUrl").jsonPrimitive.content
-            assertTrue(url.startsWith("/api/v1/media/$id/preview?pid=${guest.participantId.value}"))
-            assertEquals(HttpStatusCode.OK, client.signedGet(url).status)
-            assertEquals(JsonNull, item.getValue("viewState"))
+            assertTrue(item.keys.toString(), item.keys.none { it.endsWith("Url") })
+            assertTrue("sig=" !in item.toString())
         }
 
     @Test
@@ -279,49 +261,33 @@ class PreviewApiTest {
         }
 
     @Test
-    fun aRemovedParticipantLosesTheSignedPreviewAtOnce() =
+    fun aRemovedParticipantLosesThePreviewAtOnce() =
         testApplication {
             install()
             val id = client.upload(StubRenderer.BYTES_IN, "bild.jpg")
             runBlocking { vault.renderPreviews(MediaId(id)) }
-            val path = signedPath(id, "preview", MediaPurpose.PREVIEW)
-            assertEquals(HttpStatusCode.OK, client.signedGet(path).status)
+            val path = "/api/v1/media/$id/preview"
+            assertEquals(HttpStatusCode.OK, client.authGet(path).status)
 
             assertEquals(
                 RemoveOutcome.Removed,
                 runBlocking { access.removeGuest(guest.participantId, deleteUploads = false) },
             )
 
-            val after = client.signedGet(path)
-            assertEquals(HttpStatusCode.Forbidden, after.status)
-            assertEquals("participant_inactive", errorOf(after))
+            assertEquals(HttpStatusCode.Unauthorized, client.authGet(path).status)
         }
 
     @Test
-    fun aHeicViewIsPendingThenServedAtOneThousandSixHundredPixelsWhileTheDownloadStaysTheOriginal() =
+    fun aHeicDownloadStaysTheOriginalWhileTheHostGetsItsRenderedView() =
         testApplication {
             install()
             val id = client.upload(HEIC_BYTES, "foto.heic", keepLocation = true)
-            val pending = client.listItems().getValue(id)
-            assertEquals("pending", pending.getValue("viewState").jsonPrimitive.content)
-            assertEquals(JsonNull, pending.getValue("viewUrl"))
-            val viewPath = signedPath(id, "view", MediaPurpose.VIEW)
-
-            val early = client.signedGet(viewPath)
-            assertEquals(HttpStatusCode.NotFound, early.status)
-            assertEquals("preview_unavailable", errorOf(early))
 
             runBlocking { vault.renderPreviews(MediaId(id)) }
 
-            val ready = client.listItems().getValue(id)
-            assertEquals("ready", ready.getValue("viewState").jsonPrimitive.content)
-            val url = ready.getValue("viewUrl").jsonPrimitive.content
-            val view = client.signedGet(url)
-            assertEquals(HttpStatusCode.OK, view.status)
-            assertEquals(ContentType.Image.JPEG.toString(), view.headers[HttpHeaders.ContentType])
-            assertEquals("image-1600", view.bodyAsBytes().decodeToString())
-
-            val download = client.signedGet(signedPath(id, "content", MediaPurpose.DOWNLOAD))
+            // Die 1600-px-Ansicht ist nur für die App des Gastgebers, die Gast-App bekommt das Original.
+            assertTrue(runBlocking { vault.viewOf(MediaId(id)) } is PreviewLookup.Ready)
+            val download = client.authGet("/api/v1/media/$id/content")
             assertEquals(HttpStatusCode.OK, download.status)
             assertEquals(HEIC_BYTES.toList(), download.bodyAsBytes().toList())
         }
@@ -344,7 +310,6 @@ class PreviewApiTest {
 
             val item = client.listItems().getValue(id)
             assertEquals("ready", item.getValue("previewState").jsonPrimitive.content)
-            assertTrue(item.getValue("previewUrl") != JsonNull)
             assertEquals("video-320", client.authGet("/api/v1/media/$id/preview").bodyAsBytes().decodeToString())
         }
 

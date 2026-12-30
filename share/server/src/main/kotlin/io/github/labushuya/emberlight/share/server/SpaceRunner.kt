@@ -210,7 +210,7 @@ internal interface RunHost {
     ): Boolean = true
 
     /**
-     * Die Endzeit hat sich geändert (Paket 3.6a): Die Revision der Gäste-Seite steigt, die Vorwarnung wird für die neue Endzeit
+     * Die Endzeit hat sich geändert (Paket 3.6a): Die Revision des Space steigt, die Vorwarnung wird für die neue Endzeit
      * neu geplant. Eine schon gesendete alte Vorwarnung nimmt die Benachrichtigung weg.
      */
     fun onExtended(
@@ -1011,13 +1011,7 @@ internal class SpaceRunner(
             inviteRenewed = inviteRenewed,
             hotspot = checkNotNull(hotspot) { "Ohne Hotspot läuft kein Server." },
             hotspotRestarted = hotspotRestarted,
-            tlsPort = runningTlsPort(),
         )
-
-    private fun runningTlsPort(): Int? {
-        val server = (phase as? Phase.Running)?.opened?.server ?: return null
-        return (server.state.value as? ServerState.Running)?.tlsPort
-    }
 
     /** Bindet an die Adresse. Gelingt der alte Port nicht, nimmt der Server einen freien. Liefert `null` bei Misserfolg. */
     private suspend fun bind(
@@ -1155,7 +1149,7 @@ internal class SpaceRunner(
         /**
          * Nachlauf nach jedem Ende, durch den Gastgeber oder durch den Ablauf (ADR 0017, Nachtrag 21.10.2026): Authentifizierte
          * Anfragen bekommen 410, Medien, Vorschauen, Uploads und Beitritte gibt es nicht mehr. Danach stoppt der Server. 60 s,
-         * damit die Gäste-Seite die Ende-Ansicht sicher erreicht.
+         * damit die Gast-App die Ende-Ansicht sicher erreicht.
          */
         const val CLOSE_GRACE_MILLIS = 60_000L
     }

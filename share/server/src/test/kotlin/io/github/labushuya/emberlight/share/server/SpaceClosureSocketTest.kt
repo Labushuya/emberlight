@@ -19,8 +19,9 @@ class SpaceClosureSocketTest {
     fun aClosedSpaceAnswersGoneWithoutAnyKeyAndReportsTheRequest() =
         runBlocking {
             val closure = FixedClosure(closed = true)
-            val server = KtorLocalServer(routes = {}, authorizer = allowAll, closure = closure)
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val server =
+                KtorLocalServer(routes = {}, authorizer = allowAll, closure = closure, tlsIdentity = testIdentity)
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", "Host" to "127.0.0.1:$port", "Authorization" to "Bearer abc")
 
@@ -34,8 +35,8 @@ class SpaceClosureSocketTest {
     fun aForeignHostStillGetsForbiddenOnAClosedSpace() =
         runBlocking {
             val closure = FixedClosure(closed = true)
-            val server = KtorLocalServer(routes = {}, closure = closure)
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val server = KtorLocalServer(routes = {}, closure = closure, tlsIdentity = testIdentity)
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", "Host" to "evil.example:$port")
 
@@ -49,8 +50,9 @@ class SpaceClosureSocketTest {
         runBlocking {
             val endedAt = 1_790_000_000_000L
             val closure = FixedClosure(closed = true, endedAt = endedAt)
-            val server = KtorLocalServer(routes = {}, authorizer = allowAll, closure = closure)
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val server =
+                KtorLocalServer(routes = {}, authorizer = allowAll, closure = closure, tlsIdentity = testIdentity)
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", "Host" to "127.0.0.1:$port", "Authorization" to "Bearer abc")
 
@@ -66,8 +68,8 @@ class SpaceClosureSocketTest {
     fun anOpenSpaceKeepsTheUsualDenialWithoutAuthorization() =
         runBlocking {
             val closure = FixedClosure(closed = false)
-            val server = KtorLocalServer(routes = {}, closure = closure)
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val server = KtorLocalServer(routes = {}, closure = closure, tlsIdentity = testIdentity)
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", "Host" to "127.0.0.1:$port")
 

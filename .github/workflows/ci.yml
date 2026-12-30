@@ -103,10 +103,6 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/install-cross-check-tools
 
-      # Node 24 und Chrome für die Browser-Tests der Gäste-Seite (ADR 0019). Fehlt Chrome, bricht der Test mit CI=true ab.
-      - name: Werkzeuge für die Browser-Tests einrichten
-        uses: ./.github/actions/browser-test-tools
-
       # Der frühere Schritt „Toolchains anzeigen“ war nur eine Ausgabe. Fehlt eine JDK, bricht dieser Build selbst ab.
       # testForks=2 passt zu den 4 vCPU des Runners (ADR 0006). Die APK-Tasks laufen im Job „APK bauen“ (kein Verlust:
       # die Aufgabenmenge beider Jobs ergibt zusammen die frühere Aufgabe ./gradlew check koverXmlReport assembleDebug assembleRelease).

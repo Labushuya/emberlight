@@ -95,7 +95,7 @@ class ContentHostUploadPort
                         } catch (unreadable: IOException) {
                             return@withContext PickedUploadOutcome.Unreadable
                         }
-                    // Der HTTP-Upload erhöht die Revision, damit die Gäste-Seite neu lädt. Der Upload aus der App ebenso.
+                    // Der Upload eines Gasts erhöht die Revision, damit Gäste neu laden. Der Upload des Gastgebers ebenso.
                     if (result is IngestResult.Created || result is IngestResult.Duplicate) {
                         ActiveSpaces.current()?.takeIf { it.spaceId == spaceId }?.bumpRevision()
                     }

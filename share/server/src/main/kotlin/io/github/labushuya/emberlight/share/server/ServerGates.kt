@@ -22,7 +22,6 @@ class ServerGates(
     private val uploadsByParticipant = HashMap<ParticipantId, Int>()
     private var uploadsRunning = 0
     private val invites = AddressSlots(INVITE_LIMIT, INVITES_PER_ADDRESS)
-    private val proofs = AddressSlots(PROOF_LIMIT, PROOFS_PER_ADDRESS)
 
     /** Belegt einen Anfrage-Platz. `false`, wenn alle belegt sind. Jeder Erfolg braucht ein [leaveRequest]. */
     fun tryEnterRequest(): Boolean = requests.tryAcquire()
@@ -32,7 +31,7 @@ class ServerGates(
     }
 
     /**
-     * Belegt einen Platz für einen Medien-Stream oder Download (ADR 0019). Zusätzlich zu [tryEnterRequest], nicht
+     * Belegt einen Platz für einen Download (ADR 0019). Zusätzlich zu [tryEnterRequest], nicht
      * darin enthalten. Vorschauen zählen nicht dazu. Jeder Erfolg braucht ein [leaveMedia].
      */
     fun tryEnterMedia(): Boolean = media.tryAcquire()
@@ -49,15 +48,6 @@ class ServerGates(
     fun tryEnterInvite(address: String): Boolean = invites.tryEnter(address)
 
     fun leaveInvite(address: String) = invites.leave(address)
-
-    /**
-     * Belegt einen Platz für den Nachweis des Gastgebers (ADR 0027). Eigener Vorrat, nicht in [tryEnterRequest] oder
-     * [tryEnterInvite] enthalten: Ohne Nachweis sendet die Seite nichts, also darf ihn anderer Verkehr nicht verdrängen.
-     * Jeder Erfolg braucht ein [leaveProof].
-     */
-    fun tryEnterProof(address: String): Boolean = proofs.tryEnter(address)
-
-    fun leaveProof(address: String) = proofs.leave(address)
 
     /** Belegt einen Upload-Platz für [participant]. `false`, wenn die Gesamt- oder die eigene Grenze erreicht ist. */
     @Synchronized
@@ -81,18 +71,11 @@ class ServerGates(
         const val UPLOAD_LIMIT = 4
         const val UPLOADS_PER_PARTICIPANT = 2
 
-        /** Gleichzeitige Beitritts-Anfragen (Beitritt und Vorschau), gesamt und je Adresse. */
+        /** Gleichzeitige Beitritts-Anfragen (Anfrage, Stand, Zurückziehen), gesamt und je Adresse. */
         const val INVITE_LIMIT = 8
         const val INVITES_PER_ADDRESS = 2
 
-        /**
-         * Gleichzeitige Nachweise, gesamt und je Adresse. Eine Seite fragt höchstens einmal zugleich, vier je Adresse
-         * reichen also für mehrere Tabs oder Geräte dahinter. Erst acht Adressen zusammen füllen den Vorrat.
-         */
-        const val PROOF_LIMIT = 32
-        const val PROOFS_PER_ADDRESS = 4
-
-        /** Gleichzeitige Medien-Streams und Downloads (ADR 0019). Vorschauen sind nicht begrenzt hier. */
+        /** Gleichzeitige Downloads (ADR 0019). Vorschauen sind nicht begrenzt hier. */
         const val MEDIA_LIMIT = 4
     }
 }

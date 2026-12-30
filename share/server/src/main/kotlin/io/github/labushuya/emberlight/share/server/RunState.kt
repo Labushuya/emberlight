@@ -39,8 +39,6 @@ sealed interface RunState {
         val hotspot: HotspotCredentials,
         /** `true` nach einem Neustart des Hotspots: Alle Gäste müssen neu scannen. */
         val hotspotRestarted: Boolean = false,
-        /** Port der TLS-Front für die Gast-App (ADR 0029). `null`: kein sicherer Zugang, also kein Code. */
-        val tlsPort: Int? = null,
     ) : RunState
 
     /**

@@ -9,6 +9,8 @@ import io.github.labushuya.emberlight.share.client.SpaceClient
 import io.github.labushuya.emberlight.share.server.TlsTestIdentity.fingerprint
 import io.github.labushuya.emberlight.share.space.ChunkSource
 import io.github.labushuya.emberlight.share.space.IngestResult
+import io.github.labushuya.emberlight.share.space.ParticipantEntity
+import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceEntity
@@ -18,6 +20,7 @@ import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
+import io.github.labushuya.emberlight.share.space.participants.Secrets
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.routing.RoutingNode
 import io.ktor.server.routing.routing
@@ -47,8 +50,9 @@ import java.io.OutputStream
 import java.net.Proxy
 
 /**
- * Beitritt über TLS mit Zulassung durch den Gastgeber (ADR 0031), Ende zu Ende mit dem Client der Gast-App. Der wichtigste
- * Fall geht alle Routen des Servers durch: Ohne Zulassung gibt es über TLS keinen Weg an Inhalte.
+ * Beitritt mit Zulassung durch den Gastgeber (ADR 0031), Ende zu Ende mit dem Client der Gast-App. Die wichtigsten Fälle
+ * gehen alle Routen des Servers durch: Ohne Zulassung gibt es keinen Weg an Inhalte, und an der Hotspot-Adresse spricht
+ * der Server nur TLS (ADR 0034).
  */
 @RunWith(RobolectricTestRunner::class)
 class AdmissionApiTest {
@@ -68,7 +72,6 @@ class AdmissionApiTest {
         MediaFixtures.ftyp("isom") + MediaFixtures.box("moov", MediaFixtures.box("free", ByteArray(8))) +
             MediaFixtures.box("mdat", ByteArray(32 shl 20))
     private var tlsPort = 0
-    private var httpPort = 0
     private val network = BoundNetwork { url -> url.openConnection(Proxy.NO_PROXY) }
 
     @Before
@@ -129,7 +132,6 @@ class AdmissionApiTest {
                     live = LiveAuthorizer(vault.credentials()),
                     uploads = ActiveUploads(),
                     invite = invite,
-                    hostToken = null,
                 )
         }
         server = newServer()
@@ -142,15 +144,13 @@ class AdmissionApiTest {
             routes = spaceRoutes(access, gates),
             authorizer = access.live,
             gates = gates,
-            signedMedia = access.mediaAccess,
             tlsIdentity = { identity },
             onStop = { access.joinRequests.discardOpen() },
         )
     }
 
     private fun startServer() {
-        runBlocking { httpPort = server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
-        tlsPort = checkNotNull((server.state.value as ServerState.Running).tlsPort)
+        tlsPort = runBlocking { server.startTls(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
     }
 
     @After
@@ -205,52 +205,75 @@ class AdmissionApiTest {
         }
 
     @Test
-    fun noRouteOverTlsGivesContentWithoutAdmission() {
+    fun noRouteGivesContentWithoutAdmission() {
         // Außerhalb von runBlocking: testApplication bringt seinen eigenen Lauf mit.
+        // „/health“ meldet die Zugriffskette selbst an, nicht die Space-Routen.
         val routes = registeredRoutes() + "GET /health"
+        // Jede Route des Servers steht hier. Eine neue fällt auf und muss bewusst eingeordnet werden.
+        assertEquals(
+            setOf(
+                "POST /api/v1/join",
+                "POST /api/v1/join/status",
+                "POST /api/v1/join/cancel",
+                "GET /api/v1/space",
+                "GET /api/v1/me",
+                "DELETE /api/v1/me",
+                "GET /api/v1/media",
+                "POST /api/v1/media",
+                "GET /api/v1/media/{id}",
+                "DELETE /api/v1/media/{id}",
+                "GET /api/v1/media/{id}/content",
+                "GET /api/v1/media/{id}/preview",
+                "POST /api/v1/uploads",
+                "PUT /api/v1/uploads/{id}",
+                "DELETE /api/v1/uploads/{id}",
+                "POST /api/v1/uploads/{id}/complete",
+                "GET /health",
+            ),
+            routes,
+        )
         test {
-            // Ein zugelassener Gast liefert echte Kennungen und signierte Adressen, ein zweiter wartet.
+            // Ein Gast ist zugelassen, ein zweiter wartet.
             val anna = admitted("Anna")
-            val signedUrls = mutableListOf<String>()
-            val list = raw("GET", "/api/v1/media", bearer = anna.token)
-            Regex("\"(/api/v1/media/[^\"]+sig=[^\"]+)\"").findAll(list.body).forEach { signedUrls += it.groupValues[1] }
-            assertTrue(list.body, signedUrls.isNotEmpty())
             val waiting = raw("POST", "/api/v1/join", json = joinBody("Ben"), from = "127.0.0.2")
             assertEquals(202, waiting.status)
             val ticket = Regex("\"requestId\":\"([^\"]+)\"").find(waiting.body)!!.groupValues[1]
             assertEquals("""{"requestId":"$ticket"}""", waiting.body)
 
-            assertTrue(routes.toString(), "GET /api/v1/media/{id}/content" in routes)
-            assertTrue(routes.toString(), "PUT /api/v1/uploads/{id}" in routes)
             val secrets = listOf(SPACE_NAME, "Anna", "Strandbild", mediaId, anna.token, access.inviteSecret)
-            val bodies =
-                mapOf(
-                    "POST /api/v1/join/preview" to """{"inviteSecret":"${access.inviteSecret}"}""",
-                    "POST /api/v1/join/status" to """{"requestId":"$ticket"}""",
-                    "POST /api/v1/host-proof" to
-                        """{"participantId":"$mediaId","nonce":"${"0".repeat(32)}"}""",
-                )
             for (route in routes - "POST /api/v1/join" - "POST /api/v1/join/cancel") {
                 val (method, template) = route.split(" ")
                 val path = template.replace("{id}", mediaId)
+                val body = """{"requestId":"$ticket"}""".takeIf { route == "POST /api/v1/join/status" }
                 // Ohne Token, mit dem Geheimnis der Anfrage, mit der Einladung: nichts davon ist ein Zugang.
                 for (bearer in listOf(null, ticket, access.inviteSecret)) {
-                    val response = raw(method, path, bearer, bodies[route], from = "127.0.0.3")
+                    val response = raw(method, path, bearer, body, from = "127.0.0.3")
                     secrets.forEach { assertTrue("$route: ${response.body}", it !in response.body) }
-                    // Die Dateien der Gäste-Seite sind ohne Zugang lesbar, sie enthalten nichts vom Space.
-                    if (template != "/health" && !template.startsWith("/api/")) continue
                     if (route == "POST /api/v1/join/status") {
                         assertEquals("""{"status":"pending"}""", response.body)
                     } else {
-                        assertTrue("$route -> ${response.status} ${response.body}", response.status >= 400)
+                        assertEquals("$route -> ${response.body}", 401, response.status)
                     }
                 }
             }
-            for (url in signedUrls) {
-                assertEquals(url, 401, raw("GET", url, from = "127.0.0.3").status)
-            }
         }
     }
+
+    @Test
+    fun theGuestPageAndTheWaysOfTheBrowserGuestAreGone() =
+        test {
+            val anna = admitted("Anna")
+            for (path in GONE_PATHS) {
+                val method = if (path in GONE_POSTS) "POST" else "GET"
+                val concrete = path.replace("{id}", mediaId)
+                // Ohne Zugang verrät der Server nicht einmal, was es gibt. Mit Zugang gibt es den Weg nicht.
+                assertEquals(concrete, 401, raw(method, concrete, from = "127.0.0.3").status)
+                assertEquals(concrete, 404, raw(method, concrete, anna.token).status)
+            }
+            // Die frühere signierte Adresse ist kein Zugang.
+            val signed = "/api/v1/media/$mediaId/content?pid=x&exp=9999999999&sig=AAAA"
+            assertEquals(401, raw("GET", signed, from = "127.0.0.3").status)
+        }
 
     @Test
     fun anAskingGuestLearnsNothingAboutNamesOrTheRoom() =
@@ -423,38 +446,72 @@ class AdmissionApiTest {
         }
 
     @Test
-    fun theBrowserJoinOverHttpIsUnchangedAndKnowsNoRequests() =
+    fun aStoredAccessOfAnEarlierBrowserGuestNoLongerWorks() =
         test {
-            val joined = raw("POST", "/api/v1/join", json = joinBody("Browser"), port = httpPort)
-            val status = raw("POST", "/api/v1/join/status", json = """{"requestId":"x"}""", port = httpPort)
+            val oldToken = Secrets.generate()
+            database.participants().insert(
+                ParticipantEntity(
+                    id = ParticipantId.generate().value,
+                    spaceId = spaceId.value,
+                    displayName = "Alt",
+                    nameKey = "alt",
+                    role = Role.GUEST.name,
+                    tokenHash = Secrets.hashHex(oldToken),
+                    createdAt = 1L,
+                ),
+            )
 
-            assertEquals(201, joined.status)
-            assertTrue(joined.body, "token" in joined.body)
-            assertEquals(401, status.status)
+            // Wie beim Start des Space aus dem gespeicherten Stand.
+            access.refreshAccess()
+
+            for (path in listOf("/api/v1/space", "/api/v1/me", "/api/v1/media/$mediaId/content")) {
+                assertEquals(path, 401, raw("GET", path, oldToken).status)
+            }
+            assertEquals(listOf("Alt"), guests().map { it.displayName })
+        }
+
+    @Test
+    fun theHotspotAddressSpeaksTlsOnly() =
+        test {
+            // 127.0.0.2 steht für die Adresse des Hotspots, 127.0.0.1 ist der Loopback des Handys.
+            server.stop()
+            server = newServer()
+            val port = server.startTls(ServerConfig(subnet = Ipv4Subnet("127.0.0.2", 8)))
+
+            // CIO bindet nur den Loopback, an der Hotspot-Adresse lauscht allein die Front.
+            assertEquals(listOf("127.0.0.1"), server.innerHosts)
+            val front = checkNotNull(server.front)
+            assertEquals("127.0.0.2", front.boundAddress.hostAddress)
+            assertEquals(port, front.port)
+            val inner = checkNotNull(server.innerPort)
+            assertTrue(runCatching { java.net.Socket("127.0.0.2", inner).close() }.isFailure)
+
+            // Klartext-HTTP bekommt keine Antwort, mit und ohne Zugang.
+            java.net.Socket("127.0.0.2", port).use { socket ->
+                socket.soTimeout = TIMEOUT_MS.toInt()
+                val request = RawHttp.request("GET", "/health", listOf("Host" to "127.0.0.2:$port"))
+                socket.getOutputStream().write(request)
+                socket.getOutputStream().flush()
+                val answer = runCatching { socket.getInputStream().readBytes() }.getOrDefault(ByteArray(0))
+                assertTrue(String(answer, Charsets.ISO_8859_1), "HTTP/" !in String(answer, Charsets.ISO_8859_1))
+            }
         }
 
     private fun joinBody(name: String) = """{"inviteSecret":"${access.inviteSecret}","displayName":"$name"}"""
 
-    /** Rohe Anfrage, ohne [port] über TLS. */
+    /** Rohe Anfrage über TLS. */
     private fun raw(
         method: String,
         path: String,
         bearer: String? = null,
         json: String? = null,
         from: String = "127.0.0.1",
-        port: Int = tlsPort,
-    ): RawReply {
-        val socket =
-            if (port == tlsPort) {
-                TlsWire.tls(port, identity, from)
-            } else {
-                java.net.Socket("127.0.0.1", port)
-            }
-        return socket.use {
+    ): RawReply =
+        TlsWire.tls(tlsPort, identity, from).use {
             val body = json?.toByteArray() ?: ByteArray(0)
             val headers =
                 buildList {
-                    add("Host" to "127.0.0.1:$port")
+                    add("Host" to "127.0.0.1:$tlsPort")
                     add("Connection" to "close")
                     if (json != null) add("Content-Type" to "application/json")
                     bearer?.let { token -> add("Authorization" to "Bearer $token") }
@@ -482,7 +539,6 @@ class AdmissionApiTest {
             }
             RawReply(status, String(text, 0, read))
         }
-    }
 
     private class RawReply(
         val status: Int,
@@ -494,7 +550,7 @@ class AdmissionApiTest {
         val found = mutableSetOf<String>()
         testApplication {
             application {
-                val root = routing { serverRoutes(access, { null }, ServerGates())() }
+                val root = routing { spaceRoutes(access, ServerGates())() }
                 collect(root, found)
             }
             startApplication()
@@ -517,6 +573,28 @@ class AdmissionApiTest {
 
     private companion object {
         const val SPACE_NAME = "Geheimraum-4711"
+
+        /** Gäste-Seite, ihre Dateien und die Wege, die nur sie brauchte. */
+        val GONE_POSTS =
+            setOf("/api/v1/join/preview", "/api/v1/host-proof", "/api/v1/invite/rotate")
+        val GONE_PATHS =
+            GONE_POSTS +
+                listOf(
+                    "/",
+                    "/guest.css",
+                    "/guest.js",
+                    "/guest-check.js",
+                    "/guest-core.js",
+                    "/guest-space.js",
+                    "/guest-upload.js",
+                    "/sha256.js",
+                    "/formats.json",
+                    "/i18n/de.json",
+                    "/i18n/en.json",
+                    "/api/v1/participants",
+                    "/api/v1/media/{id}/view",
+                    "/api/v1/media/{id}/stream",
+                )
         const val TIMEOUT_MS = 30_000L
     }
 }
