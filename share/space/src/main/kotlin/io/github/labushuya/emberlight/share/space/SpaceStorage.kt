@@ -26,6 +26,9 @@ class SpaceStorage(
     private val directory: Path = base.resolve(spaceId.value)
     private val realRoot: Path
 
+    /** Nur für Tests: läuft unmittelbar vor dem Auflösen eines Pfads und erzwingt so die Reihenfolge eines Wettlaufs. */
+    internal var beforeRealPath: (Path) -> Unit = {}
+
     init {
         Files.createDirectories(directory)
         rejectSymlinks(directory)
@@ -68,6 +71,7 @@ class SpaceStorage(
         val candidate = directory.resolve(name).normalize()
         rejectSymlinks(candidate)
         if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            beforeRealPath(candidate)
             val real = candidate.toRealPath()
             if (real.parent != realRoot) throw UnsafeStoragePathException("Ziel liegt außerhalb des Space-Speichers.")
         }
@@ -161,6 +165,7 @@ class SpaceStorage(
         val candidate = dir.resolve(name).normalize()
         rejectSymlinks(candidate)
         if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            beforeRealPath(candidate)
             if (candidate.toRealPath().parent !=
                 realDir
             ) {

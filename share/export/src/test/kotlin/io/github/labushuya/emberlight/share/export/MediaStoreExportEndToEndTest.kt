@@ -56,8 +56,41 @@ class MediaStoreExportEndToEndTest {
     }
 
     @Test
+    @Config(sdk = [29])
+    fun onAndroid10TheHostExportsAVideoToMovies() {
+        seed("Film aus dem Space".toByteArray(), "video/mp4", "film.mp4")
+
+        val outcome = runBlocking { exporter().export(SpaceId(ID), setOf(MEDIUM)) } as ExportOutcome.Finished
+
+        assertEquals(1, outcome.summary.exported)
+        assertEquals("Movies/Emberlight/Urlaub_ Berlin/", provider.rows.values.single()["relative_path"])
+    }
+
+    @Test
     fun aCopyIsWrittenVerifiedAndRecordedAndASecondRunAddsNothing() {
         val bytes = "Bild aus dem Space".toByteArray()
+        seed(bytes, "image/jpeg", "foto.jpg")
+        val exporter = exporter()
+
+        val first = runBlocking { exporter.export(SpaceId(ID), setOf(MEDIUM)) } as ExportOutcome.Finished
+        val second = runBlocking { exporter.export(SpaceId(ID), setOf(MEDIUM)) } as ExportOutcome.Finished
+
+        assertEquals(1, first.summary.exported)
+        assertTrue(first.summary.failed.isEmpty())
+        assertEquals(0, second.summary.exported)
+        assertEquals(1, second.summary.skippedAlreadyExported)
+        val copy = provider.rows.values.single()
+        assertEquals(0, copy["is_pending"])
+        assertEquals("Pictures/Emberlight/Urlaub_ Berlin/", copy["relative_path"])
+        assertEquals("foto.jpg", copy["_display_name"])
+        assertArrayEquals(bytes, provider.contentOf((copy["_id"] as Long)))
+    }
+
+    private fun seed(
+        bytes: ByteArray,
+        mime: String,
+        name: String,
+    ) {
         val sha = sha256Of(bytes)
         SpaceStorage(spacesDir, SpaceId(ID)).contentPath(sha).toFile().writeBytes(bytes)
         runBlocking {
@@ -82,42 +115,30 @@ class MediaStoreExportEndToEndTest {
                     id = MEDIUM,
                     spaceId = ID,
                     sha256 = sha,
-                    mime = "image/jpeg",
+                    mime = mime,
                     sizeBytes = bytes.size.toLong(),
-                    originalName = "foto.jpg",
+                    originalName = name,
                     uploaderId = "gast",
                     createdAt = 1_500L,
                     state = "READY",
                 ),
             )
         }
-        val exporter =
-            SpaceExporter(
-                database = database,
-                spacesDir = spacesDir,
-                // Der Platz wird vorgegeben. Unter Robolectric meldet StatFs keinen echten Wert.
-                sink =
-                    object : ExportSink by MediaStoreExportSink(context) {
-                        override fun availableBytes(): Long = Long.MAX_VALUE
-                    },
-                gate = SpaceExportGate(),
-                reserveBytes = 0L,
-                captureTimeOf = { _, _ -> null },
-            )
-
-        val first = runBlocking { exporter.export(SpaceId(ID), setOf(MEDIUM)) } as ExportOutcome.Finished
-        val second = runBlocking { exporter.export(SpaceId(ID), setOf(MEDIUM)) } as ExportOutcome.Finished
-
-        assertEquals(1, first.summary.exported)
-        assertTrue(first.summary.failed.isEmpty())
-        assertEquals(0, second.summary.exported)
-        assertEquals(1, second.summary.skippedAlreadyExported)
-        val copy = provider.rows.values.single()
-        assertEquals(0, copy["is_pending"])
-        assertEquals("Pictures/Emberlight/Urlaub_ Berlin/", copy["relative_path"])
-        assertEquals("foto.jpg", copy["_display_name"])
-        assertArrayEquals(bytes, provider.contentOf((copy["_id"] as Long)))
     }
+
+    private fun exporter(): SpaceExporter =
+        SpaceExporter(
+            database = database,
+            spacesDir = spacesDir,
+            // Der Platz wird vorgegeben. Unter Robolectric meldet StatFs keinen echten Wert.
+            sink =
+                object : ExportSink by MediaStoreExportSink(context) {
+                    override fun availableBytes(): Long = Long.MAX_VALUE
+                },
+            gate = SpaceExportGate(),
+            reserveBytes = 0L,
+            captureTimeOf = { _, _ -> null },
+        )
 
     private fun sha256Of(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
