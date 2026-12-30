@@ -40,6 +40,9 @@ internal object ScrubLimits {
     const val MAX_DEPTH = 8
     const val MAX_ENTRIES = 10_000
 
+    /** Blöcke eines GIF (Bilder und Erweiterungen). Lange Animationen haben zwei je Bild. */
+    const val MAX_GIF_BLOCKS = 100_000
+
     /**
      * Samples eines Metadaten-Tracks und Einträge der Sample-Tabellen (`stsz`, `stsc`, `stco`). Großzügiger als [MAX_ENTRIES],
      * weil ein langes Video viele Samples hat. Auch Videotracks dürfen so viele haben, sie werden aber nicht gelesen.
@@ -321,10 +324,13 @@ internal class ScrubPass private constructor(
     /** Sicht auf einen anderen Speicher mit gemeinsamen Zählern, Funden und Schreibvorgängen. */
     fun view(other: ByteStore): ScrubPass = ScrubPass(other, mutate, state, root = false)
 
-    /** Zählt Einträge einer Art. Über [ScrubLimits.MAX_ENTRIES] gilt die Struktur als unsicher. */
-    fun count(kind: String) {
+    /** Zählt Einträge einer Art. Über [max] gilt die Struktur als unsicher. */
+    fun count(
+        kind: String,
+        max: Int = ScrubLimits.MAX_ENTRIES,
+    ) {
         val next = (state.counts[kind] ?: 0) + 1
-        if (next > ScrubLimits.MAX_ENTRIES) bail(NotRemovableReason.STRUCTURE)
+        if (next > max) bail(NotRemovableReason.STRUCTURE)
         state.counts[kind] = next
     }
 
