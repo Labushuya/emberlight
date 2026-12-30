@@ -128,17 +128,17 @@ internal object MotionPhoto {
         region: Pair<Long, Long>,
     ): String = pass.bytes(region.first, region.second - region.first, region.second).toString(Charsets.ISO_8859_1)
 
-    /** Die Längenangaben des Video-Eintrags im Container-Verzeichnis, je `li`-Abschnitt. */
-    private fun videoLengths(xml: String): List<MatchResult> {
-        val found = ArrayList<MatchResult>()
+    /** Die Längenangaben des Video-Eintrags im Container-Verzeichnis, je `li`-Abschnitt: Stelle und Ziffern. */
+    private fun videoLengths(xml: String): List<Pair<Int, String>> {
+        val found = ArrayList<Pair<Int, String>>()
         var start = 0
         while (start < xml.length) {
             val next = xml.indexOf("<rdf:li", start + 1).let { if (it < 0) xml.length else it }
+            // Nur im Abschnitt suchen, damit viele Abschnitte nicht quadratisch Zeit kosten.
             val part = xml.substring(start, next)
-            val semantic = MOTION_SEMANTIC.find(part)
-            if (semantic != null) {
-                // Die Länge steht im selben Abschnitt, als Attribut vor oder hinter der Art.
-                ITEM_LENGTH.find(xml, start)?.takeIf { it.range.first < next }?.let { found.add(it) }
+            if (MOTION_SEMANTIC.containsMatchIn(part)) {
+                val digits = ITEM_LENGTH.find(part)?.groups?.get(1)
+                if (digits != null) found.add(start + digits.range.first to digits.value)
             }
             start = next
         }
@@ -155,7 +155,7 @@ internal object MotionPhoto {
         for (region in xmp) {
             val xml = text(pass, region)
             MICRO_OFFSET.findAll(xml).forEach { lengths.add(it.groupValues[1].toLong()) }
-            videoLengths(xml).forEach { lengths.add(it.groupValues[1].toLong()) }
+            videoLengths(xml).forEach { lengths.add(it.second.toLong()) }
         }
         lengths.remove(0L)
         val length = lengths.singleOrNull() ?: return null
@@ -169,14 +169,12 @@ internal object MotionPhoto {
     ) {
         for (region in xmp) {
             val xml = text(pass, region)
-            val targets = ENABLED.findAll(xml) + MICRO_OFFSET.findAll(xml) + videoLengths(xml).asSequence()
-            for (match in targets.toList()) {
-                val group = match.groups[1] ?: continue
-                pass.overwrite(
-                    region.first + group.range.first,
-                    ByteArray(group.value.length) { '0'.code.toByte() },
-                    HINT_FINDING,
-                )
+            val matches = ENABLED.findAll(xml) + MICRO_OFFSET.findAll(xml)
+            val targets =
+                matches.mapNotNull { match -> match.groups[1]?.let { it.range.first to it.value } }.toList() +
+                    videoLengths(xml)
+            for ((at, digits) in targets) {
+                pass.overwrite(region.first + at, ByteArray(digits.length) { '0'.code.toByte() }, HINT_FINDING)
             }
         }
     }

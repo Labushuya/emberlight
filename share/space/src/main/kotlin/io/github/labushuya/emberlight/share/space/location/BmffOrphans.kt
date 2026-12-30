@@ -137,6 +137,8 @@ internal object BmffOrphans {
             while (entry + 1 < map.size && map[entry + 1][0] <= chunk + 1L) entry++
             val inChunk = map[entry][1]
             if (inChunk < 0 || inChunk > count - sample) return false
+            // Überlaufende Längen könnten einen Verweis verstecken.
+            if (fixed != 0L && inChunk > pass.store.length / fixed) return false
             var length = inChunk * fixed
             if (sizes != null) {
                 for (i in sample until sample + inChunk) length += BmffScrubber.beUint(sizes, (i * 4).toInt())

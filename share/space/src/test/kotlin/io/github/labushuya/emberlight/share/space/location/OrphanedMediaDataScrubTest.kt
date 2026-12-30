@@ -93,6 +93,9 @@ class OrphanedMediaDataScrubTest {
         val externalList = movie(location, extra = box("meta", ByteArray(4)))
 
         refused(externalList, NotRemovableReason.UNSUPPORTED, "video/mp4")
+        // Riesige Zähler mit fester Größe dürfen keine überlaufende Länge ergeben.
+        val overflow = movie(location, videoSize = -1)
+        refused(overflow, NotRemovableReason.VERIFICATION_FAILED, "video/mp4")
         for (original in listOf(missing, huge, outside, fragmented, fixedSound)) {
             refused(original, NotRemovableReason.VERIFICATION_FAILED, "video/mp4")
         }

@@ -11,6 +11,9 @@ import java.util.Base64
  */
 internal object ExtendedXmp {
     private const val GUID_LENGTH = 32
+
+    /** Ein Bild hat ein Paket, nach Bearbeitungen vielleicht veraltete dazu. */
+    private const val MAX_PACKETS = 16
     private const val HEADER = GUID_LENGTH + 8L
 
     /** Ab dieser Länge gilt eine Folge aus Base64-Zeichen als eingebettete Datei und wird geprüft. */
@@ -52,7 +55,9 @@ internal object ExtendedXmp {
         mainXmp: List<Pair<Long, Long>>,
     ) {
         var budget = ScrubLimits.MAX_XMP.toLong()
-        for ((guid, group) in parts.groupBy { it.guid }) {
+        val packets = parts.groupBy { it.guid }
+        if (packets.size > MAX_PACKETS) bail(NotRemovableReason.STRUCTURE)
+        for ((guid, group) in packets) {
             val sorted = group.sortedBy { it.offset }
             val total = sorted[0].total
             if (total > budget) bail(NotRemovableReason.STRUCTURE)
