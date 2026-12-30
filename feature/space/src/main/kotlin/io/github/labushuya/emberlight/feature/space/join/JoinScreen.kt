@@ -36,9 +36,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +91,7 @@ internal data class JoinActions(
 @Composable
 internal fun JoinScreen(
     onBack: () -> Unit,
+    onFinished: () -> Unit = onBack,
     viewModel: JoinViewModel = hiltViewModel(),
     spaceViewModel: @Composable () -> GuestSpaceViewModel = { hiltViewModel() },
 ) {
@@ -99,6 +102,8 @@ internal fun JoinScreen(
         viewModel.setVisible(true)
         onPauseOrDispose { viewModel.setVisible(false) }
     }
+    val finish by rememberUpdatedState(onFinished)
+    if (page == JoinPage.Closed) LaunchedEffect(Unit) { finish() }
     var pending by remember { mutableStateOf<Pair<ScanResult.Invitation, String>?>(null) }
     var localNetworkDenied by rememberSaveable { mutableStateOf(false) }
     val localNetwork =
@@ -285,6 +290,8 @@ internal fun JoinContent(
             JoinPage.Loading -> {
                 CircularProgressIndicator()
             }
+
+            JoinPage.Closed -> {}
 
             JoinPage.Scanner -> {
                 scanner()

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
+import io.github.labushuya.emberlight.feature.space.guest.inSpace
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
@@ -16,12 +17,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Was der Beitritts-Bildschirm zeigt. */
 sealed interface JoinPage {
     /** Noch nichts entschieden, die Sitzung wird gelesen. */
     data object Loading : JoinPage
+
+    /** Verlassen oder das Ende bestätigt: zurück zur Übersicht. Der Scanner fragte sonst sofort nach der Kamera. */
+    data object Closed : JoinPage
 
     data object Scanner : JoinPage
 
@@ -70,6 +75,18 @@ class JoinViewModel
     ) : ViewModel() {
         private val wantsScan = MutableStateFlow(false)
         private var lastInvitation: ScanResult.Invitation? = null
+        private val closed = MutableStateFlow(false)
+
+        init {
+            // „Verlassen“ geht auch über die Meldung des Dienstes, ohne diese Ansicht.
+            var wasInSpace = session.state.value.inSpace
+            viewModelScope.launch {
+                session.state.collect {
+                    if (wasInSpace && it is GuestState.Idle) closed.value = true
+                    wasInSpace = it.inSpace
+                }
+            }
+        }
 
         private val hostBusy =
             combine(
@@ -82,8 +99,9 @@ class JoinViewModel
             }
 
         val page: StateFlow<JoinPage> =
-            combine(session.state, inbox.scan, wantsScan, hostBusy, ::joinPage)
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), JoinPage.Loading)
+            combine(session.state, inbox.scan, wantsScan, hostBusy, closed) { state, scan, wants, host, done ->
+                if (done) JoinPage.Closed else joinPage(state, scan, wants, host)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), JoinPage.Loading)
 
         /** Vorbelegung für das Namensfeld. */
         val lastName: String get() = store.displayName
@@ -124,14 +142,17 @@ class JoinViewModel
 
         fun leave() {
             wantsScan.value = false
+            closed.value = true
             session.leave()
         }
 
         fun acknowledge() {
             val ended = session.state.value as? GuestState.Ended
-            session.acknowledge()
             // Nur der Name war falsch: zurück zur Vorschau, ohne neuen Scan.
-            if (ended?.reason == GuestEnd.NAME_INVALID) inbox.put(lastInvitation)
+            val nameOnly = ended?.reason == GuestEnd.NAME_INVALID
+            if (ended != null && !nameOnly) closed.value = true
+            session.acknowledge()
+            if (nameOnly) inbox.put(lastInvitation)
         }
 
         fun setVisible(visible: Boolean) = session.setVisible(visible)
