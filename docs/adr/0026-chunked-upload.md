@@ -34,4 +34,5 @@ Ein Upload lief als ein `POST /api/v1/media`. Jeder Abbruch (Display aus, WLAN w
 
 - Ein nie fortgesetzter Upload belegt seine empfangenen Bytes bis zu 24 h oder bis zum Ende des Space.
 - Eine angenommene Datei kann unterwegs scheitern, wenn andere den Platz vorher füllen. Das Gesendete bleibt und lässt sich fortsetzen, sobald wieder Platz ist.
+- Während der Prüfung fragt die Gast-App denselben Abschluss erneut ab und bekommt `409 upload_busy`. Die Pause wächst von 0,5 s auf höchstens 3 s (Nachtrag 30.12.2026). Das Ergebnis kommt dadurch höchstens 3 s später an.
 - Die Wiederholung eines Abschlusses, dessen Antwort verloren ging, liefert nur im selben Prozess sofort das Medium. Nach einem Neustart der App sendet die Seite erneut und bekommt „bereits vorhanden“.

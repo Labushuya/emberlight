@@ -30,6 +30,9 @@ private val RETRYABLE = setOf("wrong_offset", "upload_busy", "incomplete_upload"
 /** Antworten auf den Abschluss, die nur heißen: später noch einmal. */
 private val COMPLETION_PENDING = setOf("upload_busy", "service_busy", "too_many_uploads")
 
+/** Die Pause zwischen zwei Nachfragen zum Abschluss wächst bis zu diesem Vielfachen der ersten (500 ms auf 3 s). */
+private const val COMPLETION_PAUSE_FACTOR = 6
+
 @Serializable
 private data class BeginBody(
     val name: String,
@@ -215,7 +218,8 @@ class SpaceClient(
     /**
      * Schließt den Upload ab. Der Gastgeber prüft dabei die ganze Datei, bei großen Videos länger als das Lesezeitlimit
      * oder der Leerlauf der TLS-Front, und arbeitet weiter, wenn die Verbindung abreißt. Deshalb fragt der Client
-     * denselben Upload erneut ab: Solange er belegt ist, wartet er, danach liefert der Gastgeber das Ergebnis. Ein neues
+     * denselben Upload erneut ab: Solange er belegt ist, wartet er mit wachsender Pause ([COMPLETION_PAUSE_FACTOR]),
+     * danach liefert der Gastgeber das Ergebnis. Ein neues
      * `begin` gäbe nach wenigen `upload_busy` auf oder sendete die fertige Datei noch einmal.
      */
     private suspend fun complete(
@@ -225,6 +229,7 @@ class SpaceClient(
         val started = System.nanoTime()
         var lost = 0
         var answerLost = false
+        var pause = retryDelayMillis
         while (true) {
             try {
                 return transport.post("/api/v1/uploads/$uploadId/complete", body, 200, 201)
@@ -241,8 +246,11 @@ class SpaceClient(
             } catch (failure: IOException) {
                 if (closed || failure is SSLException || ++lost >= UPLOAD_ATTEMPTS) throw failure
                 answerLost = true
+                // Nach einer verlorenen Antwort kann das Ergebnis schon vorliegen.
+                pause = retryDelayMillis
             }
-            delay(retryDelayMillis)
+            delay(pause)
+            pause = minOf(pause * 3 / 2, retryDelayMillis * COMPLETION_PAUSE_FACTOR)
         }
     }
 

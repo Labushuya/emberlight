@@ -94,6 +94,24 @@ class LocationTextEquivalenceTest {
             "x".repeat(70),
             " ".repeat(90),
             "0".repeat(300),
+            // Ränder des Ausschnitts, auf dem die Muster laufen: lange Läufe, Leerraum jeder Art, Namen ohne Wert.
+            "+1.",
+            "-123.4+5.6",
+            "+1.1-",
+            "\u000B",
+            "\u0085",
+            "\u00A0",
+            "\r",
+            ":",
+            "GPS",
+            "gpsp",
+            "exif",
+            "latitude=\"",
+            "7".repeat(200),
+            "\t".repeat(200),
+            "Latitude".repeat(20),
+            "b".repeat(78),
+            "b".repeat(80),
         )
 
     private fun piece(random: Random): String =
@@ -145,7 +163,34 @@ class LocationTextEquivalenceTest {
         assertTrue("Zu wenige Fälle ohne Treffer: $misses", misses > CASES / 10)
     }
 
+    /**
+     * Viele kurze Folgen in zufälliger Stückelung: Jeder Ausschnitt, auf dem die Muster laufen, muss dasselbe finden
+     * wie die Suche über den ganzen Text, auch am Anfang und Ende und bei Werten an der Grenze von 80 Zeichen.
+     */
+    @Test
+    fun excerptsFindExactlyWhatTheWholeTextFinds() {
+        val random = Random(20261231)
+        val openings =
+            listOf("latitude=\"", "GPSPosition >", "exif:GPSFoo = '", "Longitude\"  =  \"", "+12.3", "GpsAltitude>")
+        var hits = 0
+        repeat(SHORT_CASES) { case ->
+            val padded = openings[random.nextInt(openings.size)] + "c".repeat(random.nextInt(90)) + piece(random)
+            val text = if (case % 2 == 0) padded else piece(random) + piece(random)
+            val bytes = text.toByteArray(Charsets.ISO_8859_1)
+            val expected =
+                iso.containsMatchIn(text) ||
+                    property.findAll(text).any { m -> m.groupValues[1].any { it.isDigit() } }
+            assertEquals("containsIn, Fall $case", expected, LocationText.containsIn(text))
+            val probe = StrictLocationProbe.findings(MemoryStore(bytes), scanTiff = false).isNotEmpty()
+            assertEquals("Gegenprobe, Fall $case", iso.containsMatchIn(text) || value.containsMatchIn(text), probe)
+            if (expected) hits++
+        }
+        assertTrue("Zu wenige Treffer: $hits", hits > SHORT_CASES / 10)
+        assertTrue("Zu wenige Fälle ohne Treffer: $hits", hits < SHORT_CASES * 9 / 10)
+    }
+
     private companion object {
+        const val SHORT_CASES = 100_000
         const val CASES = 600
     }
 }

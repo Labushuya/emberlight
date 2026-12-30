@@ -447,26 +447,16 @@ internal class ScrubPass private constructor(
 }
 
 /**
- * Regex-Suche über Bytes (ISO 8859-1), ohne jedes Fenster in Text zu wandeln. Geprüft wird nur an Stellen, an denen ein
- * Treffer beginnen kann: Vorzeichen vor einer Ziffer für Koordinaten nach ISO 6709, sonst die Anfänge `la`, `lo`, `gp`
- * und `ex` ohne Groß-/Kleinschreibung. Jede Alternative der übergebenen Muster muss so beginnen. Das Ergebnis gleicht
- * `containsMatchIn` bzw. `findAll` über den ganzen Text.
+ * Regex-Suche über Bytes (ISO 8859-1), ohne jedes Fenster in Text zu wandeln. Die Muster laufen nur an Stellen, an denen
+ * ein Treffer beginnen kann, und nur auf dem Ausschnitt, den ein Treffer dort höchstens braucht. Jede Alternative der
+ * übergebenen Muster muss so beginnen: Koordinaten nach ISO 6709 mit Vorzeichen, ein bis drei Ziffern, Punkt und
+ * Ziffer, Eigenschaften ohne Groß-/Kleinschreibung mit `lati`, `long`, `gpsp`, `gpsc`, `gpsa`, `gpst`, `gpsd` oder
+ * `exif`. Das Ergebnis gleicht `containsMatchIn` bzw. `findAll` über den ganzen Text.
+ *
+ * Der Ausschnitt ist auf Android entscheidend: `Matcher.region` wandelt dort bei jedem Aufruf die ganze Eingabe neu in
+ * einen String um (ADR 0015, Nachtrag Laufzeit).
  */
 internal object LocationCandidates {
-    private class Latin1(
-        private val bytes: ByteArray,
-        override val length: Int,
-    ) : CharSequence {
-        override fun get(index: Int): Char = (bytes[index].toInt() and 0xFF).toChar()
-
-        override fun subSequence(
-            startIndex: Int,
-            endIndex: Int,
-        ): CharSequence = String(bytes, startIndex, endIndex - startIndex, Charsets.ISO_8859_1)
-
-        override fun toString(): String = String(bytes, 0, length, Charsets.ISO_8859_1)
-    }
-
     /**
      * `true`, wenn in den ersten [length] Bytes ein Treffer von [coordinates] oder [property] liegt. Mit
      * [needsDigitInGroup] zählt ein Treffer von [property] nur, wenn dessen erste Gruppe eine Ziffer enthält.
@@ -478,38 +468,115 @@ internal object LocationCandidates {
         property: Regex,
         needsDigitInGroup: Boolean,
     ): Boolean {
-        val text = Latin1(bytes, length)
-        val coordinate = coordinates.toPattern().matcher(text)
-        val named = property.toPattern().matcher(text)
+        val coordinate = coordinates.toPattern().matcher("")
+        val named = property.toPattern().matcher("")
         // Wie `findAll`: Die Suche nach dem nächsten Treffer beginnt hinter dem letzten.
         var namedFrom = 0
-        for (i in 0 until length - 1) {
+        for (i in 0 until length - 3) {
             val first = bytes[i].toInt()
-            val second = bytes[i + 1].toInt()
             if (first == '+'.code || first == '-'.code) {
-                if (second >= '0'.code && second <= '9'.code && coordinate.region(i, length).lookingAt()) return true
+                val end = coordinateEnd(bytes, length, i)
+                if (end > 0 && coordinate.reset(text(bytes, i, end)).lookingAt()) return true
                 continue
             }
-            if (i < namedFrom || !startsName(first or LOWER_CASE, second or LOWER_CASE)) continue
-            if (!named.region(i, length).lookingAt()) continue
-            if (!needsDigitInGroup || (named.start(1) until named.end(1)).any { text[it].isDigit() }) return true
-            namedFrom = named.end()
+            if (i < namedFrom || !startsName(bytes, i)) continue
+            if (!named.reset(text(bytes, i, propertyEnd(bytes, length, i))).lookingAt()) continue
+            if (!needsDigitInGroup || (i + named.start(1) until i + named.end(1)).any { isDigit(bytes[it].toInt()) }) {
+                return true
+            }
+            namedFrom = i + named.end()
         }
         return false
     }
 
     private const val LOWER_CASE = 0x20
 
+    /** Längster Wert einer Eigenschaft (80 Zeichen) und das Zeichen danach. */
+    private const val VALUE_REACH = 81
+
+    /** Nach den Nachkommastellen der ersten Koordinate: Vorzeichen, drei Ziffern, Punkt, Ziffer. */
+    private const val SECOND_REACH = 6
+
+    private fun text(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+    ): String = String(bytes, start, end - start, Charsets.ISO_8859_1)
+
+    private fun isDigit(value: Int): Boolean = value >= '0'.code && value <= '9'.code
+
+    /**
+     * Ende des Ausschnitts für eine Koordinate bei [at] (Vorzeichen), oder `0`, wenn dort keine beginnen kann: Es fehlen
+     * ein bis drei Ziffern, der Punkt oder die Ziffer danach.
+     */
+    private fun coordinateEnd(
+        bytes: ByteArray,
+        length: Int,
+        at: Int,
+    ): Int {
+        var p = at + 1
+        while (p < length && p <= at + 3 && isDigit(bytes[p].toInt())) p++
+        if (p == at + 1 || p + 1 >= length || bytes[p] != '.'.code.toByte() || !isDigit(bytes[p + 1].toInt())) return 0
+        p++
+        while (p < length && isDigit(bytes[p].toInt())) p++
+        return minOf(length, p + SECOND_REACH)
+    }
+
+    /**
+     * Ende des Ausschnitts für eine Eigenschaft bei [at]: Name, Anführungszeichen, Leerraum, `=` oder `>`, Leerraum,
+     * Anführungszeichen, dann der Wert. Jeder Schritt überspringt mindestens so viel wie die Muster.
+     */
+    private fun propertyEnd(
+        bytes: ByteArray,
+        length: Int,
+        at: Int,
+    ): Int {
+        var p = at
+        while (p < length && isNameChar(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && isQuote(bytes[p].toInt())) p++
+        while (p < length && isSpace(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && (bytes[p] == '='.code.toByte() || bytes[p] == '>'.code.toByte())) p++
+        while (p < length && isSpace(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && isQuote(bytes[p].toInt())) p++
+        return minOf(length, p + VALUE_REACH)
+    }
+
+    private fun isNameChar(value: Int): Boolean = (value or LOWER_CASE) in 'a'.code..'z'.code || value == ':'.code
+
+    private fun isQuote(value: Int): Boolean = value == '"'.code || value == '\''.code
+
+    /** Leerraum, wie `\s` ihn auf Android (ICU) oder der JVM höchstens kennt. */
+    private fun isSpace(value: Int): Boolean = value in 9..13 || value in 28..32 || value == 0x85 || value == 0xA0
+
+    /** Die ersten vier Zeichen eines Eigenschaftsnamens. */
     private fun startsName(
-        first: Int,
-        second: Int,
-    ): Boolean =
-        when (first) {
-            'l'.code -> second == 'a'.code || second == 'o'.code
-            'g'.code -> second == 'p'.code
-            'e'.code -> second == 'x'.code
-            else -> false
+        bytes: ByteArray,
+        i: Int,
+    ): Boolean {
+        val first = bytes[i].toInt() or LOWER_CASE
+        if (first != 'l'.code && first != 'g'.code && first != 'e'.code) return false
+        val second = bytes[i + 1].toInt() or LOWER_CASE
+        val third = bytes[i + 2].toInt() or LOWER_CASE
+        val fourth = bytes[i + 3].toInt() or LOWER_CASE
+        return when (first) {
+            'l'.code -> {
+                (second == 'a'.code && third == 't'.code && fourth == 'i'.code) ||
+                    (second == 'o'.code && third == 'n'.code && fourth == 'g'.code)
+            }
+
+            'g'.code -> {
+                second == 'p'.code && third == 's'.code &&
+                    (
+                        fourth == 'p'.code || fourth == 'c'.code || fourth == 'a'.code || fourth == 't'.code ||
+                            fourth == 'd'.code
+                    )
+            }
+
+            else -> {
+                second == 'x'.code && third == 'i'.code && fourth == 'f'.code
+            }
         }
+    }
 }
 
 /**

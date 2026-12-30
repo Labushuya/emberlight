@@ -26,7 +26,8 @@ android {
         create("benchmark") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".benchmark"
+            // Für Messungen am Gerät: `-Pemberlight.benchmarkSuffix=.debug` baut ihn als Update der Debug-App (ADR 0011).
+            applicationIdSuffix = providers.gradleProperty("emberlight.benchmarkSuffix").getOrElse(".benchmark")
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }

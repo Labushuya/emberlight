@@ -619,3 +619,14 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet. Gegenprobe auf dem Gastgeber (Debug-Build): `DEBUG_GUEST_DIAG` endet mit `abgelehnte-koepfe=0`.
 - [ ] **26.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
 - [ ] **26.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.
+
+## 27 Tempo des Abschlusses (ADR 0015, ADR 0026, Nachträge 30.12.2026)
+
+### 27a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **27.1 Gleiche Funde.** `LocationTextEquivalenceTest`: Die Suche auf Ausschnitten findet genau das, was die Suche über den ganzen Text findet, auch an Fenstergrenzen.
+- [ ] **27.2 Ruhigeres Nachfragen.** `TlsClientTest`: Während eines langen Abschlusses fragt der Client mit wachsender Pause.
+
+### 27b Messung am Gerät (Debug- oder Mess-Build)
+
+- [ ] **27.3 Abschluss messen.** App im Vordergrund, `adb shell am broadcast -n $R -a $P.DEBUG_MEASURE_COMPLETE --ei kib 1048576` (bzw. `--es name <datei>` für eine vorhandene Testdatei), Ergebnis in `adb logcat -s EmberlightMeasure`. Erwartet bei 1 GiB auf dem Note 20: Abschluss unter 30 s. Die Testdatei liegt in `cache/debug-media` und wird danach gelöscht.

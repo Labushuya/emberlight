@@ -56,6 +56,8 @@ Release-nah optimiert ist, aber mit der Demo-Bibliothek arbeitet. Zu klären war
 
 - Build-Typ `benchmark`: `initWith(release)`, Signatur mit dem Debug-Schlüssel, `applicationIdSuffix = ".benchmark"`,
   `isDebuggable = false`, `matchingFallbacks = [release]`. Minify und Shrink kommen aus `release`.
+- Für Messungen mit den Debug-Hooks auf einem Testgerät setzt `-Pemberlight.benchmarkSuffix=.debug` die Endung: Der Mess-Build
+  lässt sich dann über die Debug-App installieren (gleicher Schlüssel). Ohne die Property bleibt es bei `.benchmark`.
 - `app/src/benchmark/AndroidManifest.xml` setzt `<profileable android:shell="true"/>`, nur für diesen Build.
 - `app/src/benchmark/res` setzt den Namen „emberlight benchmark“.
 - Belege (Build vom Stand dieses ADR): `aapt2 dump xmltree` zeigt `profileable shell=true` und keinen `debuggable`-Eintrag. `aapt2 dump
