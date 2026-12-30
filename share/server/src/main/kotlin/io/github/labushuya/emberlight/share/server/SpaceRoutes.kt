@@ -496,6 +496,10 @@ internal suspend fun ApplicationCall.respondRejected(reason: RejectReason) {
             )
         }
 
+        RejectReason.UploaderRemoved -> {
+            refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
+        }
+
         RejectReason.StorageFull -> {
             refuseEarly(HttpStatusCode.InsufficientStorage, "storage_full")
         }

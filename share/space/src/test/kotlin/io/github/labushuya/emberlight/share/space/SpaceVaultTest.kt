@@ -369,4 +369,29 @@ class SpaceVaultTest {
         assertNotNull(runBlocking { vault.find(kept.id) })
         assertEquals(listOf(kept.sha256), storedFiles())
     }
+
+    @Test
+    fun anUploadOfAGuestRemovedBeforeTheCommitDoesNotReachTheSpace() {
+        val vault = vault()
+        val bytes = MediaFixtures.jpeg(300)
+        val whole = BytesSource(bytes)
+        // Erzwungene Reihenfolge: Der Körper ist ganz gelesen, dann kommt das Entfernen, erst danach der Abschluss.
+        val removedAtTheEnd =
+            object : ChunkSource {
+                override suspend fun read(
+                    buffer: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    val count = whole.read(buffer, offset, length)
+                    if (count < 0) vault.removeParticipant(guest.participantId, deleteUploads = true)
+                    return count
+                }
+            }
+
+        val result = runBlocking { vault.ingest(guest, "bild.jpg", bytes.size.toLong(), removedAtTheEnd) }
+
+        assertTrue("Erwartet Rejected, war $result", result is IngestResult.Rejected)
+        assertEquals(emptyList<String>(), storedFiles())
+    }
 }
