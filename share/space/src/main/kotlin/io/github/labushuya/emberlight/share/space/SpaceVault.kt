@@ -132,6 +132,9 @@ sealed interface RejectReason {
      */
     data object SpaceDeleting : RejectReason
 
+    /** Der Teilnehmer wurde während des Uploads entfernt. Die Ktor-Schicht antwortet mit `401`. */
+    data object UploaderRemoved : RejectReason
+
     /** Speicherlimit des Space erreicht (507, `storage_full`). */
     data object StorageFull : RejectReason
 
@@ -635,6 +638,10 @@ class SpaceVault internal constructor(
             // Ein Upload, der vor dem Ende begann, darf nach dem Retire oder einer Löschung nichts mehr übernehmen (ADR 0021).
             // Die Prüfung liegt unter dem Commit-Lock: Die Löschung wartet dort auf [retire], bevor sie Dateien entfernt.
             if (closedForUploads()) throw Rejection(RejectReason.SpaceDeleting)
+            // Auch das Entfernen läuft unter diesem Lock: Wer davor entfernt wurde, bekommt nichts mehr in den Space.
+            if (participants.findById(uploader.participantId.value)?.revokedAt != null) {
+                throw Rejection(RejectReason.UploaderRemoved)
+            }
             val spaceId = storage.spaceId.value
             val existing = media.findReadyBySha256(spaceId, sha256)
             if (existing != null) {

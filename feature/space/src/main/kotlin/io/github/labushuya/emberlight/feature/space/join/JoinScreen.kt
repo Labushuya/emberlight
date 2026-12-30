@@ -342,6 +342,7 @@ private fun ColumnScope.PreviewContent(
         when ((checked as? ParticipantName.Result.Invalid)?.reason) {
             ParticipantName.Reason.TOO_LONG -> R.string.space_join_name_too_long
             ParticipantName.Reason.FORBIDDEN_CHARACTER -> R.string.space_join_name_forbidden
+            ParticipantName.Reason.RESERVED -> R.string.space_join_name_reserved
             ParticipantName.Reason.EMPTY, null -> null
         }
     val supporting: (@Composable () -> Unit)? = problem?.let { { Text(stringResource(it)) } }

@@ -485,6 +485,7 @@
     <string name="space_request_reject_description">%1$s ablehnen</string>
     <string name="space_request_hint">Den Namen hat die Person selbst eingegeben. Frag nach, bevor du zulässt.</string>
     <string name="space_request_full">Der Space ist voll. Entferne erst jemanden, dann kannst du zulassen.</string>
+    <string name="space_request_repeated">Du hast kurz hintereinander mehrere Anfragen abgelehnt. Eine neue Einladung macht den alten QR-Code ungültig.</string>
     <string name="space_participant_remove_new_invite">Neuen Code erzeugen (alte Codes gelten dann nicht mehr)</string>
     <!-- Beitritt als Gast (ADR 0032) -->
     <string name="space_join">Space beitreten</string>
@@ -507,6 +508,7 @@
     <string name="space_join_name">Dein Name</string>
     <string name="space_join_name_too_long">Höchstens 24 Zeichen.</string>
     <string name="space_join_name_forbidden">Nur Buchstaben, Ziffern, Leerzeichen und - _ . \'</string>
+    <string name="space_join_name_reserved">Dieser Name gehört dem Gastgeber. Bitte wähle einen anderen.</string>
     <string name="space_join_action">Beitreten</string>
     <string name="space_join_dialog_hint">Android fragt nach dem Netz. Tippe dort auf „Verbinden“.</string>
     <string name="space_join_dialog_again">Passiert nichts, tippe noch einmal.</string>
@@ -557,6 +559,8 @@
     <string name="space_guest_download">Herunterladen</string>
     <string name="space_guest_download_count">%d herunterladen</string>
     <string name="space_guest_from_me">von dir</string>
+    <string name="space_guest_from_host">vom Gastgeber</string>
+    <string name="space_guest_image_host">Bild vom Gastgeber</string>
     <string name="space_guest_image_mine">Bild von dir</string>
     <string name="space_guest_remove">Aus dem Space entfernen</string>
     <string name="space_guest_remove_count">%d entfernen</string>
@@ -599,6 +603,7 @@
     <string name="space_guest_problem_location">Der Standort lässt sich nicht aus der Datei entfernen. Sie wurde nicht geteilt.</string>
     <string name="space_guest_problem_source">Die Datei lässt sich nicht lesen. Wähle sie neu aus.</string>
     <string name="space_guest_problem_write">Speichern nicht möglich. Ist auf deinem Handy genug Platz?</string>
+    <string name="space_guest_problem_size">Die Datei ist größer als angekündigt oder erlaubt. Sie wurde nicht gespeichert.</string>
     <string name="space_guest_problem_gone">Das gibt es im Space nicht mehr.</string>
     <string name="space_guest_problem_failed">Die Übertragung ist fehlgeschlagen.</string>
     <plurals name="space_guest_unreadable">

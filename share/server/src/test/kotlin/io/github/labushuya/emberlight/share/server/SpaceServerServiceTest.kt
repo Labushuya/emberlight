@@ -139,6 +139,20 @@ class SpaceServerServiceTest {
         }
 
     @Test
+    fun theOngoingNoticeKeepsItsTextOffTheLockScreen() {
+        val service = create()
+
+        service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+
+        val notice = checkNotNull(Shadows.shadowOf(service).lastForegroundNotification)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val public = notice.publicVersion.extras
+        assertEquals("emberlight space", public.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(public.getCharSequence(Notification.EXTRA_TEXT))
+        runBlocking { awaitState<RunState.Running>() }
+    }
+
+    @Test
     fun aRefusedForegroundStartNeverRunsTheServer() =
         runBlocking {
             SpaceServerService.foregroundStarter =

@@ -150,13 +150,14 @@ private fun rejectedText(
     reason: RejectReason,
     limit: String,
 ): String =
+    // `UploaderRemoved` tritt hier nicht auf, der Gastgeber lässt sich nicht entfernen.
     when (reason) {
         RejectReason.UnsupportedType -> stringResource(R.string.space_upload_rejected_format)
         is RejectReason.TooLarge -> stringResource(R.string.space_upload_rejected_size, limit)
         RejectReason.StorageFull -> stringResource(R.string.space_upload_rejected_storage)
         RejectReason.DeviceStorageLow -> stringResource(R.string.space_upload_rejected_device)
         is RejectReason.LocationNotRemovable -> stringResource(R.string.space_upload_rejected_location)
-        RejectReason.SpaceDeleting -> stringResource(R.string.space_upload_deleting)
+        RejectReason.SpaceDeleting, RejectReason.UploaderRemoved -> stringResource(R.string.space_upload_deleting)
     }
 
 /** Größe für die Grenzmeldung. Nur die Größengrenze nennt eine Zahl. */

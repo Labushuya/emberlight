@@ -12,16 +12,18 @@ class ServerGates(
     private val uploadLimit: Int = UPLOAD_LIMIT,
     private val uploadsPerParticipant: Int = UPLOADS_PER_PARTICIPANT,
     private val mediaLimit: Int = MEDIA_LIMIT,
+    private val mediaPerParticipant: Int = MEDIA_PER_PARTICIPANT,
 ) {
     init {
         require(requestLimit > 0 && uploadLimit > 0 && uploadsPerParticipant > 0 && mediaLimit > 0)
+        require(mediaPerParticipant > 0)
     }
 
     private val requests = Semaphore(requestLimit)
-    private val media = Semaphore(mediaLimit)
+    private val media = KeyedSlots(mediaLimit, mediaPerParticipant)
     private val uploadsByParticipant = HashMap<ParticipantId, Int>()
     private var uploadsRunning = 0
-    private val invites = AddressSlots(INVITE_LIMIT, INVITES_PER_ADDRESS)
+    private val invites = KeyedSlots(INVITE_LIMIT, INVITES_PER_ADDRESS)
 
     /** Belegt einen Anfrage-Platz. `false`, wenn alle belegt sind. Jeder Erfolg braucht ein [leaveRequest]. */
     fun tryEnterRequest(): Boolean = requests.tryAcquire()
@@ -32,13 +34,12 @@ class ServerGates(
 
     /**
      * Belegt einen Platz für einen Download (ADR 0019). Zusätzlich zu [tryEnterRequest], nicht
-     * darin enthalten. Vorschauen zählen nicht dazu. Jeder Erfolg braucht ein [leaveMedia].
+     * darin enthalten. Vorschauen zählen nicht dazu. Ein Teilnehmer bekommt nicht alle Plätze. Jeder Erfolg braucht ein
+     * [leaveMedia].
      */
-    fun tryEnterMedia(): Boolean = media.tryAcquire()
+    fun tryEnterMedia(participant: ParticipantId): Boolean = media.tryEnter(participant.value)
 
-    fun leaveMedia() {
-        media.release()
-    }
+    fun leaveMedia(participant: ParticipantId) = media.leave(participant.value)
 
     /**
      * Belegt einen Platz für eine Beitritts-Anfrage von [address]. Zusätzlich zu [tryEnterRequest]. Diese Anfragen
@@ -77,30 +78,33 @@ class ServerGates(
 
         /** Gleichzeitige Downloads (ADR 0019). Vorschauen sind nicht begrenzt hier. */
         const val MEDIA_LIMIT = 4
+
+        /** Die Gast-App braucht höchstens zwei: einen Download und daneben das Video oder das Foto im Vollbild. */
+        const val MEDIA_PER_PARTICIPANT = 2
     }
 }
 
-/** Plätze mit Gesamtgrenze und Grenze je Absenderadresse. */
-private class AddressSlots(
+/** Plätze mit Gesamtgrenze und Grenze je Schlüssel: Absenderadresse oder Teilnehmer. */
+private class KeyedSlots(
     private val limit: Int,
-    private val perAddress: Int,
+    private val perKey: Int,
 ) {
-    private val byAddress = HashMap<String, Int>()
+    private val byKey = HashMap<String, Int>()
     private var running = 0
 
     @Synchronized
-    fun tryEnter(address: String): Boolean {
-        val own = byAddress[address] ?: 0
-        if (running >= limit || own >= perAddress) return false
+    fun tryEnter(key: String): Boolean {
+        val own = byKey[key] ?: 0
+        if (running >= limit || own >= perKey) return false
         running++
-        byAddress[address] = own + 1
+        byKey[key] = own + 1
         return true
     }
 
     @Synchronized
-    fun leave(address: String) {
-        val own = byAddress[address] ?: return
+    fun leave(key: String) {
+        val own = byKey[key] ?: return
         running--
-        if (own <= 1) byAddress.remove(address) else byAddress[address] = own - 1
+        if (own <= 1) byKey.remove(key) else byKey[key] = own - 1
     }
 }

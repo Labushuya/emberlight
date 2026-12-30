@@ -481,6 +481,7 @@
     <string name="space_request_reject_description">Decline %1$s</string>
     <string name="space_request_hint">People type their name themselves. Ask before you admit someone.</string>
     <string name="space_request_full">The space is full. Remove someone first, then you can admit.</string>
+    <string name="space_request_repeated">You have declined several requests in a short time. A new invitation invalidates the old QR code.</string>
     <string name="space_participant_remove_new_invite">Create a new code (old codes stop working)</string>
     <!-- Beitritt als Gast (ADR 0032) -->
     <string name="space_join">Join space</string>
@@ -503,6 +504,7 @@
     <string name="space_join_name">Your name</string>
     <string name="space_join_name_too_long">24 characters at most.</string>
     <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
+    <string name="space_join_name_reserved">This name belongs to the host. Please choose another one.</string>
     <string name="space_join_action">Join</string>
     <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
     <string name="space_join_dialog_again">If nothing happens, tap again.</string>
@@ -553,6 +555,8 @@
     <string name="space_guest_download">Download</string>
     <string name="space_guest_download_count">Download %d</string>
     <string name="space_guest_from_me">from you</string>
+    <string name="space_guest_from_host">from the host</string>
+    <string name="space_guest_image_host">Image from the host</string>
     <string name="space_guest_image_mine">Image from you</string>
     <string name="space_guest_remove">Remove from space</string>
     <string name="space_guest_remove_count">Remove %d</string>
@@ -595,6 +599,7 @@
     <string name="space_guest_problem_location">The location cannot be removed from the file. It was not shared.</string>
     <string name="space_guest_problem_source">The file cannot be read. Select it again.</string>
     <string name="space_guest_problem_write">Cannot save. Is there enough space on your phone?</string>
+    <string name="space_guest_problem_size">The file is larger than announced or allowed. It was not saved.</string>
     <string name="space_guest_problem_gone">This is no longer in the space.</string>
     <string name="space_guest_problem_failed">The transfer failed.</string>
     <plurals name="space_guest_unreadable">

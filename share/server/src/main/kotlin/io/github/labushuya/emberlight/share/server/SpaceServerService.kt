@@ -622,6 +622,7 @@ class SpaceServerService : Service() {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setAutoCancel(true)
+                .neutralOnLockScreen(this, ALERT_CHANNEL_ID, android.R.drawable.stat_sys_warning)
         launchPendingIntent(route ?: ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let(builder::setContentIntent)
         NotificationManagerCompat.from(this).notify(notificationId, builder.build())
     }
@@ -642,6 +643,7 @@ class SpaceServerService : Service() {
                 .setContentText(text)
                 .setOngoing(true)
                 .setSilent(true)
+                .neutralOnLockScreen(this, CHANNEL_ID, android.R.drawable.stat_sys_upload)
         launchPendingIntent(ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let { pending ->
             builder.setContentIntent(pending)
             builder.addAction(0, getString(R.string.space_server_open), pending)

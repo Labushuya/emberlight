@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.feature.space.guest
 
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.client.GuestContent
+import io.github.labushuya.emberlight.share.client.MediaList
 import io.github.labushuya.emberlight.share.client.SpaceInfo
 import io.github.labushuya.emberlight.share.client.UploadLimits
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.io.OutputStream
 
 /** Wann die Medienliste geladen wird und wie viel dabei gleichzeitig läuft. */
@@ -97,4 +99,73 @@ class GuestMediaTest {
         assertEquals(3, most)
         cache.clear()
     }
+
+    @Test
+    fun theCacheKeepsNothingThatIsLargerThanAllowedOrAnnounced() {
+        val flood =
+            object : GuestContent by content {
+                override suspend fun preview(
+                    id: String,
+                    sink: OutputStream,
+                ) = repeat(8) { sink.write(ByteArray(1 shl 20)) }
+
+                override suspend fun download(
+                    id: String,
+                    sink: OutputStream,
+                    offset: Long,
+                    length: Long?,
+                ): Long {
+                    sink.write(ByteArray(4))
+                    return 4
+                }
+            }
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cache = GuestMediaCache(context)
+
+        runBlocking {
+            assertEquals(null, cache.preview(flood, "bild"))
+            // Die Attrappe meldet 3 Bytes.
+            assertEquals(null, cache.original(flood, mediaItem("bild")))
+        }
+
+        assertEquals(emptyList<String>(), GuestMediaCache.directoryOf(context).list()?.toList())
+        cache.clear()
+    }
+
+    @Test
+    fun aMediumTheHostNamesTwiceIsListedOnce() =
+        runTest {
+            content.items = listOf(mediaItem("a"), mediaItem("b"), mediaItem("a"))
+            var latest = GuestMediaList()
+            val watching = launch { guestMedia(connection, info).collect { latest = it } }
+            runCurrent()
+
+            assertEquals(listOf("a", "b"), latest.items.map { it.id })
+            watching.cancel()
+        }
+
+    @Test
+    fun emptyPagesWithEverNewCursorsEndTheListing() =
+        runTest {
+            var pages = 0
+            val endless =
+                object : GuestContent by content {
+                    override suspend fun media(
+                        cursor: String?,
+                        limit: Int?,
+                    ): MediaList {
+                        // Notbremse, damit ein Rückfall den Test nicht hängen lässt.
+                        if (++pages > 100) throw IOException("endlos")
+                        return MediaList(emptyList(), nextCursor = "c$pages")
+                    }
+                }
+            var latest = GuestMediaList()
+            val watching =
+                launch { guestMedia(MutableStateFlow<GuestContent?>(endless), info).collect { latest = it } }
+            runCurrent()
+
+            assertEquals(1, pages)
+            assertEquals(true, latest.loaded)
+            watching.cancel()
+        }
 }

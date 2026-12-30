@@ -23,6 +23,7 @@ import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.Transfer
 import io.github.labushuya.emberlight.share.server.SpaceServerService
+import io.github.labushuya.emberlight.share.server.neutralOnLockScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -185,6 +186,7 @@ class GuestService : Service() {
                 .setOngoing(true)
                 .setSilent(true)
                 .setOnlyAlertOnce(true)
+                .neutralOnLockScreen(this, CHANNEL_ID, android.R.drawable.stat_sys_download_done)
         packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
             launch.putExtra(SpaceServerService.EXTRA_ROUTE, ROUTE_OPEN_GUEST)
             launch.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

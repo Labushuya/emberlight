@@ -103,14 +103,17 @@ internal fun guestMedia(
 }
 
 private suspend fun allMedia(client: GuestContent): List<MediaItem> {
-    val items = mutableListOf<MediaItem>()
+    // Jede Kennung nur einmal: Die Liste nutzt sie als Schlüssel, doppelte brächen die Ansicht ab.
+    val items = LinkedHashMap<String, MediaItem>()
     var cursor: String? = null
     do {
+        val before = items.size
         val page = client.media(cursor)
-        items += page.items
+        page.items.forEach { items.putIfAbsent(it.id, it) }
         cursor = page.nextCursor
-    } while (cursor != null && items.size < MAX_ITEMS)
-    return items
+        // Eine Seite ohne Neues beendet das Blättern, auch wenn ein weiterer Cursor kommt.
+    } while (cursor != null && items.size > before && items.size < MAX_ITEMS)
+    return items.values.toList()
 }
 
 @HiltViewModel

@@ -24,3 +24,10 @@ Keine neuen Abhängigkeiten. Im Manifest von `feature:space` stehen `FOREGROUND_
 - Hält der Gastgeber pausiert, zeigt der Gast die Rückkehr. Nach einem neuen Hotspot braucht es den neuen Code.
 - Die Warteschlange überlebt das Ende des Prozesses nicht. Eine unfertige Kopie bleibt unsichtbar und wird beim nächsten Aufenthalt entfernt (ab Android 11), sonst räumt Android sie auf.
 - Wachsender Akkuverbrauch des Gasts, solange er im Space ist.
+
+## Nachtrag 30.12.2026: Grenzen gegenüber dem Gastgeber
+
+- Der Gast schreibt je Vorschau höchstens 4 MB, je Original und Download höchstens die gemeldete Größe, und die nur bis 50 MB je Foto und 2 GB je Video. Darüber bricht die Übertragung ab, die Teildatei wird verworfen.
+- Die Medienliste führt jede Kennung nur einmal. Eine Seite ohne Neues beendet das Blättern.
+- Meldungen mit Space-Namen (Gast und Gastgeber) sind vertraulich und haben eine neutrale öffentliche Fassung. Sie wirkt, wenn das Gerät vertrauliche Inhalte auf dem Sperrbildschirm verbirgt.
+- Offen: Der Zwischenspeicher der Vorschauen hat keine Gesamtgrenze über alle Medien.

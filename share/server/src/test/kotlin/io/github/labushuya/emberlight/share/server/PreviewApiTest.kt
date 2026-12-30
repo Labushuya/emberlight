@@ -251,7 +251,7 @@ class PreviewApiTest {
             install()
             val id = client.upload(StubRenderer.BYTES_IN, "bild.jpg")
             runBlocking { vault.renderPreviews(MediaId(id)) }
-            repeat(ServerGates.MEDIA_LIMIT) { assertTrue(gates.tryEnterMedia()) }
+            repeat(ServerGates.MEDIA_LIMIT) { assertTrue(gates.tryEnterMedia(ParticipantId.generate())) }
 
             val preview = client.authGet("/api/v1/media/$id/preview")
             val original = client.authGet("/api/v1/media/$id/content")

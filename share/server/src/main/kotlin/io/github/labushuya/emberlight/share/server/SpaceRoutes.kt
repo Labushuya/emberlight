@@ -6,6 +6,7 @@ import io.github.labushuya.emberlight.share.space.MediaCursor
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.MediaListEntry
 import io.github.labushuya.emberlight.share.space.MediaRecord
+import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.RejectReason
 import io.github.labushuya.emberlight.share.space.Role
@@ -162,11 +163,12 @@ fun spaceRoutes(
                         }
                     }
                 val page = vault.list(cursor, limit)
+                val host = vault.hostId()
                 call.respondJson(
                     HttpStatusCode.OK,
                     JsonObject(
                         mapOf(
-                            "items" to JsonArray(page.items.map { mediaItemJson(it, call.principal()) }),
+                            "items" to JsonArray(page.items.map { mediaItemJson(it, call.principal(), host) }),
                             "nextCursor" to (page.nextCursor?.encode()?.let { JsonPrimitive(it) } ?: JsonNull),
                         ),
                     ),
@@ -198,7 +200,7 @@ fun spaceRoutes(
                     call.respondError(HttpStatusCode.NotFound, "not_found")
                     return@get
                 }
-                call.respondJson(HttpStatusCode.OK, mediaItemJson(entry, call.principal()))
+                call.respondJson(HttpStatusCode.OK, mediaItemJson(entry, call.principal(), vault.hostId()))
             }
 
             get("/media/{id}/content") {
@@ -257,7 +259,8 @@ private suspend fun ApplicationCall.respondMedia(
         return
     }
     // Eigene Parallelitätsgrenze für Downloads (ADR 0019). Vorschauen zählen nicht dazu.
-    if (!gates.tryEnterMedia()) {
+    val participant = principal().participantId
+    if (!gates.tryEnterMedia(participant)) {
         response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
         respondError(HttpStatusCode.ServiceUnavailable, "service_busy")
         return
@@ -272,7 +275,7 @@ private suspend fun ApplicationCall.respondMedia(
             )
         }
     } finally {
-        gates.leaveMedia()
+        gates.leaveMedia(participant)
     }
 }
 
@@ -493,6 +496,10 @@ internal suspend fun ApplicationCall.respondRejected(reason: RejectReason) {
             )
         }
 
+        RejectReason.UploaderRemoved -> {
+            refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
+        }
+
         RejectReason.StorageFull -> {
             refuseEarly(HttpStatusCode.InsufficientStorage, "storage_full")
         }
@@ -516,10 +523,16 @@ internal suspend fun ApplicationCall.respondRejected(reason: RejectReason) {
     }
 }
 
-/** Eintrag der Medienliste für einen Teilnehmer (ADR 0019). `mine` ist `true` für die eigenen Uploads. */
+private suspend fun SpaceVault.hostId(): ParticipantId? = participants().firstOrNull { it.role == Role.HOST }?.id
+
+/**
+ * Eintrag der Medienliste für einen Teilnehmer (ADR 0019). `mine` ist `true` für die eigenen Uploads, `fromHost` für die
+ * des Gastgebers.
+ */
 private fun mediaItemJson(
     entry: MediaListEntry,
     who: Principal,
+    host: ParticipantId?,
 ): JsonObject =
     JsonObject(
         mapOf(
@@ -527,6 +540,8 @@ private fun mediaItemJson(
             "uploader" to (entry.uploaderName?.let { JsonPrimitive(it) } ?: JsonNull),
             "uploaderRemoved" to JsonPrimitive(entry.uploaderRemoved),
             "mine" to JsonPrimitive(entry.uploaderId == who.participantId),
+            // Aus der Rolle, nicht aus dem Namen: So kennzeichnet die Gast-App Medien des Gastgebers.
+            "fromHost" to JsonPrimitive(entry.uploaderId == host),
             "type" to JsonPrimitive(entry.mime),
             "size" to JsonPrimitive(entry.sizeBytes),
             // Für die Übernahme in die Galerie der Gast-App. Denselben Namen nennt schon der Download.

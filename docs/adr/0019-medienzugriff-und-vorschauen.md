@@ -259,3 +259,7 @@ Das Raster lädt keine Originale mehr. Es zeigt `previewUrl` nur bei `previewSta
 **Absicherung.**
 - `SpaceVaultPreviewTest` (share:space): Ein Wechsel meldet einmal, ein erneutes Rendern nicht. Ein Fehlschlag meldet ebenfalls. Die HEIC-Ansicht meldet zweimal.
 - `SignedMediaApiTest.aPreviewThatSettlesRaisesTheRevisionOnceWithoutANewUpload` (share:server): `GET /api/v1/space` zeigt `revision` vor und nach dem Abschluss der Vorschau, ohne neuen Upload. Ein weiterer Lauf ändert sie nicht.
+
+## Nachtrag 30.12.2026: Downloads je Teilnehmer
+
+Von den vier Download-Plätzen bekommt ein Teilnehmer höchstens zwei, ein weiterer Abruf erhält `503` wie bei voller Grenze. Die Gast-App lädt eine Datei zur Zeit und spielt daneben höchstens ein Video oder lädt ein Foto fürs Vollbild. Vorschauen zählen nicht.

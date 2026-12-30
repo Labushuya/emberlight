@@ -42,4 +42,24 @@ class SpaceJoinRequestsTest {
 
         assertEquals(listOf("admit b", "reject a"), answered)
     }
+
+    @Test
+    fun theInvitationCanBeRenewedAtTheCardWhenOffered() {
+        var renewals = 0
+        composeRule.setContent {
+            EmberlightTheme {
+                JoinRequestsSection(
+                    requests = listOf(PendingJoin("a", "Anna")),
+                    full = false,
+                    onAdmit = {},
+                    onReject = {},
+                    onRotate = { renewals++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Einladung erneuern").performClick()
+
+        assertEquals(1, renewals)
+    }
 }

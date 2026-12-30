@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -59,6 +60,10 @@ class GuestServiceTest {
 
         val notice = Shadows.shadowOf(controller.get()).lastForegroundNotification
         assertEquals(GuestService.CHANNEL_ID, notice.channelId)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val public = notice.publicVersion.extras
+        assertTrue("$public", "Grillabend" !in "${public.getCharSequence(Notification.EXTRA_TITLE)}")
+        assertEquals(null, public.getCharSequence(Notification.EXTRA_TEXT))
         assertEquals(1, notice.actions.size)
         assertTrue(!Shadows.shadowOf(controller.get()).isStoppedBySelf)
 

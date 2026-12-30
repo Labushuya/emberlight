@@ -160,4 +160,26 @@ class JoinRequestsTest {
         requests.release(key)
         assertEquals(JoinStatus.Waiting, requests.status(secret))
     }
+
+    @Test
+    fun severalRejectionsInShortTimeAreReportedUntilTheyAgeOrTheInvitationIsRenewed() {
+        fun declineFrom(number: Int) {
+            open("10.0.1.$number", "Gast $number")
+            requests.reject(keyOf("Gast $number"))
+        }
+
+        declineFrom(1)
+        declineFrom(2)
+        assertEquals(false, requests.repeatedRejections.value)
+        declineFrom(3)
+        assertEquals(true, requests.repeatedRejections.value)
+
+        now += JoinRequests.REPEATED_WINDOW_MILLIS
+        requests.prune()
+        assertEquals(false, requests.repeatedRejections.value)
+
+        (4..6).forEach(::declineFrom)
+        requests.discardOpen()
+        assertEquals(false, requests.repeatedRejections.value)
+    }
 }

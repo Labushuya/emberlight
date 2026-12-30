@@ -2,8 +2,11 @@ package io.github.labushuya.emberlight.feature.space.guest
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.labushuya.emberlight.share.client.BoundedOutputStream
 import io.github.labushuya.emberlight.share.client.GuestContent
+import io.github.labushuya.emberlight.share.client.MediaBounds
 import io.github.labushuya.emberlight.share.client.MediaItem
+import io.github.labushuya.emberlight.share.client.ResponseTooLargeException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -38,13 +41,19 @@ class GuestMediaCache
         suspend fun preview(
             content: GuestContent,
             id: String,
-        ): File? = fetch(id, "preview") { content.preview(id, it) }
+        ): File? {
+            val limit = MediaBounds.PREVIEW_MAX_BYTES
+            return fetch(id, "preview") { content.preview(id, BoundedOutputStream(it, limit)) }
+        }
 
         /** Das Original eines Fotos für die Vollbild-Ansicht. */
         suspend fun original(
             content: GuestContent,
             item: MediaItem,
-        ): File? = fetch(item.id, "original") { content.download(item.id, it) }
+        ): File? {
+            if (!MediaBounds.allows(item)) return null
+            return fetch(item.id, "original") { content.download(item.id, BoundedOutputStream(it, item.size)) }
+        }
 
         @Synchronized
         fun clear() {
@@ -70,6 +79,8 @@ class GuestMediaCache
                         file.outputStream().use { write(it) }
                         keep(file, target, started)
                     } catch (failure: IOException) {
+                        null
+                    } catch (oversized: ResponseTooLargeException) {
                         null
                     } finally {
                         partial?.delete()

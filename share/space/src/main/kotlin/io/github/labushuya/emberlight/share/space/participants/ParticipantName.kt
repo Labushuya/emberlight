@@ -6,7 +6,8 @@ import java.util.Locale
 /**
  * Anzeigename eines Teilnehmers (ADR 0018, Namensregeln).
  *
- * Ablauf: NFC, Leerzeichen-Kategorien auf ein ASCII-Leerzeichen, Ränder trimmen, interne Folgen auf ein Leerzeichen
+ * Ablauf: unsichtbare Zeichen (Default-Ignorable unter den Buchstaben und Marks, etwa Füllzeichen und Variantenwähler)
+ * entfernen, NFC, Leerzeichen-Kategorien auf ein ASCII-Leerzeichen, Ränder trimmen, interne Folgen auf ein Leerzeichen
  * reduzieren. Danach gilt die Zeichenprüfung und die Länge in Codepunkten (1 bis [MAX_CODEPOINTS]).
  *
  * Erlaubt sind Buchstaben, Ziffern (Nd), Marks, das Leerzeichen und `- _ . '`. Alles andere, insbesondere Steuer-,
@@ -14,6 +15,9 @@ import java.util.Locale
  *
  * Der Eindeutigkeitsschlüssel ist NFKC und danach `lowercase(Locale.ROOT)`. Zwei Namen mit demselben Schlüssel gelten als
  * gleich, auch bei Groß- und Kleinschreibung oder Kompatibilitätszeichen.
+ *
+ * Die Namen des Gastgebers aus allen Sprachfassungen sind für Gäste nicht vergebbar. Verwechselbare Buchstaben anderer
+ * Schriften erkennt diese Prüfung nicht (Restrisiko, ADR 0018).
  */
 object ParticipantName {
     const val MAX_CODEPOINTS = 24
@@ -24,7 +28,7 @@ object ParticipantName {
     private const val ASCII_SPACE = ' '
     private const val SPECIAL_ALLOWED = "-_.'"
 
-    enum class Reason { EMPTY, TOO_LONG, FORBIDDEN_CHARACTER }
+    enum class Reason { EMPTY, TOO_LONG, FORBIDDEN_CHARACTER, RESERVED }
 
     sealed interface Result {
         /** [display] ist der gespeicherte Name, [key] der Eindeutigkeitsschlüssel. */
@@ -39,7 +43,12 @@ object ParticipantName {
     }
 
     fun normalize(raw: String): Result {
-        val composed = Normalizer.normalize(raw, Normalizer.Form.NFC)
+        // Vor NFC: Erst ohne die Zwischenzeichen setzt sich zusammen, was zusammengehört.
+        val visible =
+            buildString {
+                raw.codePoints().filter { !isInvisible(it) }.forEach { appendCodePoint(it) }
+            }
+        val composed = Normalizer.normalize(visible, Normalizer.Form.NFC)
         val mapped =
             buildString {
                 composed.codePoints().forEach { cp ->
@@ -50,7 +59,9 @@ object ParticipantName {
         if (display.isEmpty()) return Result.Invalid(Reason.EMPTY)
         if (!display.codePoints().allMatch(::isAllowed)) return Result.Invalid(Reason.FORBIDDEN_CHARACTER)
         if (display.codePointCount(0, display.length) > MAX_CODEPOINTS) return Result.Invalid(Reason.TOO_LONG)
-        return Result.Valid(display, keyOf(display))
+        val key = keyOf(display)
+        if (key in hostKeys) return Result.Invalid(Reason.RESERVED)
+        return Result.Valid(display, key)
     }
 
     /** Eindeutigkeitsschlüssel für einen bereits normalisierten Namen. */
@@ -74,6 +85,11 @@ object ParticipantName {
         error("Kein freier Namensvorschlag gefunden.")
     }
 
+    /** Schlüssel der Namen, unter denen der Gastgeber erscheint (`space_participant_host` je Sprache). */
+    private val hostKeys = setOf(keyOf(ParticipantRoster.HOST_DISPLAY_NAME), keyOf("Host"))
+
+    private fun isInvisible(cp: Int): Boolean = INVISIBLE.any { cp in it }
+
     private fun isAllowed(cp: Int): Boolean =
         when (Character.getType(cp)) {
             Character.UPPERCASE_LETTER.toInt(),
@@ -96,6 +112,19 @@ object ParticipantName {
     }
 
     private const val MAX_SUFFIX = 999
+
+    /** Zeichen ohne eigenes Bild, deren Unicode-Kategorie sonst erlaubt wäre. */
+    private val INVISIBLE =
+        listOf(
+            0x034F..0x034F,
+            0x115F..0x1160,
+            0x17B4..0x17B5,
+            0x180B..0x180F,
+            0x3164..0x3164,
+            0xFE00..0xFE0F,
+            0xFFA0..0xFFA0,
+            0xE0100..0xE01EF,
+        )
     private val MULTI_SPACE = Regex(" {2,}")
     private const val SPACE_SEPARATOR = Character.SPACE_SEPARATOR.toInt()
 }

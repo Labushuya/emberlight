@@ -207,4 +207,18 @@ class RetentionRemindersTest {
     private companion object {
         const val ID = "AAAAAAAAAAAAAAAAAAAAAA"
     }
+
+    @Test
+    fun theReminderKeepsTheSpaceNameOffTheLockScreen() {
+        grantNotifications()
+        insertEnded(ID, retentionDays = 1)
+
+        runBlocking { reminders.checkNow(now) }
+
+        val posted =
+            shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.single()
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, posted.visibility)
+        val title = posted.publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
+        assertEquals(false, "Sommerfest" in "$title")
+    }
 }

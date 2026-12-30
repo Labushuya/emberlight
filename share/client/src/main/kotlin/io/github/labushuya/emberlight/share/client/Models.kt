@@ -43,6 +43,8 @@ data class MediaItem(
     val uploader: String? = null,
     val uploaderRemoved: Boolean = false,
     val mine: Boolean = false,
+    /** Vom Gastgeber hochgeladen. Ältere Gastgeber nennen das nicht. */
+    val fromHost: Boolean = false,
     val locationKept: Boolean = false,
     val previewState: String? = null,
     val videoCodec: String? = null,
