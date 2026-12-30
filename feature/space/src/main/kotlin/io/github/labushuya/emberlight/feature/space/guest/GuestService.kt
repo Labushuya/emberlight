@@ -211,9 +211,10 @@ class GuestService : Service() {
     /**
      * Sperren nur bei stehender Verbindung. Ohne sie gibt es nichts zu übertragen, und die Rückkehr wartet auf den
      * Vordergrund: Bei verschwundenem Gastgeber bliebe das Handy sonst wach, bis jemand die App öffnet. Ohne Zeitlimit
-     * mit Absicht: Die Sperren gelten genau so lange wie die Verbindung.
+     * mit Absicht: Die Sperren gelten genau so lange wie die Verbindung. Lint sieht die Freigabe nicht („Wakelock“): Sie
+     * folgt über den Aufruf mit `false`, spätestens aus onDestroy.
      */
-    @SuppressLint("WakelockTimeout")
+    @SuppressLint("WakelockTimeout", "Wakelock")
     @Suppress("DEPRECATION")
     private fun holdLocks(connected: Boolean) {
         if (!connected) {
