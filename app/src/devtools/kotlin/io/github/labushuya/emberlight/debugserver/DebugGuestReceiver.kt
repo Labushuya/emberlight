@@ -55,6 +55,9 @@ interface DebugGuestEntry {
  * nur solche Testmedien herunter, TRANSFERS und CHECKSUMS liefern Stand und Prüfsummen, NOTIFICATIONS die eigenen
  * Benachrichtigungen je Kanal, LEAVE verlässt den Space. Private Fotos werden dabei nie gelesen.
  *
+ * UPLOAD mit `--es kind file --es name <datei>` sendet eine vorher per `adb exec-in run-as` nach `cache/debug-media`
+ * gelegte Testdatei.
+ *
  * HOST_UPLOAD (Gastgeber) stellt ein erzeugtes Testmedium ohne Fotoauswahl in den laufenden Space, auf dem Weg der App.
  * DOWNLOADS (Gast) nennt die heruntergeladenen Testmedien mit Eintrag, Zielpfad und Prüfsumme, damit der Test genau
  * diese wieder löschen kann.
@@ -88,7 +91,8 @@ class DebugGuestReceiver : BroadcastReceiver() {
                 val kind = intent.getStringExtra(EXTRA_KIND).orEmpty()
                 val kib = intent.getIntExtra(EXTRA_KIB, DEFAULT_KIB).coerceIn(1, MAX_KIB)
                 val runtime = entry.runtime()
-                answer { DebugGuestMedia(context.applicationContext, runtime).upload(kind, kib) }
+                val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+                answer { DebugGuestMedia(context.applicationContext, runtime).upload(kind, kib, name) }
             }
 
             ACTION_DOWNLOAD -> {
@@ -240,6 +244,7 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
         const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_NAME = "name"
         const val EXTRA_KIB = "kib"
         private const val DEFAULT_KIB = 1_024
         private const val MAX_KIB = 2 * 1024 * 1024
