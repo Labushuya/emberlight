@@ -1,13 +1,16 @@
 app/src/benchmark/AndroidManifest.xml application
 app/src/benchmark/AndroidManifest.xml profileable android:shell=true
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_CHECKSUMS
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_DIAG
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOAD
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_SCAN
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_STATUS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_UPLOAD
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_HOST_INVITE
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_START
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STATUS

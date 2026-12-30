@@ -224,6 +224,10 @@ private fun AppNavHost(navController: NavHostController) {
             onTemplate = { id -> navController.navigateToSpaceTemplate(id) },
             onExport = { id -> navController.navigateToSpaceExport(id) },
             onJoin = { navController.navigateToSpaceJoin() },
+            onJoinFinished = {
+                navController.popBackStack()
+                navController.navigateToSpacesList()
+            },
             onStart = { id -> navController.navigateToSpaceSetup(id, startMode = true) },
             onSetup = { id -> navController.navigateToSpaceSetup(id) },
             onOpenRunning = { id -> navController.navigateToSpaceRunning(id) },

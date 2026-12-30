@@ -3,6 +3,8 @@ package io.github.labushuya.emberlight.feature.space.join
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import dagger.Module
@@ -10,9 +12,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.github.labushuya.emberlight.feature.space.guest.GuestService
 import io.github.labushuya.emberlight.share.client.GuestMembership
 import io.github.labushuya.emberlight.share.client.GuestRole
 import io.github.labushuya.emberlight.share.client.GuestSession
+import io.github.labushuya.emberlight.share.client.GuestTrace
 import io.github.labushuya.emberlight.share.client.GuestVault
 import io.github.labushuya.emberlight.share.client.GuestWifi
 import io.github.labushuya.emberlight.share.client.PinnedGuestLinks
@@ -23,6 +27,7 @@ import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 import javax.inject.Singleton
@@ -103,6 +108,26 @@ object GuestModule {
         @ApplicationContext context: Context,
     ): GuestAccessStore = GuestAccessStore.of(context)
 
+    /**
+     * Zeitpunkte der WLAN-Anfragen für den Gerätetest, gelesen nur vom Debug-Einstieg. Neben jedem Eintrag: ob der
+     * Vordergrunddienst läuft und wie viele WLAN-Netze das Gerät gerade hält. Keine Namen und Adressen.
+     */
+    @Provides
+    @Singleton
+    fun provideGuestTrace(
+        @ApplicationContext context: Context,
+    ): GuestTrace {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        return GuestTrace {
+            @Suppress("DEPRECATION")
+            val wifiNetworks =
+                connectivity.allNetworks.count {
+                    connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+            "dienst=${if (GuestService.running) "an" else "aus"} wlan-netze=$wifiNetworks"
+        }
+    }
+
     /** Eine Sitzung je Prozess. Sie überlebt den Wechsel des Bildschirms, etwa in die Galerie. */
     @Provides
     @Singleton
@@ -111,6 +136,7 @@ object GuestModule {
         wifi: GuestWifi,
         store: GuestAccessStore,
         runs: SpaceRunRepository,
+        trace: GuestTrace,
     ): GuestSession {
         val role =
             object : GuestRole {
@@ -118,14 +144,17 @@ object GuestModule {
 
                 override fun release() = DeviceRole.releaseGuest()
             }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope.launch { wifi.enabled.collect { trace.record("wlan=${if (it) "an" else "aus"}") } }
         val session =
             GuestSession(
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                scope = scope,
                 wifi = wifi,
                 links = PinnedGuestLinks(),
                 vault = StoredGuestVault(store),
                 role = role,
                 sdk = Build.VERSION.SDK_INT,
+                trace = trace,
             )
         (context as Application).registerActivityLifecycleCallbacks(ForegroundWatcher(session))
         return session
