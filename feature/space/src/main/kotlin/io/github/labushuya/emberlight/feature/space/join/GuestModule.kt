@@ -130,14 +130,18 @@ object GuestModule {
         switch: Optional<GuestTraceSwitch>,
     ): GuestTrace {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        return GuestTrace(recording = switch.isPresent, surroundings = {
-            @Suppress("DEPRECATION")
-            val wifiNetworks =
-                connectivity.allNetworks.count {
-                    connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-                }
-            "dienst=${if (GuestService.running) "an" else "aus"} wlan-netze=$wifiNetworks"
-        })
+        return GuestTrace(
+            recording = switch.isPresent,
+            surroundings = {
+                @Suppress("DEPRECATION")
+                val wifiNetworks =
+                    connectivity.allNetworks.count {
+                        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ==
+                            true
+                    }
+                "dienst=${if (GuestService.running) "an" else "aus"} wlan-netze=$wifiNetworks"
+            },
+        )
     }
 
     /** Eine Sitzung je Prozess. Sie überlebt den Wechsel des Bildschirms, etwa in die Galerie. */
