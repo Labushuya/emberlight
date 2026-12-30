@@ -54,7 +54,14 @@ internal object TiffScrubber {
                 }
             }
             thumbnail(pass, base, end, big, entries, depth)
-            ifdOffset = pass.u32(ifd + 2 + entries.size * ENTRY_SIZE, end, big)
+            val next = ifd + 2 + entries.size * ENTRY_SIZE
+            ifdOffset = pass.u32(next, end, big)
+            // Defekter Verweis auf ein weiteres IFD (manche Kameras): Er zeigt außerhalb des Blocks und wird auf 0
+            // gesetzt. Die Zeiger auf GPS- und Exif-IFD bleiben streng.
+            if (ifdOffset > end - base - 2) {
+                pass.blank(next, 4, 0x00, "ifd_pointer")
+                ifdOffset = 0L
+            }
         }
     }
 
