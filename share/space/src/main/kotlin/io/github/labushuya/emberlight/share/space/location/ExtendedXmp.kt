@@ -121,20 +121,17 @@ internal object ExtendedXmp {
         var i = 0
         while (i <= packet.size) {
             val c = if (i < packet.size) (packet[i].toInt() and 0xFF).toChar() else '<'
+            val skipped = c == ' ' || c == '\t' || c == '\r' || c == '\n' || (c == '=' && run.isEmpty())
             when {
                 c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '+' || c == '/' -> {
                     run.append(c)
-                }
-
-                c == ' ' || c == '\t' || c == '\r' || c == '\n' || (c == '=' && run.isEmpty()) -> {
-                    Unit
                 }
 
                 c == '&' && i + 1 < packet.size && packet[i + 1] == '#'.code.toByte() -> {
                     while (i < packet.size && packet[i] != ';'.code.toByte()) i++
                 }
 
-                else -> {
+                !skipped -> {
                     if (run.length >= MIN_BASE64 && decodedHasLocation(run)) return true
                     run.setLength(0)
                 }
