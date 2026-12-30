@@ -136,8 +136,9 @@ class DebugGuestReceiver : BroadcastReceiver() {
 
     /** Läuft auf dem Haupt-Thread wie die Sitzung, das Lesen und Schreiben wechselt selbst. */
     private fun answer(work: suspend () -> String) {
-        val pending = goAsync()
+        // Vor goAsync() lesen: Danach ist der Wert immer false, und das Ergebnis ginge verloren.
         val ordered = isOrderedBroadcast
+        val pending = goAsync()
         CoroutineScope(Dispatchers.Main.immediate).launch {
             try {
                 val result = work()
