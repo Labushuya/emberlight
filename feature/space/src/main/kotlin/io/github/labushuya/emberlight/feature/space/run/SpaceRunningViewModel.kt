@@ -58,6 +58,8 @@ data class SpaceRunningUiState(
     val requests: List<PendingJoin> = emptyList(),
     /** Das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
     val requestsFull: Boolean = false,
+    /** Mehrere Ablehnungen kurz hintereinander: An der Anfragekarte steht dann „Einladung erneuern“. */
+    val repeatedRejections: Boolean = false,
     /** Gäste, die gerade nicht verbunden sind. */
     val absent: Set<ParticipantId> = emptySet(),
 ) {
@@ -183,8 +185,17 @@ class SpaceRunningViewModel
                         absent = hostActions.absentGuests(id, participants),
                     )
                 }
-            return combine(session, hostActions.joinRequests(id), requestsFull) { state, requests, full ->
-                state.copy(requests = requests, requestsFull = full && requests.isNotEmpty())
+            return combine(
+                session,
+                hostActions.joinRequests(id),
+                requestsFull,
+                hostActions.repeatedRejections(id),
+            ) { state, requests, full, repeated ->
+                state.copy(
+                    requests = requests,
+                    requestsFull = full && requests.isNotEmpty(),
+                    repeatedRejections = repeated,
+                )
             }
         }
 

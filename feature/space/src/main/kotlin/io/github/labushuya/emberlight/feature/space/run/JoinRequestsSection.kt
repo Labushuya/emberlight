@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -38,6 +39,8 @@ internal fun JoinRequestsSection(
     onAdmit: (PendingJoin) -> Unit,
     onReject: (PendingJoin) -> Unit,
     modifier: Modifier = Modifier,
+    /** Nur gesetzt, wenn sich Ablehnungen häufen. */
+    onRotate: (() -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -63,6 +66,19 @@ internal fun JoinRequestsSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            if (onRotate != null) {
+                Text(
+                    text = stringResource(R.string.space_request_repeated),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(
+                    onClick = onRotate,
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                ) { Text(stringResource(R.string.space_invite_rotate)) }
             }
             requests.forEach { request ->
                 key(request.key) {

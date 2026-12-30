@@ -51,6 +51,13 @@ class SpaceHostActions
                 session?.takeIf { it.spaceId == spaceId }?.joinRequests?.pending ?: flowOf(emptyList())
             }
 
+        /** Ob sich Ablehnungen gerade häufen. Ohne laufenden Server nie. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun repeatedRejections(spaceId: SpaceId): Flow<Boolean> =
+            ActiveSpaces.sessions.flatMapLatest { session ->
+                session?.takeIf { it.spaceId == spaceId }?.joinRequests?.repeatedRejections ?: flowOf(false)
+            }
+
         suspend fun admit(
             spaceId: SpaceId,
             key: String,

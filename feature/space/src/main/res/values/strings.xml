@@ -481,6 +481,7 @@
     <string name="space_request_reject_description">Decline %1$s</string>
     <string name="space_request_hint">People type their name themselves. Ask before you admit someone.</string>
     <string name="space_request_full">The space is full. Remove someone first, then you can admit.</string>
+    <string name="space_request_repeated">You have declined several requests in a short time. A new invitation invalidates the old QR code.</string>
     <string name="space_participant_remove_new_invite">Create a new code (old codes stop working)</string>
     <!-- Beitritt als Gast (ADR 0032) -->
     <string name="space_join">Join space</string>

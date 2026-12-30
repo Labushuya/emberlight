@@ -289,6 +289,7 @@ internal fun SpaceRunningContent(
                     full = state.requestsFull,
                     onAdmit = onAdmit,
                     onReject = onReject,
+                    onRotate = onRotateRequest.takeIf { state.repeatedRejections },
                 )
             }
             Column(

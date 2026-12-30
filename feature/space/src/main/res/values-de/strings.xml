@@ -485,6 +485,7 @@
     <string name="space_request_reject_description">%1$s ablehnen</string>
     <string name="space_request_hint">Den Namen hat die Person selbst eingegeben. Frag nach, bevor du zulässt.</string>
     <string name="space_request_full">Der Space ist voll. Entferne erst jemanden, dann kannst du zulassen.</string>
+    <string name="space_request_repeated">Du hast kurz hintereinander mehrere Anfragen abgelehnt. Eine neue Einladung macht den alten QR-Code ungültig.</string>
     <string name="space_participant_remove_new_invite">Neuen Code erzeugen (alte Codes gelten dann nicht mehr)</string>
     <!-- Beitritt als Gast (ADR 0032) -->
     <string name="space_join">Space beitreten</string>
