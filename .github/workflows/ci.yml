@@ -228,6 +228,17 @@ jobs:
       # Scheitert ein Upload (z. B. weil das Speicherkontingent des Accounts erschöpft ist), bleibt der Check grün.
       # Der Fehler wird als Warnung und in der Job-Zusammenfassung sichtbar.
       # Auf Pull Requests gibt es keinen Upload, damit dort kein Kontingent verbraucht wird.
+      # VORUEBERGEHEND (Branch fix/abschluss-tempo): Mess-Build als Update der Debug-App, wird wieder entfernt.
+      - name: Mess-APK bauen
+        run: ./gradlew assembleBenchmark -Pemberlight.benchmarkSuffix=.debug -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 -Dorg.gradle.java.installations.auto-download=false
+
+      - name: Mess-APK hochladen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: messung-benchmark-apk
+          path: app/build/outputs/apk/benchmark/*.apk
+          retention-days: 3
+
       - name: Debug-APK hochladen
         id: upload-apk
         if: github.event_name != 'pull_request'

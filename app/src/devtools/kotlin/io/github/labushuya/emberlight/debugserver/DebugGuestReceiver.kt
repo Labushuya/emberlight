@@ -65,6 +65,9 @@ interface DebugGuestEntry {
  *
  * REMOVE_OWN (Gast) zieht die selbst hochgeladenen Testmedien wieder aus dem Space zurück.
  *
+ * MEASURE misst die Schritte des Abschlusses an einem Testmedium (`--es name`, sonst neu erzeugt mit `--ei kib`), die
+ * Ergebnisse stehen im Log ([DebugCompletionMeasure]).
+ *
  * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
  * `--ez clear true` leert es den Speicher danach. Die letzte Zeile `abgelehnte-koepfe=n` zählt auf dem Gastgeber die
  * Anfragen, die die TLS-Front mit `400` oder `431` abgelehnt hat.
@@ -148,6 +151,13 @@ class DebugGuestReceiver : BroadcastReceiver() {
                     entry.trace().clear()
                     RefusedHeads.reset()
                 }
+            }
+
+            ACTION_MEASURE -> {
+                val runtime = entry.runtime()
+                val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+                val kib = intent.getIntExtra(EXTRA_KIB, DEFAULT_KIB).coerceIn(1, MAX_KIB)
+                answer { DebugGuestMedia(context.applicationContext, runtime).measure(name, kib) }
             }
 
             ACTION_LEAVE -> {
@@ -247,6 +257,7 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_HOST_UPLOAD = "io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD"
         const val ACTION_DOWNLOADS = "io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS"
         const val ACTION_REMOVE_OWN = "io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN"
+        const val ACTION_MEASURE = "io.github.labushuya.emberlight.DEBUG_MEASURE_COMPLETE"
         const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
         const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"

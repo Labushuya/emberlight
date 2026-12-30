@@ -68,6 +68,16 @@ internal class DebugGuestMedia(
         return "gestartet ${file.name} ${file.length()}"
     }
 
+    /** Misst den Abschluss an [name] oder an einem neuen Video mit [kib] KiB. */
+    suspend fun measure(
+        name: String,
+        kib: Int,
+    ): String {
+        val file = (if (name.isEmpty()) create("video", kib) else provided(name)) ?: return "unbekannte-datei"
+        DebugCompletionMeasure.start(file)
+        return "gestartet ${file.name} ${file.length()}"
+    }
+
     /** Stellt ein Testmedium als Gastgeber in den Space, mit denselben Prüfungen wie die Auswahl in der App. */
     suspend fun uploadAsHost(
         kind: String,
