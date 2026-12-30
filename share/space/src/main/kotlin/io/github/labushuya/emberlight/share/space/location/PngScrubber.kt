@@ -109,6 +109,7 @@ internal object PngScrubber {
                 pass.truncate(chunkEnd, CUT_FINDING)
                 return
             }
+            if (type == "IDAT" || type == "fdAT") pass.protect(p, chunkEnd)
             chunk(pass, type, typeAt, dataStart, dataEnd)
             if (pass.mutate && pass.writes != writesBefore) writeCrc(pass, typeAt, dataEnd)
             p = chunkEnd
@@ -191,7 +192,7 @@ internal object PngScrubber {
         } catch (notAProfile: Unremovable) {
             // Kein Hex-Profil: Nur der Rohtext zählt.
         }
-        if (candidates.none { StrictLocationProbe.containsBinaryLocation(MemoryStore(it)) }) return
+        if (candidates.none { StrictLocationProbe.containsBinaryLocation(MemoryStore(it), pass.tiffBudget) }) return
         pass.blank(start, end - start, 0, KNOWN_TEXT_FINDING)
     }
 

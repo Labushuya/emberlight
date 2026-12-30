@@ -7,6 +7,10 @@ package io.github.labushuya.emberlight.share.space.location
  * - `photoshop`: City, State, Country
  * - `Iptc4xmpCore`: Location, CountryCode
  * - `Iptc4xmpExt`: LocationCreated, LocationShown
+ * - `drone-dji`: alle `Gps*`-Eigenschaften
+ *
+ * Unabhängig vom Namespace gilt jede Eigenschaft als Ziel, deren Name auf eine Koordinate oder Höhe hinausläuft
+ * ([isCoordinateName]). Hersteller nutzen dafür eigene Namespaces.
  *
  * Elemente werden samt Tags, Attribute als `name="wert"`, jeweils durch Leerzeichen gleicher Länge ersetzt. So bleibt
  * das XML wohlgeformt. Unlesbares XML führt zu `structure`, nicht zu einer Teilbereinigung.
@@ -22,12 +26,19 @@ internal object XmpScrubber {
     private const val PHOTOSHOP_NS = "http://ns.adobe.com/photoshop/1.0/"
     private const val IPTC_CORE_NS = "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/"
     private const val IPTC_EXT_NS = "http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+    private const val DJI_NS = "http://www.dji.com/drone-dji/1.0/"
+
+    /** Namensenden von Koordinaten und Höhen, verglichen ohne Groß-/Kleinschreibung und ohne Trennzeichen. */
+    private val COORDINATE_NAME =
+        Regex("(?:(?:latitude|longitude|longtitude|altitude)(?:ref)?|gpsposition|gpscoordinates)$")
+    private val NAME_SEPARATORS = Regex("[_.-]")
     private val TARGETS: Map<String, (String) -> Boolean> =
         mapOf(
             EXIF_NS to { local -> local.startsWith("GPS") },
             PHOTOSHOP_NS to { local -> local in setOf("City", "State", "Country") },
             IPTC_CORE_NS to { local -> local in setOf("Location", "CountryCode") },
             IPTC_EXT_NS to { local -> local in setOf("LocationCreated", "LocationShown") },
+            DJI_NS to { local -> local.startsWith("gps", ignoreCase = true) },
         )
     private val NAMESPACE_DECLARATION = Regex("xmlns:([A-Za-z_][\\w.-]*)\\s*=\\s*[\"']([^\"']*)[\"']")
 
@@ -54,7 +65,7 @@ internal object XmpScrubber {
     ) {
         val size = end - start
         if (size <= 0) return
-        if (size > ScrubLimits.MAX_TEXT) bail(NotRemovableReason.STRUCTURE)
+        if (size > ScrubLimits.MAX_XMP) bail(NotRemovableReason.STRUCTURE)
         val bytes = pass.bytes(start, size, end)
         for (span in locationSpans(bytes)) {
             pass.blank(start + span.start, (span.end - span.start).toLong(), 0x20, "xmp_location")
@@ -63,6 +74,7 @@ internal object XmpScrubber {
 
     /** Stellen mit Standort-Eigenschaften im Text [bytes]. Sich überlappende Stellen werden zusammengefasst. */
     internal fun locationSpans(bytes: ByteArray): List<Span> {
+        if (bytes.size > ScrubLimits.MAX_XMP) bail(NotRemovableReason.STRUCTURE)
         val xml = String(bytes, Charsets.ISO_8859_1)
         val tags = tokenize(xml)
         val prefixes = namespaces(xml)
@@ -120,13 +132,16 @@ internal object XmpScrubber {
         prefixes: Map<String, String>,
     ): Boolean {
         val colon = name.indexOf(':')
-        if (colon <= 0) return false
+        if (colon <= 0) return isCoordinateName(name)
         val prefix = name.substring(0, colon)
         if (prefix == "xml" || prefix == "xmlns") return false
         val uri = prefixes[prefix] ?: bail(NotRemovableReason.STRUCTURE)
         val local = name.substring(colon + 1)
-        return TARGETS[uri]?.invoke(local) == true
+        return isCoordinateName(local) || TARGETS[uri]?.invoke(local) == true
     }
+
+    private fun isCoordinateName(local: String): Boolean =
+        COORDINATE_NAME.containsMatchIn(local.replace(NAME_SEPARATORS, "").lowercase())
 
     private fun namespaces(xml: String): Map<String, String> {
         val map = HashMap<String, String>()
@@ -144,7 +159,12 @@ internal object XmpScrubber {
     private fun tokenize(xml: String): List<Tag> {
         val tags = ArrayList<Tag>()
         var index = 0
+        var nodes = 0
+        var counted = 0
         while (true) {
+            // Tags und Attribute belegen Speicher, deshalb ist ihre Zahl begrenzt.
+            while (counted < tags.size) nodes += 1 + tags[counted++].attributes.size
+            if (nodes > ScrubLimits.MAX_XMP_NODES) bail(NotRemovableReason.STRUCTURE)
             val lt = xml.indexOf('<', index)
             if (lt < 0) break
             index =

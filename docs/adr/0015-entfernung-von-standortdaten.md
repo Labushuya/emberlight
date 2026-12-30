@@ -8,6 +8,8 @@ Nachtrag 21.10.2026 (Hotfix 2, Abschnitt „Hotfix 2“ unten): Ein Honor-Kamera
 
 Nachtrag 21.10.2026 (Restrisiken, Abschnitt „Restrisiken nach Nachtrag 21.10.2026“ unten): Die binären Restrisiken aus Hotfix 2 sind für HEIF, MP4 und PNG geschlossen, soweit der Abschnitt sie benennt. Binärer Standort wird jetzt erkannt und längenerhaltend entfernt. Eine Teildatei nach einem Absturz im Ordner eines gelöschten Space wird beim Start entfernt (ADR 0021, Nachtrag 3.6d-2).
 
+Nachtrag 30.12.2026 (Abschnitt „Nachtrag 30.12.2026“ unten): Koordinaten in XMP von Herstellern, Schutz der Bild- und Tondaten, Grenzen, GIF, HEIC-Bewegtbild, kürzere Haltezeit abgelehnter Teilstände. Wo der Nachtrag älteren Abschnitten widerspricht, gilt er.
+
 Die Festlegungen 1 bis 3 und die Reihenfolge der Prüfungen stammen aus der Nutzerentscheidung vom 19.10.2026. Die Fundorte stammen aus der Recherche vom selben Tag. Was in dieser Umsetzung nicht erreicht wurde, steht unter „Abweichungen und offene Punkte“.
 
 ## Kontext
@@ -313,6 +315,32 @@ Verifikation: `BinaryLocationScrubTest` mit synthetischen Dateien (`BinaryLocati
 8. **Gerätetests** mit echten Aufnahmen (Testkatalog 9.8 bis 9.12) stehen aus.
 
 Verifikation: `BinaryLocationScrubTest` (28 Fälle), `LocationScrubberTest`, `PlanApplyTest`, `SpaceVaultTest` (Einwilligung: Datei unverändert), `SpaceCoverStoreTest`.
+
+## Nachtrag 30.12.2026
+
+**XMP.** Zusätzlich zu den Namespaces unter „XMP (gemeinsam)“ werden entfernt: alle `GPS*`-Eigenschaften von `http://www.dji.com/drone-dji/1.0/` und, in jedem Namespace, Eigenschaften, deren Name ohne Groß-/Kleinschreibung und Trennzeichen auf `latitude`, `longitude`, `longtitude`, `altitude` (auch mit `ref`), `gpsposition` oder `gpscoordinates` endet. Die Textsuche der Nachkontrolle unterscheidet nicht mehr nach Groß- und Kleinschreibung. Die DJI-Namen stammen aus der ExifTool-Tabelle „DJI XMP“. Für andere Hersteller ist kein eigener Koordinaten-Namespace belegt; die Regel nach dem Namen deckt sie ab.
+
+**Schutz der Mediendaten.** Die Bereinigung verändert keine Bild- und Tondaten. Die Art einer Spur steht nur in `mdia/hdlr`; das zweite `hdlr` unter `minf` (QuickTime) zählt nicht. Sample-Offsets zählen ab dem Anfang des MP4, auch wenn es hinter einem JPEG hängt. Als Sicherung merken sich die Walker die Bereiche mit Mediendaten (Sample-Daten von Spuren mit Medien-Handler, `vmhd` oder `smhd`, JPEG-Scandaten, `IDAT` und `fdAT`, `VP8`, `VP8L`, `ALPH`, GIF-Bilder, HEIF-Bild-Items). Trifft ein geplanter Schreibvorgang oder das Kürzen einen solchen Bereich, wird die Datei abgelehnt (`verification_failed`) und bleibt unverändert. Vorschaubilder in Metadaten sind nicht geschützt. Die HEIF-Bildtypen umfassen zusätzlich `j2k1`, `mski`, `hvt1` und `lhe1`.
+
+**Grenzen.** Höchstens 64 TIFF-Köpfe je Datei in der Gegenprobe (jedes IFD wird in einem Zugriff gelesen); XMP bis 4 MiB und 100 000 Tags und Attribute; MPF-Einträge mit gleichen oder überlappenden Bereichen werden abgelehnt (`structure`). Ein GIF darf 100 000 Blöcke haben; die Zahl der Datenblöcke der Bilder ist nur durch die Dateilänge begrenzt.
+
+**GIF.** Liegt das XMP nach Adobe XMP Part 3 roh mit Magic-Trailer vor, wird es als Ganzes gelesen. In Datenblöcke verpacktes XMP wird wie bisher gelesen.
+
+**HEIC.** XMP-Items mit `content_encoding` werden als Ganzes geleert. `mpvd` (Bewegtbild) wird wie ein MP4 bereinigt; unbekannte Bytes dahinter innerhalb der Box sind `trailing_data`.
+
+**Abgelehnte Teilstände.** Entgegen Festlegung 1 („die Temp-Datei wird gelöscht“) bleibt beim Senden in Stücken (ADR 0026) der Teilstand nach einer Ablehnung wegen des Standorts liegen, damit die Einwilligung kein zweites Senden braucht. Er enthält den Standort. Deshalb gilt: Er verfällt nach 15 Minuten (bisher 24 Stunden); der laufende Server räumt jede Minute auf, sonst der nächste Start. Er wird sofort verworfen, wenn der Gast die Liste leert oder abbricht, sich abmeldet oder entfernt wird. Meldet sich ein Gast ohne Verbindung ab, gilt der Verfall.
+
+**Laufzeit.** Die beiden Textdurchläufe prüfen die Muster nur noch an möglichen Trefferstellen, mit demselben Ergebnis (`LocationTextEquivalenceTest`). Gemessen auf dem Entwicklungsrechner an einem MP4 mit 256 MiB: rund 17,5 s vorher, 2,4 s nachher. Am Handy nicht gemessen.
+
+**Gegenprobe.** `ExternalToolCrossCheckTest` vergleicht zusätzlich die Mediendaten: Prüfsumme je Bild- und Tonspur (MP4, MOV, Motion Photo), dekodierte Pixel (JPEG, PNG, WebP, HEIC, AVIF).
+
+**Nicht Teil der Bereinigung (Grenzen):**
+
+- Koordinaten als freier Text in Kommentaren und Beschreibungen, soweit sie nicht den Mustern der Textsuche entsprechen.
+- GPS innerhalb der Videobilddaten, etwa eingeblendet oder als Zusatzdaten im Videostrom.
+- Ortsnamen in Stichwörtern und Dateinamen.
+
+Weitere offene Punkte: Ortsnamen in einem Standard-Namespace ohne Präfix werden nicht erkannt. JPEG-Segmente `APP2` außer ICC und MPF werden wie bisher genullt, auch Metadaten zu Gain-Maps nach ISO 21496-1. Geräteprüfungen mit echten Aufnahmen stehen aus.
 
 ## Quellen
 

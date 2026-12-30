@@ -7,7 +7,10 @@ package io.github.labushuya.emberlight.share.space.location
  * - `iloc` (Versionen 0 bis 2) liefert die Extents. Konstruktionsmethode 0 = Datei-Offset, 1 = `idat`. Methode 2 ist
  *   bei Exif- und XMP-Items `unsupported`.
  * - Mehrere Extents bilden ein logisches Item ([ExtentStore]). Exif-Items laufen durch den TIFF-Walker, XMP-Items
- *   durch den XMP-Scrubber. Alle Items dieser Typen werden erfasst, auch Thumbnails und Hilfsbilder.
+ *   durch den XMP-Scrubber. Alle Items dieser Typen werden erfasst, auch Thumbnails und Hilfsbilder. Komprimierte
+ *   XMP-Items (`content_encoding`) werden als Ganzes geleert.
+ * - `mpvd` (Bewegtbild) ist ein MP4 und läuft durch den MP4-Scrubber. Unbekannte Bytes dahinter in der Box sind
+ *   `trailing_data`.
  * - Items ohne `infe`, doppelte Einträge, mehrfache `iinf`/`iloc`/`idat`/`hdlr` und unbekannte Versionen gelten als
  *   nicht bereinigbar (fail closed).
  * - Items, die weder Exif, XMP noch ein bekannter Bildtyp ([KNOWN_IMAGE_TYPES]) sind (etwa `uri ` oder fremde `mime`):
@@ -45,6 +48,10 @@ internal object HeifScrubber {
             "tmap",
             "unci",
             "jpeg",
+            "j2k1",
+            "mski",
+            "hvt1",
+            "lhe1",
         )
     private val EXIF_ID = ascii("Exif\u0000\u0000")
     private val SIZES = setOf(0, 4, 8)
@@ -52,6 +59,7 @@ internal object HeifScrubber {
     private class ItemInfo(
         val type: String,
         val contentType: String?,
+        val encoded: Boolean,
     )
 
     private class Extent(
@@ -77,14 +85,23 @@ internal object HeifScrubber {
             when (box.type) {
                 "ftyp", "mdat", "wide" -> Unit
                 "meta" -> meta(pass, box, depth = 1)
-                "moov" -> BmffScrubber.moov(pass, box, fragmented)
+                "moov" -> BmffScrubber.moov(pass, box, 0, end, fragmented)
                 "free", "skip" -> BmffScrubber.freeBox(pass, box)
                 "uuid" -> BmffScrubber.uuid(pass, box)
+                "mpvd" -> motionVideo(pass, box)
                 else -> BmffScrubber.generic(pass, box)
             }
             p = box.end
         }
         pass.truncate(end, CUT_FINDING)
+    }
+
+    private fun motionVideo(
+        pass: ScrubPass,
+        box: BmffScrubber.Box,
+    ) {
+        val end = BmffScrubber.scrubRegion(pass, box.payload, box.end)
+        if (!JpegScrubber.allZero(pass, end, box.end)) bail(NotRemovableReason.TRAILING_DATA)
     }
 
     /** `meta` als FullBox: Version 0, Flags, dann die Kinder. Items werden erst nach allen Kindern verarbeitet. */
@@ -120,16 +137,41 @@ internal object HeifScrubber {
             val isExif = info.type == EXIF_TYPE
             val isXmp = info.type == MIME_TYPE && info.contentType == XMP_CONTENT_TYPE
             if (!isExif && !isXmp) {
-                if (info.type !in KNOWN_IMAGE_TYPES) unknownItem(pass, location, idat)
+                if (info.type in KNOWN_IMAGE_TYPES) {
+                    protectImage(pass, location, idat)
+                } else {
+                    unknownItem(pass, location, idat)
+                }
                 continue
             }
             if (location.method == METHOD_ITEM) bail(NotRemovableReason.UNSUPPORTED)
             val item = pass.view(itemStore(pass, location, idat))
-            if (isExif) {
+            if (isXmp && info.encoded) {
+                // Ohne Entpacken ist der Inhalt nicht prüfbar und nicht teilweise änderbar.
+                item.blank(0, item.store.length, 0, ITEM_FINDING)
+            } else if (isExif) {
                 exif(item, depth)
             } else {
                 XmpScrubber.scrubRegion(item, 0, item.store.length)
             }
+        }
+    }
+
+    /** Meldet die Extents eines Bild-Items als geschützt. Ein Item über ein anderes Item hat keine eigenen Bytes. */
+    private fun protectImage(
+        pass: ScrubPass,
+        location: Location,
+        idat: BmffScrubber.Box?,
+    ) {
+        val origin =
+            when (location.method) {
+                METHOD_FILE -> 0L
+                METHOD_IDAT -> idat?.payload ?: return
+                else -> return
+            }
+        for (extent in location.extents) {
+            val start = Math.addExact(origin, Math.addExact(location.baseOffset, extent.offset))
+            pass.protect(start, Math.addExact(start, extent.length))
         }
     }
 
@@ -237,15 +279,14 @@ internal object HeifScrubber {
         }
         val type = pass.bytes(typeAt, 4, box.end).toString(Charsets.ISO_8859_1)
         val nameEnd = nulIndex(pass, typeAt + 4, box.end)
+        if (type != MIME_TYPE) return id to ItemInfo(type, null, encoded = false)
+        val contentStart = nameEnd + 1
+        val contentEnd = nulIndex(pass, contentStart, box.end)
         val contentType =
-            if (type == MIME_TYPE) {
-                val contentStart = nameEnd + 1
-                val contentEnd = nulIndex(pass, contentStart, box.end)
-                pass.bytes(contentStart, contentEnd - contentStart, box.end).toString(Charsets.ISO_8859_1)
-            } else {
-                null
-            }
-        return id to ItemInfo(type, contentType)
+            pass.bytes(contentStart, contentEnd - contentStart, box.end).toString(Charsets.ISO_8859_1)
+        // `content_encoding` folgt optional. Jeder nicht leere Wert heißt: Der Inhalt ist kodiert.
+        val encoded = contentEnd + 1 < box.end && pass.u8(contentEnd + 1, box.end) != 0
+        return id to ItemInfo(type, contentType, encoded)
     }
 
     /** Position des nächsten NUL-Bytes ab [from], innerhalb von [end]. Fehlt es, gilt die Struktur als defekt. */

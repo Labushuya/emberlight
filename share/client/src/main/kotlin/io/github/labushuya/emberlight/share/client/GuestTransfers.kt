@@ -205,9 +205,19 @@ class GuestTransfers(
         change(id) { it.copy(status = TransferStatus.WAITING, problem = null) }
     }
 
-    /** Entfernt Erledigtes aus der Liste. */
+    /**
+     * Entfernt Erledigtes aus der Liste. Ein gescheiterter Upload kann beim Gastgeber noch liegen (etwa samt Standort bis
+     * zur Einwilligung), er wird dabei verworfen.
+     */
     fun clearFinished() {
-        mutable.value.filter { !it.active }.forEach { remove(it.id) }
+        mutable.value.filter { !it.active }.forEach {
+            if (it.kind == TransferKind.UPLOAD && it.status == TransferStatus.FAILED) {
+                cancel(it.id)
+                mutable.update { list -> list.filterNot { entry -> entry.id == it.id } }
+            } else {
+                remove(it.id)
+            }
+        }
     }
 
     /** Bricht alles ab und leert die Liste, etwa beim Verlassen. */

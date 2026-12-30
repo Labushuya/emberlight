@@ -37,6 +37,9 @@ private const val BIT_RATE = 1_000_000
 private const val TIMEOUT_US = 10_000L
 private const val KIB = 1024
 
+/** Nur Namen wie die erzeugten Testmedien, ohne Pfadanteile. */
+private val PROVIDED_NAME = Regex("${PREFIX}[A-Za-z0-9-]{1,64}\\.(jpg|mov|mp4)")
+
 /** Testmedien für den automatischen Gerätetest, nur in Debug- und Benchmark-Builds. */
 internal class DebugGuestMedia(
     private val context: Context,
@@ -44,12 +47,21 @@ internal class DebugGuestMedia(
 ) {
     private val directory = File(context.cacheDir, "debug-media")
 
-    /** [kind]: `image` (JPEG), `clip` (abspielbares Video) oder `video` (MP4-Hülle mit [kib] KiB, für große Dateien). */
+    /**
+     * [kind]: `image` (JPEG), `clip` (abspielbares Video), `video` (MP4-Hülle mit [kib] KiB, für große Dateien) oder
+     * `file` (vom Testrechner abgelegte Datei [name] in `cache/debug-media`, etwa MOV oder Motion Photo).
+     */
     suspend fun upload(
         kind: String,
         kib: Int,
+        name: String = "",
     ): String {
-        val file = create(kind, kib) ?: return "unbekannte-art"
+        val file =
+            if (kind == "file") {
+                provided(name) ?: return "unbekannte-datei"
+            } else {
+                create(kind, kib) ?: return "unbekannte-art"
+            }
         val crc = CRC32().apply { update(file.name.toByteArray()) }.value
         val fingerprint = "%08x-%08x".format(crc, file.length() and 0xffffffffL)
         runtime.transfers.upload(listOf(UploadSource(file.name, file.length(), fingerprint) { file.inputStream() }))
@@ -90,6 +102,11 @@ internal class DebugGuestMedia(
                         } ?: return@mapNotNull null
                     context.contentResolver.openInputStream(uri)?.let { "$uri\t$path\t${sha256(it)}" }
                 }.joinToString("\n")
+        }
+
+    private suspend fun provided(name: String): File? =
+        withContext(Dispatchers.IO) {
+            File(directory, name).takeIf { PROVIDED_NAME.matches(name) && it.isFile && it.length() > 0 }
         }
 
     private suspend fun create(

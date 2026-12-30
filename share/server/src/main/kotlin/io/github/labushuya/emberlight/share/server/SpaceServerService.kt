@@ -461,6 +461,17 @@ class SpaceServerService : Service() {
                         }
                     }
                 }
+                // Verfallene Teilstände verschwinden auch ohne neue Anfragen (ADR 0026).
+                launch {
+                    while (true) {
+                        delay(UPLOAD_SWEEP_MILLIS)
+                        try {
+                            access.vault.chunked.sweep()
+                        } catch (failure: IOException) {
+                            Log.w(TAG, "Teilstände nicht aufgeräumt")
+                        }
+                    }
+                }
                 access.joinRequests.pending.collect { showJoinRequests(it.size) }
             }
         job.invokeOnCompletion { NotificationManagerCompat.from(this).cancel(JOIN_NOTIFICATION_ID) }
@@ -758,6 +769,7 @@ class SpaceServerService : Service() {
         private const val JOIN_CHANNEL_ID = "space_join_requests"
         private const val JOIN_NOTIFICATION_ID = 4717
         private const val JOIN_TIDY_MILLIS = 1_000L
+        private const val UPLOAD_SWEEP_MILLIS = 60_000L
         private const val REQUEST_OPEN_SPACE = 1
         private const val REQUEST_CONFIRM_END = 2
         private const val REQUEST_EXPIRY = 3
