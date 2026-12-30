@@ -1,5 +1,7 @@
 # ADR 0026: Senden in Stücken mit Pause und Fortsetzen (Paket 4.7, AP 3 und 4)
 
+> **Teilweise ersetzt (30.12.2026):** Die Aussagen zur Gäste-Seite entfallen ([ADR 0034](0034-nur-noch-die-app.md)). Das Senden in Stücken nutzt die Gast-App weiter.
+
 Status: angenommen mit diesem PR.
 
 ## Kontext

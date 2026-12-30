@@ -1,5 +1,7 @@
 # Paketplan Meilenstein 3: Space im vorhandenen WLAN
 
+> **Stand 30.12.2026:** Die Gäste-Webseite ist entfernt ([ADR 0034](adr/0034-nur-noch-die-app.md)). Der Plan beschreibt den damaligen Stand.
+
 Stand: 18.10.2026, Nachtrag 20.10.2026 (Entscheidungen zu Paket 3.2 und Designentscheidungen (a) bis (f)), Paket 3.3 umgesetzt am 20.10.2026 (ADR 0017), Paket 3.4 umgesetzt am 20.10.2026 (PR #35, ADR 0018), Nachtrag 21.10.2026 (Aufteilung 3.5a in 3.5a-1 bis 3.5a-3, Stand 21.10.2026: 3.5a-1 umgesetzt in PR #36, 3.5a-2 umgesetzt in PR #37, 3.5a-3 umgesetzt in PR #38; Aufteilung 3.5 in 3.5a bis 3.5c, Paket 3.6 mit Verlängern und Vorlage, Vorab-Release `v0.3.0-alpha.1`, kumulierter Testkatalog), Nachtrag 25.10.2026 (Abschluss Meilenstein 3, Korrektur Paket 3.7: kein finales `v0.3.0`, siehe Abschnitt „Abschluss Meilenstein 3“). Der Plan ist von der Nutzerin bzw. dem Nutzer bestätigt. Die Pakete folgen aufeinander. Jedes Paket endet mit einem Gerätetest bzw. einem Testkatalog.
 
 Entwürfe der Oberflächen (Mockups, nicht bindend) liegen in [docs/mockups/](mockups/README.md). Dort steht die Zuordnung der Bildschirme zu den Paketen.

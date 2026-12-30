@@ -1,5 +1,7 @@
 # emberlight: Konzept Meilenstein 4 (Netz, Hotspot, Gast-Modus)
 
+> **Teilweise ersetzt (30.12.2026):** Aussagen zu Gästen im Browser gelten nach [ADR 0034](adr/0034-nur-noch-die-app.md) nicht mehr.
+
 > **Teilweise ersetzt (29.12.2026):** Alle Aussagen zum Modus „vorhandenes WLAN“ gelten nach [ADR 0028](adr/0028-nur-eigenes-netz.md) nicht mehr. Ein Space läuft nur im Netz, das das Handy des Gastgebers selbst anbietet. Der Text bleibt zur Nachvollziehbarkeit stehen.
 
 Stand: 25.10.2026, mit den Entscheidungen zu Profilumzug (Abschnitt 11) und Stufe 4 (Abschnitt 4), Messstand 28.12.2026 ([MESSUNG-M4.md](MESSUNG-M4.md)), Entscheidungen vom 28.12.2026 (Abschnitt 14). Dieses Dokument ist ein Konzept, kein Code. Grundlage sind die Nutzervorgaben und Entscheidungen vom 25.10.2026. Sie gelten als verbindlich und sind im Text mit **Vorgabe** gekennzeichnet.

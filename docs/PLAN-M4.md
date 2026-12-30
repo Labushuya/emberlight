@@ -1,5 +1,7 @@
 # Paketplan Meilenstein 4: Netz, Hotspot und Gast-Modus
 
+> **Stand 30.12.2026:** Zeilen und Pakete zum Browser-Gast sind durch [ADR 0034](adr/0034-nur-noch-die-app.md) überholt.
+
 > **Stand 29.12.2026:** Zeilen und Pakete, die den Modus „vorhandenes WLAN“ nennen, sind durch [ADR 0028](adr/0028-nur-eigenes-netz.md) überholt. Die Lücke „Weiter im vorhandenen WLAN“ entfällt.
 
 **Vorläufig. Wird nach dem Prototyp 4.0 angepasst.** Die Pakete 4.1 bis 4.10 sind Vorschläge. Sie werden mit dem Messbericht aus Paket 4.0 überarbeitet. Bis dahin gilt im Konzept nichts als „unterstützt“ (KONZEPT-M4.md, Abschnitt 13).

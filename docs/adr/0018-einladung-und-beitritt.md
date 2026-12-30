@@ -1,5 +1,7 @@
 # ADR 0018: Einladung und Beitritt (Meilenstein 3, Paket 3.4)
 
+> **Weitgehend ersetzt (30.12.2026):** Gäste-Seite, Beitritt ohne Zulassung, Einladungslink `#i=` und Vorschau vor dem Beitritt sind entfernt ([ADR 0034](0034-nur-noch-die-app.md)). Drosselung, Grenzen, Namen und Entfernen gelten weiter.
+
 Status: angenommen mit Umsetzung in Paket 3.4 (20.10.2026). Die Entscheidungen 1 bis 15 der Nutzerin bzw. des Nutzers gelten „gemäß Empfehlung, änderbar bis zum Merge“. Abweichungen von diesen Entscheidungen stehen unten ausdrücklich. Die Umsetzung ist im Branch `feature/m3-3.4-einladung-beitritt` (PR #35, Basis #32).
 
 ## Kontext

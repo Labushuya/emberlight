@@ -1,5 +1,7 @@
 # 0031: Der Gastgeber lässt jeden Gast einzeln zu
 
+> **Ergänzt (30.12.2026):** Zulassen ist der einzige Weg in den Space ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Stand: 29.12.2026. Ergänzt [ADR 0018](0018-einladung-und-beitritt.md) und [ADR 0029](0029-tls-fuer-die-gast-app.md).
 
 ## Entscheidung

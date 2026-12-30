@@ -1,5 +1,7 @@
 # ADR 0013: Schutz gegen Manipulation (Meilenstein 3, Paket 3.1)
 
+> **Teilweise ersetzt (30.12.2026):** HTTP an der Hotspot-Adresse entfällt ([ADR 0034](0034-nur-noch-die-app.md)). Die Prüfungen gelten weiter, hinter der TLS-Front.
+
 > **Teilweise ersetzt (29.12.2026):** Aussagen zum vorhandenen WLAN und zum Netzwechsel gelten nach [ADR 0028](0028-nur-eigenes-netz.md) nicht mehr. Der Server läuft nur im eigenen Hotspot.
 
 Status: Angenommen, 18.10.2026. Umsetzung in Paket 3.1a, siehe Abschnitt „Umsetzung 3.1a“. Dort stehen die Entscheidungen zu Engine (CIO) und Grenzwerten (bestätigt am 18.10.2026) sowie die Abweichungen vom Entwurf.

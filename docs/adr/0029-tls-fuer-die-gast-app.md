@@ -1,5 +1,7 @@
 # ADR 0029: TLS-Zugang und Client für die Gast-App
 
+> **Ergänzt (30.12.2026):** TLS ist jetzt der einzige Zugang, HTTP daneben gibt es nicht mehr ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Stand: 29.12.2026. Paket 1 auf dem Weg zum Beitritt nur per App. Kein Gerätetest bisher (Testkatalog Abschnitt 20). Baut auf dem Schlüssel und dem Fingerabdruck aus [ADR 0023](0023-qr-format-v2.md) auf, das QR-Format bleibt unverändert.
 
 ## Kontext

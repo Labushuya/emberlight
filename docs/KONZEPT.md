@@ -46,18 +46,17 @@ Für den Nutzer: Space öffnen → QR-Code zeigen → fertig. Die App wählt den
   > **Überholt und präzisiert (25.10.2026):** Standard ist der Hotspot. Verschlüsselt ist nur die Funkstrecke (WPA2-PSK). Das Passwort kennen alle Gäste, und Browser-Gäste laufen per HTTP (KONZEPT-M4.md, Nr. 2 und Abschnitt 10).
 - App-zu-App-Verbindungen sind immer verschlüsselt, mit Zertifikats-Pinning über den QR-Code.
   > **Präzisiert (25.10.2026):** Der Anspruch gilt. Das Verfahren (TLS mit Pinning oder gleichwertig) ist im Prototyp festzulegen. Im Code gibt es noch kein TLS (KONZEPT-M4.md, Nr. 3).
-- Im eigenen bzw. vertrauten WLAN ist für Browser-Gäste HTTP mit Zugangsschlüssel möglich. Ohne Cloud gibt es für Browser-Gäste keine Verschlüsselung ohne Browser-Warnung, da nur selbstsignierte Zertifikate möglich sind.
-  > **Präzisiert (25.10.2026):** „Vertraut“ ist kein Kriterium, das die App prüfen kann. Gast-Zugänge und öffentliche WLANs isolieren Geräte meist (KONZEPT-M4.md, Nr. 13).
 - Der Nutzer kann den Weg überschreiben. Die App weist dann auf das Risiko hin.
 
-### Gäste ohne App
+### Gäste brauchen emberlight
 
-- Die App betreibt einen eingebetteten HTTP-Server. Gäste scannen den QR-Code, wählen einen Anzeigenamen und landen auf einer Webseite, auf der sie hochladen, ansehen und herunterladen können.
-- Die Gäste-Seite zeigt alle Medien mit Uploader und Zeitpunkt. Herunterladen geschieht über den Download des Browsers; so gelangen Medien für Gäste auf das Gerät (siehe Trennung unter Spaces).
-- Hinweis für iPhone-Gäste: Browser-Downloads landen dort zuerst in der App „Dateien“, nicht direkt in der Fotos-App. Die Gäste-Seite soll das erklären.
-- Die Gäste-Seite übernimmt die Gestaltung des Spaces (Name, Titelbild, Farbe).
-- Nach Ablauf ist die Gäste-Seite nicht mehr erreichbar. Browser-Gäste kommen danach technisch an nichts mehr (siehe Ende und Nachhalten).
-- Nutzer mit emberlight treten dem Space nativ bei (QR-Scan in der App).
+> **Geändert (30.12.2026, [ADR 0034](adr/0034-nur-noch-die-app.md)):** Gäste ohne App werden nicht unterstützt. Der frühere Weg über eine Webseite liegt im Branch `archiv/gast-ohne-app`. Weiter unten im Dokument genannte Browser-Gäste sind damit überholt.
+
+- Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in emberlight.
+- Der Gastgeber lässt jeden Gast einzeln zu ([ADR 0031](adr/0031-zulassen.md)).
+- Die Verbindung ist TLS mit dem Schlüssel aus dem QR-Code ([ADR 0029](adr/0029-tls-fuer-die-gast-app.md)); HTTP gibt es nicht.
+- Gäste sehen alle Medien mit Uploader und Zeitpunkt, laden hoch und laden Ausgewähltes nach `Pictures/Emberlight/<Space>` ([ADR 0033](adr/0033-space-des-gasts.md)).
+- Nach Ablauf kommen Gäste an nichts mehr (siehe Ende und Nachhalten).
 
 ### Spaces
 
@@ -210,3 +209,4 @@ Details und Messwerte stehen in den ADRs 0006 bis 0011.
 25.10.2026: Konzept für Meilenstein 4 (Netz, Hotspot, Gast-Modus, Stufenmodell, Browser-Grenze, Profil) in [KONZEPT-M4.md](KONZEPT-M4.md). Nutzervorgaben vom selben Tag. Die mit „überholt“, „präzisiert“ oder „offen“ markierten Stellen oben verweisen dorthin. Der Text bleibt zur Nachvollziehbarkeit stehen.
 
 Paket 4.2: Hotspot-Modus beim Gastgeber ist umgesetzt, Gerätetests stehen aus ([ADR 0024](adr/0024-hotspot-mode.md)).
+30.12.2026: Paket 4 (ADR 0034). Der Weg für Gäste ohne App ist aus der App entfernt, an der Hotspot-Adresse gibt es nur noch TLS.

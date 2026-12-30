@@ -1,5 +1,7 @@
 # ADR 0023: QR-Format 2 der Einladung (Meilenstein 4, Paket 4.1)
 
+> **Ergänzt (30.12.2026):** HTTP-Port und Link `#i=` entfallen ([ADR 0034](0034-nur-noch-die-app.md)). Das Format bleibt, beide Ports sind gleich.
+
 Status: angenommen mit Paket 4.1. Die Punkte unter „Entschieden“ sind am 28.12.2026 bestätigt. Die Wahl der TLS-Lösung trifft Paket 4.3.
 
 ## Kontext

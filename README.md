@@ -18,7 +18,7 @@
 After a party, a tournament or a trip, everyone has a few photos on their own phone, and nobody has all of them. They get shared through group chats, cloud albums, or not at all. emberlight solves this on site, without a detour through someone else's server:
 
 - **Open a space.** On your phone you create a space with a name, a cover image, a colour and a lifetime.
-- **Show the QR code.** Guests scan it and join in their browser. No app needed.
+- **Show the QR code.** Guests scan it in emberlight, and you admit each one.
 - **Share.** Everyone uploads photos and videos and sees what the others shared.
 - **Done.** When the time is up, the space closes, and the media are deleted after the retention period. Anyone who saved something keeps their copy.
 
@@ -34,9 +34,9 @@ No account, no cloud, no platform. The photos never leave the local network.
 Spaces in detail:
 
 - Create a space: name, cover image, colour, lifetime, retention after the end, storage limit
-- Guests join through the QR code in their browser, without an app, with a display name
+- Guests join through the QR code in emberlight, with a display name; the host admits each one
 - Upload photos and videos (progress per file), view them and download them
-- Location data is removed on upload. If it cannot be removed safely, the guest page asks per file
+- Location data is removed on upload. If it cannot be removed safely, the app asks per file
 - Check the remaining time and extend it (up to 30 days from the start)
 - Host controls: remove participants and uploads, renew the invitation
 - Retention after the end with reminders, then automatic deletion
@@ -64,13 +64,13 @@ Anywhere many people have pictures and nobody wants to put them on a stranger's 
 
 **Privacy and child protection.** With photos of children or intimate pictures, what matters is where the files end up. With emberlight they stay on the host's phone. There is no server keeping them, no platform analysing them or using them for advertising, and they are deleted automatically after the retention period.
 
-To be honest: guests see the pictures in their browser and can save and pass on anything they see. emberlight cannot prevent that.
+To be honest: guests see the pictures and can save and pass on anything they see. emberlight cannot prevent that.
 
 ## How it works
 
 1. **Create a space** on the host's phone: name, lifetime, storage limit.
 2. **Start the space.** The phone opens its own hotspot without internet, starts a server on it and shows the codes.
-3. **Guests scan twice** with their camera: first to join the host's hotspot, then the invitation. The space opens in their browser, where they enter a display name.
+3. **Guests scan the QR code** in emberlight under Spaces, "Join a space", and enter a display name. The host admits them.
 4. **Guests share.** Photos and videos are uploaded and location data is removed. Everyone sees the shared view and can download.
 5. **End.** The space closes at the set time. After the retention period the media are deleted.
 
@@ -78,11 +78,11 @@ To be honest: guests see the pictures in their browser and can save and pass on 
 flowchart LR
   subgraph WLAN["Hotspot of the host's phone"]
     host["Host's phone<br/>runs the space server"]
-    g1["Guest's browser"]
-    g2["Guest's browser"]
+    g1["Guest's emberlight"]
+    g2["Guest's emberlight"]
   end
-  host <-->|"HTTP via the hotspot address"| g1
-  host <-->|"HTTP via the hotspot address"| g2
+  host <-->|"TLS via the hotspot address"| g1
+  host <-->|"TLS via the hotspot address"| g2
 ```
 
 ## Requirements and network tips
@@ -94,24 +94,24 @@ flowchart LR
 - **"Local network" permission.** From Android 17 on, the app asks for it. Without it the server accepts no connections.
 - **Hotspot lost.** The space pauses until you restart the hotspot. A new hotspot has new access details, so guests scan again.
 - **Battery.** Exclude emberlight from battery optimisation, otherwise Android may stop the service during the event. The app guides you there.
-- This describes the current source. The pre-release `v0.3.0-alpha.2` still uses an existing Wi-Fi.
+- **Guests need emberlight** (Android 10 or newer). Without the app, iPhones included, nobody can take part.
+- This describes the current source. The pre-release `v0.3.0-alpha.2` still uses an existing Wi-Fi and browser guests.
 
 ## Security and privacy, honestly
 
 **Protected** (according to the source code and the tests of the project):
 
 - The server listens only on the address of the hotspot the phone opened itself, not on all networks. Requests from other networks are refused.
-- The invitation code sits in the link after the `#`. Browsers do not send this part to the server, and the page removes it from the address bar after reading it.
+- Nobody gets in without being admitted by the host.
+- The connection is encrypted with TLS. The guest app checks the host's key from the QR code; there is no HTTP.
 - Each guest has their own access key. The host's phone stores only the SHA-256 hash of each key.
-- Media links are signed and expire after 10 to 30 minutes.
 - Wrong invitation attempts are rate limited.
-- The app recognises uploaded files by their content, not by their file extension. The guest page runs under a strict Content Security Policy, and foreign web pages cannot read the responses.
+- The app recognises uploaded files by their content, not by their file extension.
 - Location data (GPS and place names) is removed on upload. Details and limits: [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 
 **Limits, please read:**
 
-- **The connection inside the hotspot is unencrypted HTTP.** Anyone who knows the hotspot password and captures the traffic sees photos and access keys. Only show the codes to people you want to let in.
-- Browsers cannot offer trusted HTTPS for a local device without a server of someone else. An encrypted connection between two apps is planned.
+- Whoever photographs the QR code knows the hotspot password and can ask to be admitted. The name in the request is chosen by the sender: admit only people you can see.
 - The host trusts their own device. Guests can save and pass on pictures they see.
 - Location data cannot be removed safely for every file format. In that case the app refuses the upload or asks per file. Known residual risks are described in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 - The statements above describe the design and tests of this project. They are not a guarantee.
@@ -122,7 +122,7 @@ flowchart LR
 - **Milestone 2, gallery:** stable with [v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0).
 - **Milestone 3, spaces in an existing Wi-Fi:** pre-release [v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2), meant for testing. The plan is in [docs/PLAN-M3.md](docs/PLAN-M3.md).
 - **Next:** taking selected media into the gallery (package 3.7), then version 0.3.0.
-- **Planned, no date set:** encrypted connection between two apps, joining directly in the app.
+- **In the source, not yet released:** joining directly in the app over an encrypted connection; the way without the app is removed ([ADR 0034](docs/adr/0034-nur-noch-die-app.md), German).
 
 ## Installation
 

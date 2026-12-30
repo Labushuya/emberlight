@@ -1,5 +1,7 @@
 # ADR 0014: Space-Speicher und Server-API (Meilenstein 3, Paket 3.1)
 
+> **Teilweise ersetzt (30.12.2026):** Die Routen des Gastgebers und der Zugang über HTTP sind entfallen ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Status: Angenommen, 18.10.2026. Umsetzung in Paket 3.1a, siehe Abschnitt „Umsetzung 3.1a“. Die Festlegungen des Entwurfs gelten, soweit dort nicht abgewichen wird.
 
 ## Kontext
