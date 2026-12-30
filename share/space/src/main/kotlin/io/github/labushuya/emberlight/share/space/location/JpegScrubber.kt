@@ -12,8 +12,8 @@ package io.github.labushuya.emberlight.share.space.location
  * - Unbekannte oder herstellerspezifische APPn-Segmente (alles außer APP0 JFIF/JFXX, APP1 Exif/XMP/ExtXMP, APP2 ICC/MPF,
  *   APP13 Photoshop, APP14 Adobe) und COM-Segmente werden längenerhaltend mit 0x00 überschrieben (ADR 0015, Nachtrag).
  *   Decoder ignorieren den Inhalt dieser Segmente; der Inhalt ist unbekannt und kann Standort tragen.
- * - Daten nach EOI: ein angehängtes MP4 (Motion Photo) über den MP4-Scrubber, bis zu seinem logischen Ende. Alles danach
- *   wird abgeschnitten (ADR 0015, Anhänge). Lücken zwischen zwei bekannten Teilen bleiben `trailing_data`.
+ * - Daten nach EOI: Motion Photo (siehe [MotionPhoto]), sonst wird alles abgeschnitten (ADR 0015, Anhänge). Lücken
+ *   zwischen zwei bekannten Teilen bleiben `trailing_data`.
  */
 internal object JpegScrubber {
     private val EXIF_ID = ascii("Exif\u0000\u0000")
@@ -35,19 +35,15 @@ internal object JpegScrubber {
     private const val SCAN_CHUNK = 64 * 1024
     private val IPTC_LOCATION_DATASETS = setOf(90, 92, 95, 100, 101)
 
-    /** Marker vor einem angehängten MP4 (Samsung-artig). Hinter dem Marker beginnt das MP4 (Offset 4 vor `ftyp`). */
-    private const val MOTION_MARKER = "MotionPhoto_Data"
-    private const val MOTION_HEADER_WINDOW = 64
-    private const val MIN_MOTION_HEADER = 8L
-
     /**
      * Ganze Datei: Hauptbild, MPF-Zusatzbilder und alles, was nach dem EOI folgt. Hinter dem letzten bekannten Teil
      * wird abgeschnitten (ADR 0015, Anhänge).
      */
     fun scrubFile(pass: ScrubPass) {
         val size = pass.store.length
-        val afterEoi = scrubImage(pass, 0, size, 0)
-        pass.truncate(trailing(pass, afterEoi, size), CUT_FINDING)
+        val xmp = ArrayList<Pair<Long, Long>>()
+        val afterEoi = walk(pass, 0, size, 0, true, xmp)
+        pass.truncate(trailing(pass, afterEoi, size, xmp), CUT_FINDING)
     }
 
     /**
@@ -60,6 +56,16 @@ internal object JpegScrubber {
         limit: Long,
         depth: Int,
         protectScan: Boolean = true,
+    ): Long = walk(pass, start, limit, depth, protectScan, ArrayList())
+
+    /** Wie [scrubImage]. In [xmp] stehen danach die XMP-Bereiche dieses Bilds. */
+    private fun walk(
+        pass: ScrubPass,
+        start: Long,
+        limit: Long,
+        depth: Int,
+        protectScan: Boolean,
+        xmp: MutableList<Pair<Long, Long>>,
     ): Long {
         if (depth > ScrubLimits.MAX_DEPTH) bail(NotRemovableReason.STRUCTURE)
         if (!pass.bytes(start, 2, limit).contentEquals(SOI)) bail(NotRemovableReason.STRUCTURE)
@@ -91,6 +97,9 @@ internal object JpegScrubber {
 
                 else -> {
                     val end = segmentEnd(pass, markerAt, limit)
+                    if (marker == 0xE1 && pass.startsWith(markerAt + 3, end, XMP_ID)) {
+                        xmp.add(markerAt + 3 + XMP_ID.size to end)
+                    }
                     segment(pass, marker, markerAt + 3, end, depth)
                     pos = end
                 }
@@ -378,64 +387,33 @@ internal object JpegScrubber {
         pass: ScrubPass,
         from: Long,
         size: Long,
+        xmp: List<Pair<Long, Long>>,
     ): Long {
         var position = from
+        var videoSeen = false
         for ((start, end) in pass.claimed.sortedBy { it.first }) {
-            if (start > position) middleGap(pass, position, start)
+            if (start > position && middleGap(pass, position, start)) videoSeen = true
             position = maxOf(position, end)
         }
-        return tailEnd(pass, position, size)
+        return MotionPhoto.scrubTail(pass, position, size, xmp, videoSeen)
     }
 
     /**
      * Lücke zwischen zwei bekannten Teilen. Sie liegt mitten in der Datei und kann nicht abgeschnitten werden. Zulässig
-     * sind Nullbytes oder ein MP4 (`ftyp` an Offset 4). Anderes führt zu `trailing_data`.
+     * sind Nullbytes oder ein MP4 (`ftyp` an Offset 4). Anderes führt zu `trailing_data`. Liefert `true` bei einem MP4.
      */
     private fun middleGap(
         pass: ScrubPass,
         from: Long,
         to: Long,
-    ) {
-        if (from >= to) return
+    ): Boolean {
+        if (from >= to) return false
         if (from + 8 <= to && pass.startsWith(from + 4, to, ascii("ftyp"))) {
             BmffScrubber.scrubTop(pass, from, to)
-            return
+            return true
         }
         if (!allZero(pass, from, to)) bail(NotRemovableReason.TRAILING_DATA)
-    }
-
-    /**
-     * Ende des letzten bekannten Teils nach dem EOI. Ein angehängtes MP4 bleibt bis zu seinem logischen Ende, alles
-     * danach wird abgeschnitten. Ohne MP4 endet das Logische bei [from]: Der ganze Rest wird abgeschnitten.
-     */
-    private fun tailEnd(
-        pass: ScrubPass,
-        from: Long,
-        size: Long,
-    ): Long {
-        val video = motionVideoStart(pass, from, size) ?: return from
-        return BmffScrubber.scrubRegion(pass, video, size)
-    }
-
-    /**
-     * Start eines angehängten MP4. Google-Motion-Photo: `ftyp` direkt nach dem EOI (Offset 4). Samsung-artig: ein Kopf
-     * mit dem Marker `MotionPhoto_Data`, danach das MP4 (`ftyp` hinter dem Marker, Offset 4 vor `ftyp`). Sonst `null`.
-     */
-    private fun motionVideoStart(
-        pass: ScrubPass,
-        from: Long,
-        size: Long,
-    ): Long? {
-        if (from + 8 <= size && pass.startsWith(from + 4, size, ascii("ftyp"))) return from
-        val window = minOf(MOTION_HEADER_WINDOW.toLong(), size - from)
-        if (window < MIN_MOTION_HEADER) return null
-        val head = pass.bytes(from, window, size).toString(Charsets.ISO_8859_1)
-        val marker = head.indexOf(MOTION_MARKER)
-        if (marker < 0) return null
-        val afterMarker = marker + MOTION_MARKER.length
-        val ftyp = head.indexOf("ftyp", startIndex = afterMarker + 4)
-        if (ftyp < 0) return null
-        return from + ftyp - 4
+        return false
     }
 
     /** Prüft einen Bereich streamend auf Nullbytes. */
