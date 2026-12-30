@@ -129,4 +129,16 @@ class GuestMediaTest {
         assertEquals(emptyList<String>(), GuestMediaCache.directoryOf(context).list()?.toList())
         cache.clear()
     }
+
+    @Test
+    fun aMediumTheHostNamesTwiceIsListedOnce() =
+        runTest {
+            content.items = listOf(mediaItem("a"), mediaItem("b"), mediaItem("a"))
+            var latest = GuestMediaList()
+            val watching = launch { guestMedia(connection, info).collect { latest = it } }
+            runCurrent()
+
+            assertEquals(listOf("a", "b"), latest.items.map { it.id })
+            watching.cancel()
+        }
 }
