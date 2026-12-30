@@ -396,8 +396,14 @@ internal object LocationText {
     private const val WINDOW = 64 * 1024
     private const val OVERLAP = 256
     private val iso6709 = Regex("[+-]\\d{1,3}\\.\\d+[+-]\\d{1,3}\\.\\d+")
+
+    /** Ohne Groß-/Kleinschreibung: Hersteller schreiben `GpsLatitude`, `Latitude` oder auch `GpsLongtitude`. */
     private val gpsProperty =
-        Regex("(?:GPSLatitude|GPSLongitude|exif:GPS[A-Za-z]+)[\"']?\\s*(?:=\\s*[\"']|>)([^\"'<]{0,80})")
+        Regex(
+            "(?:latitude|longitude|longtitude|gpsposition|gpscoordinates|exif:GPS[A-Za-z]+)" +
+                "[\"']?\\s*(?:=\\s*[\"']|>)([^\"'<]{0,80})",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** Prüft einen Text. Ein GPS-Eigenschaft zählt nur, wenn ihr Wert eine Ziffer enthält. */
     fun containsIn(text: String): Boolean =

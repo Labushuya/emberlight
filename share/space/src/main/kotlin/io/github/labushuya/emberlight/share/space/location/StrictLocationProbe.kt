@@ -24,7 +24,11 @@ internal object StrictLocationProbe {
 
     private val ISO_6709 = Regex("[+-]\\d{1,3}\\.\\d+[+-]\\d{1,3}\\.\\d+")
     private val GPS_VALUE =
-        Regex("GPS(?:Latitude|Longitude|Altitude|Timestamp|DateStamp)\\s*(?:=\\s*[\"']|>)[^<\"']{0,80}\\d")
+        Regex(
+            "(?:GPS(?:Altitude|Timestamp|DateStamp|Position|Coordinates)|latitude|longitude|longtitude)" +
+                "\\s*(?:=\\s*[\"']|>)[^<\"']{0,80}\\d",
+            RegexOption.IGNORE_CASE,
+        )
 
     /**
      * Befunde der Gegenprobe über den ganzen Strom. Leer heißt: kein Standort gefunden. [scanTiff] schaltet die
