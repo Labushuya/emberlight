@@ -331,7 +331,7 @@
     <string name="space_participant_remove_uploads">Also delete all uploads from %1$s</string>
     <string name="space_participant_remove_confirm">Remove</string>
     <string name="space_running_media_uploader_removed">%1$s (removed)</string>
-    <string name="space_running_end_notice">Guests with the page open see the notice at once. Anyone who does not have the page open right now only sees, on their next attempt, that the space is no longer reachable.</string>
+    <string name="space_running_end_notice">Connected guests see it in emberlight within a few seconds. Anyone not connected right now only sees that the connection is missing.</string>
     <string name="space_upload_add">Add photos or videos</string>
     <string name="space_upload_cancel">Cancel upload</string>
     <string name="space_upload_storage_warning">The space has reached the storage warning level.</string>
@@ -374,6 +374,8 @@
     <string name="space_media_video_failed">This video cannot be played.</string>
     <string name="space_media_video_play">Play</string>
     <string name="space_media_video_replay">Play again</string>
+    <string name="space_media_video_seek">Video position</string>
+    <string name="space_media_video_position">%1$s of %2$s</string>
     <string name="space_media_video_pause">Pause</string>
     <string name="space_retention_channel_name">Keeping media</string>
     <string name="space_retention_notice_title">Keeping “%1$s”</string>
@@ -499,6 +501,8 @@
     <string name="space_join_code_expired">This code has expired.</string>
     <string name="space_join_until">Runs until %1$s</string>
     <string name="space_join_name">Your name</string>
+    <string name="space_join_name_too_long">24 characters at most.</string>
+    <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
     <string name="space_join_action">Join</string>
     <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
     <string name="space_join_dialog_again">If nothing happens, tap again.</string>
@@ -513,10 +517,11 @@
     <string name="space_join_leave_text">To come back you need the code and a new approval.</string>
     <string name="space_join_lost">Connection lost. emberlight is reconnecting …</string>
     <string name="space_join_lost_wifi_off">Connection lost. Turn on Wi-Fi.</string>
+    <string name="space_join_lost_waiting">Connection lost. emberlight keeps trying from time to time.</string>
     <string name="space_join_problem_wifi_off">Wi-Fi is off. Turn it on and try again.</string>
     <string name="space_join_problem_refused">No connection to the host’s network. Are you nearby?</string>
     <string name="space_join_problem_unreachable">Connected, but the host does not answer.</string>
-    <string name="space_join_problem_lost">No connection. If the host restarted the hotspot, scan the code again.</string>
+    <string name="space_join_problem_lost">No connection. Tap “Try again”. If that does not work and the host has restarted the hotspot, scan their code again.</string>
     <string name="space_join_problem_scan_again">Not connected. Scan the host’s code to come back.</string>
     <string name="space_join_retry">Try again</string>
     <string name="space_join_ok">OK</string>
@@ -548,6 +553,7 @@
     <string name="space_guest_download">Download</string>
     <string name="space_guest_download_count">Download %d</string>
     <string name="space_guest_from_me">from you</string>
+    <string name="space_guest_image_mine">Image from you</string>
     <string name="space_guest_leave_text">Running transfers are cancelled. To come back you need the code and a new approval.</string>
     <plurals name="space_guest_remaining_days">
         <item quantity="one">%d day left</item>

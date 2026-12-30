@@ -518,20 +518,38 @@ adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "quelle name s
 adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "galerie name sha256"
 adb -s A shell am broadcast -n $R -a $P.DEBUG_NOTIFICATIONS     # Kanal=Anzahl, als Gast "guest_space=1"
 adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_LEAVE
+adb -s G shell am broadcast -n $R -a $P.DEBUG_HOST_UPLOAD --es kind image          # Gastgeber, ohne Fotoauswahl; auch clip, video (--ei kib, bis 200 MiB)
+adb -s G shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS                      # beim Gastgeber nur "quelle name sha256"
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_DOWNLOADS                      # "Eintrag<TAB>Zielpfad<TAB>sha256", nur Testmedien
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG                           # Zeitpunkte der WLAN-Anfragen
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG --ez clear true           # ausgeben und leeren
 ```
+
+Aufräumen: nur die von `DEBUG_GUEST_DOWNLOADS` gemeldeten Einträge löschen, je Zeile `adb -s B shell content delete --uri <Eintrag>`.
+
+**WLAN-Diagnose (Rückkehr nach WLAN-Verlust).** `DIAG` liefert je Zeile Uhrzeit und Ereignis: `anfrage quelle=beitritt|auto|knopf|vordergrund wpa=2|3 wlan=an|aus vordergrund=an|aus`, `onAvailable`, `onUnavailable`, `onLost`, `eigenes-zeitlimit`, `geloest` (je mit `nach=…ms` seit der Anfrage), `wlan=an|aus`, `vordergrund=an|aus`. Jede Zeile endet mit `dienst=an|aus` (Vordergrunddienst des Gasts) und `wlan-netze=n` (Zahl der WLAN-Netze, etwa 1 = nur das normale WLAN). Keine Netznamen, Adressen oder Geheimnisse. Den Grund eines Fehlschlags kennt nur das System; er steht im Log von `WifiNetworkFactory`. Dessen Zeilen enthalten Netznamen, deshalb nur die festen Wortlaute ausgeben:
+
+```
+adb -s A logcat -v time -d -s WifiNetworkFactory | grep -oE "^[0-9-]+ [0-9:.]+|Bypassing user dialog|Approved (network|access point) found|No approved access point|Failed to trigger network connection|Timed-out connecting|Failed to connect to network|Retrying connection attempt, attempt# [0-9]|Connection failures, cancelling|Request not from foreground|wifi is off|App released (active|connected) request" 
+```
+
+Zusätzlich `adb -s A shell cmd wifi set-verbose-logging enabled` vorher, `disabled` danach (ändert eine Entwickler-Einstellung des Geräts).
 
 Fälle:
 
 1. A lädt `image` und `clip`, B sieht beide ohne Zutun im Raster, öffnet das Foto, spielt das Video und spult.
 2. B lädt herunter: Stand `DONE`, Dateien in `Pictures/Emberlight/<Space>`, Prüfsummen gleich denen von A (Video; das JPEG darf sich nur unterscheiden, wenn der Gastgeber Angaben entfernt hat). Zweites DOWNLOAD meldet `vorhanden`.
 3. 2 GiB von A: Fortschritt, Abschluss in Millisekunden notieren. Währenddessen Display 5 Minuten aus: Upload läuft weiter.
-4. WLAN von A während Upload und Download aus und an (Android 10: ein Dialog): beide setzen fort, keine zweite Datei.
+4. WLAN von A während Upload und Download aus und an (Android 10: ein Dialog): beide setzen fort, keine zweite Datei. Auf dem Xperia mindestens dreimal, je mit `DIAG` und dem Log oben. Zu klären: Endet ein Versuch mit `onUnavailable` (nach wie vielen ms, wie oft `Retrying connection attempt`) oder mit `eigenes-zeitlimit`? Gelingt der erste Versuch, nachdem `dienst=aus` ist (nach „Erneut versuchen“), wo die mit `dienst=an` scheitern? Unterscheidet sich `wlan-netze`?
+4a. Gastgeber 8 Minuten außer Reichweite oder Hotspot aus: A versucht es in Abständen weiter, ohne Dialog, „Erneut versuchen“ wirkt sofort.
 5. `adb shell dumpsys netstats` auf A: kein Byte der App über Mobilfunk oder ein anderes WLAN.
 6. Im Gastzustand Galerie, Alben, Einstellungen öffnen: `dumpsys netstats` wächst nur um die kleine Nachfrage.
 7. G entfernt A während eines Downloads; G beendet den Space bei B im Hintergrund: je eigene Meldung, `guest_space` verschwindet, keine halbe Datei, `run-as … ls cache/guest-space` leer.
 8. `LEAVE` ohne WLAN: G zeigt nach 30 s „Gerade nicht verbunden“.
 9. Speicherlimit klein, A lädt zu viel: „Der Space ist voll“.
 10. G verlängert, während A getrennt ist und das alte Ende verstreicht: neuer Scan ohne Zulassung.
+11. G stellt mit `HOST_UPLOAD` ein `clip` ein: A sieht es, spielt und zieht die Suchleiste.
+12. Fotoansicht und Video bei A und G decken den ganzen Bildschirm ab (besonders Android 10). „Verlassen“ und „OK“ führen zur Übersicht, ohne Kamera-Frage.
 
 ## 24 Nur noch die App (ADR 0034, Paket 4)
 

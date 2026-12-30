@@ -36,9 +36,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,7 @@ import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceViewModel
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.space.participants.ParticipantName
 
 private const val LAST_SDK_DIALOG_EVERY_TIME = 29
 private const val SDK_LOCAL_NETWORK = 37
@@ -88,6 +91,7 @@ internal data class JoinActions(
 @Composable
 internal fun JoinScreen(
     onBack: () -> Unit,
+    onFinish: () -> Unit = onBack,
     viewModel: JoinViewModel = hiltViewModel(),
     spaceViewModel: @Composable () -> GuestSpaceViewModel = { hiltViewModel() },
 ) {
@@ -98,6 +102,8 @@ internal fun JoinScreen(
         viewModel.setVisible(true)
         onPauseOrDispose { viewModel.setVisible(false) }
     }
+    val finish by rememberUpdatedState(onFinish)
+    if (page == JoinPage.Closed) LaunchedEffect(Unit) { finish() }
     var pending by remember { mutableStateOf<Pair<ScanResult.Invitation, String>?>(null) }
     var localNetworkDenied by rememberSaveable { mutableStateOf(false) }
     val localNetwork =
@@ -285,6 +291,8 @@ internal fun JoinContent(
                 CircularProgressIndicator()
             }
 
+            JoinPage.Closed -> {}
+
             JoinPage.Scanner -> {
                 scanner()
             }
@@ -328,9 +336,20 @@ private fun ColumnScope.PreviewContent(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(16.dp))
+    // Dieselbe Regel wie beim Gastgeber, damit er den Namen nicht erst nach dem WLAN-Aufbau ablehnt.
+    val checked = ParticipantName.normalize(name)
+    val problem =
+        when ((checked as? ParticipantName.Result.Invalid)?.reason) {
+            ParticipantName.Reason.TOO_LONG -> R.string.space_join_name_too_long
+            ParticipantName.Reason.FORBIDDEN_CHARACTER -> R.string.space_join_name_forbidden
+            ParticipantName.Reason.EMPTY, null -> null
+        }
+    val supporting: (@Composable () -> Unit)? = problem?.let { { Text(stringResource(it)) } }
     OutlinedTextField(
         value = name,
         onValueChange = { name = it.take(NAME_MAX_CHARS) },
+        isError = problem != null,
+        supportingText = supporting,
         label = { Text(stringResource(R.string.space_join_name)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
@@ -342,7 +361,7 @@ private fun ColumnScope.PreviewContent(
     Spacer(Modifier.height(16.dp))
     Button(
         onClick = { actions.onJoin(invitation, name) },
-        enabled = name.isNotBlank(),
+        enabled = checked is ParticipantName.Result.Valid,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.space_join_action))
@@ -384,11 +403,20 @@ private fun ColumnScope.SessionContent(
             Title(state.spaceName)
             Progress(
                 stringResource(
-                    if (state.wifiOff) R.string.space_join_lost_wifi_off else R.string.space_join_lost,
+                    when {
+                        state.wifiOff -> R.string.space_join_lost_wifi_off
+                        state.waiting -> R.string.space_join_lost_waiting
+                        else -> R.string.space_join_lost
+                    },
                 ),
             )
             if (sdk <= LAST_SDK_DIALOG_EVERY_TIME) Message(stringResource(R.string.space_join_dialog_hint))
             Spacer(Modifier.height(16.dp))
+            // In den langen Pausen nicht warten müssen: Meist war nur die Verbindung weg.
+            if (state.waiting) {
+                Primary(R.string.space_join_retry, actions.onRetry)
+                Spacer(Modifier.height(8.dp))
+            }
             if (state.admitted) {
                 // Nach einem Neustart des Hotspots hilft nur der neue Code, ohne auf die Versuche zu warten.
                 Secondary(R.string.space_join_scan_again, actions.onScanAgain)

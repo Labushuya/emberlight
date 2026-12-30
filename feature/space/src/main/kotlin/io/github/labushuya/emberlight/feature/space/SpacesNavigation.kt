@@ -81,6 +81,7 @@ fun NavGraphBuilder.spacesScreens(
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
     onJoin: () -> Unit,
+    onJoinFinished: () -> Unit,
     onBack: () -> Unit,
 ) {
     composable<SpacesRoute> { entry ->
@@ -98,7 +99,7 @@ fun NavGraphBuilder.spacesScreens(
         )
     }
     composable<SpaceJoinRoute> {
-        JoinScreen(onBack = onBack)
+        JoinScreen(onBack = onBack, onFinish = onJoinFinished)
     }
     composable<SpaceDetailRoute> {
         SpaceDetailScreen(

@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,8 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
@@ -358,17 +355,15 @@ internal fun HostMediaDetail(
         detail = currentLoad()
         loaded = true
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            HostMediaDetailBody(
-                item = item,
-                detail = detail,
-                loaded = loaded,
-                editable = editable,
-                onRemoveRequest = { confirming = true },
-                onClose = onDismiss,
-            )
-        }
+    FullscreenDialog(onDismiss = onDismiss) {
+        HostMediaDetailBody(
+            item = item,
+            detail = detail,
+            loaded = loaded,
+            editable = editable,
+            onRemoveRequest = { confirming = true },
+            onClose = onDismiss,
+        )
     }
     if (confirming) {
         AlertDialog(
@@ -413,7 +408,11 @@ internal fun HostMediaDetailBody(
                 }
 
                 detail != null -> {
-                    ZoomableImage(detail.file, description = detailUploader(item))
+                    ZoomableImage(
+                        detail.file,
+                        contentDescription =
+                            stringResource(R.string.space_media_detail_image, detailUploader(item)),
+                    )
                 }
 
                 loaded -> {
@@ -478,7 +477,7 @@ internal fun MediaRemoveText() {
 @Composable
 internal fun ZoomableImage(
     file: File,
-    description: String,
+    contentDescription: String,
 ) {
     val context = LocalPlatformContext.current
     var scale by remember { mutableFloatStateOf(1f) }
@@ -486,7 +485,7 @@ internal fun ZoomableImage(
     val request = remember(context, file) { previewRequest(context, file, DETAIL_PIXELS) }
     SubcomposeAsyncImage(
         model = request,
-        contentDescription = stringResource(R.string.space_media_detail_image, description),
+        contentDescription = contentDescription,
         contentScale = ContentScale.Fit,
         modifier =
             Modifier

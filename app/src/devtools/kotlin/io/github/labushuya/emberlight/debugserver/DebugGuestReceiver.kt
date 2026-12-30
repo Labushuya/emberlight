@@ -13,14 +13,19 @@ import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
 import io.github.labushuya.emberlight.feature.space.join.GuestInbox
 import io.github.labushuya.emberlight.feature.space.join.ScanResult
 import io.github.labushuya.emberlight.feature.space.run.SpaceHostActions
+import io.github.labushuya.emberlight.feature.space.upload.HostUploadPort
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.GuestTrace
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Zugriff des Debug-Einstiegs auf die Teile des Beitritts. */
 @EntryPoint
@@ -33,6 +38,10 @@ interface DebugGuestEntry {
     fun hostActions(): SpaceHostActions
 
     fun runtime(): GuestRuntime
+
+    fun trace(): GuestTrace
+
+    fun hostUploads(): HostUploadPort
 }
 
 /**
@@ -45,6 +54,13 @@ interface DebugGuestEntry {
  * Für den Space des Gasts (ADR 0033, Testkatalog 22c): UPLOAD erzeugt ein Testmedium und lädt es hoch, DOWNLOAD lädt
  * nur solche Testmedien herunter, TRANSFERS und CHECKSUMS liefern Stand und Prüfsummen, NOTIFICATIONS die eigenen
  * Benachrichtigungen je Kanal, LEAVE verlässt den Space. Private Fotos werden dabei nie gelesen.
+ *
+ * HOST_UPLOAD (Gastgeber) stellt ein erzeugtes Testmedium ohne Fotoauswahl in den laufenden Space, auf dem Weg der App.
+ * DOWNLOADS (Gast) nennt die heruntergeladenen Testmedien mit Eintrag, Zielpfad und Prüfsumme, damit der Test genau
+ * diese wieder löschen kann.
+ *
+ * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
+ * `--ez clear true` leert es den Speicher danach.
  */
 class DebugGuestReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -78,6 +94,27 @@ class DebugGuestReceiver : BroadcastReceiver() {
                 answer { DebugGuestMedia(context.applicationContext, runtime).download() }
             }
 
+            ACTION_HOST_UPLOAD -> {
+                val kind = intent.getStringExtra(EXTRA_KIND).orEmpty()
+                val kib = intent.getIntExtra(EXTRA_KIB, DEFAULT_KIB).coerceIn(1, MAX_HOST_KIB)
+                val runtime = entry.runtime()
+                val port = entry.hostUploads()
+                val running = SpaceServerService.runState.value as? RunState.Running
+                answer {
+                    if (running == null) {
+                        "aus"
+                    } else {
+                        DebugGuestMedia(context.applicationContext, runtime)
+                            .uploadAsHost(kind, kib, port, running.spaceId)
+                    }
+                }
+            }
+
+            ACTION_DOWNLOADS -> {
+                val runtime = entry.runtime()
+                answer { DebugGuestMedia(context.applicationContext, runtime).downloads() }
+            }
+
             ACTION_CHECKSUMS -> {
                 val runtime = entry.runtime()
                 answer { DebugGuestMedia(context.applicationContext, runtime).checksums() }
@@ -90,6 +127,11 @@ class DebugGuestReceiver : BroadcastReceiver() {
 
             ACTION_NOTIFICATIONS -> {
                 if (isOrderedBroadcast) resultData = notifications(context)
+            }
+
+            ACTION_DIAG -> {
+                if (isOrderedBroadcast) resultData = diagnosis(entry.trace())
+                if (intent.getBooleanExtra(EXTRA_CLEAR, false)) entry.trace().clear()
             }
 
             ACTION_LEAVE -> {
@@ -122,8 +164,9 @@ class DebugGuestReceiver : BroadcastReceiver() {
 
     /** Läuft auf dem Haupt-Thread wie die Sitzung, das Lesen und Schreiben wechselt selbst. */
     private fun answer(work: suspend () -> String) {
-        val pending = goAsync()
+        // Vor goAsync() lesen: Danach ist der Wert immer false, und das Ergebnis ginge verloren.
         val ordered = isOrderedBroadcast
+        val pending = goAsync()
         CoroutineScope(Dispatchers.Main.immediate).launch {
             try {
                 val result = work()
@@ -134,6 +177,12 @@ class DebugGuestReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+
+    /** Je Zeile Uhrzeit (wie `logcat -v time`) und Ereignis. */
+    private fun diagnosis(trace: GuestTrace): String {
+        val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
+        return trace.entries().joinToString("\n") { "${time.format(Date(it.atMillis))} ${it.text}" }
     }
 
     /** Nur Kanal und Anzahl, nie Titel oder Text. */
@@ -178,10 +227,17 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_TRANSFERS = "io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS"
         const val ACTION_NOTIFICATIONS = "io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS"
         const val ACTION_LEAVE = "io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE"
+        const val ACTION_HOST_UPLOAD = "io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD"
+        const val ACTION_DOWNLOADS = "io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS"
+        const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
+        const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"
         const val EXTRA_KIB = "kib"
         private const val DEFAULT_KIB = 1_024
         private const val MAX_KIB = 2 * 1024 * 1024
+
+        // Der Gastgeber antwortet erst nach der Übernahme, ein Broadcast darf nicht beliebig lange dauern.
+        private const val MAX_HOST_KIB = 200 * 1024
         private const val TAG = "EmberlightServer"
     }
 }
