@@ -503,6 +503,7 @@
     <string name="space_join_name">Your name</string>
     <string name="space_join_name_too_long">24 characters at most.</string>
     <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
+    <string name="space_join_name_reserved">This name belongs to the host. Please choose another one.</string>
     <string name="space_join_action">Join</string>
     <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
     <string name="space_join_dialog_again">If nothing happens, tap again.</string>
@@ -553,6 +554,8 @@
     <string name="space_guest_download">Download</string>
     <string name="space_guest_download_count">Download %d</string>
     <string name="space_guest_from_me">from you</string>
+    <string name="space_guest_from_host">from the host</string>
+    <string name="space_guest_image_host">Image from the host</string>
     <string name="space_guest_image_mine">Image from you</string>
     <string name="space_guest_remove">Remove from space</string>
     <string name="space_guest_remove_count">Remove %d</string>

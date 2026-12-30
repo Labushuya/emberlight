@@ -122,11 +122,12 @@ class MediaApiTest {
     private suspend fun HttpClient.upload(
         bytes: ByteArray,
         name: String,
+        token: String = GUEST_TOKEN,
     ): String {
         val response =
             post("/api/v1/media") {
                 header(HttpHeaders.Host, "localhost")
-                header(HttpHeaders.Authorization, "Bearer $GUEST_TOKEN")
+                header(HttpHeaders.Authorization, "Bearer $token")
                 header("X-Emberlight-Filename", name)
                 header(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
                 setBody(bytes)
@@ -314,4 +315,19 @@ class MediaApiTest {
         const val HOST_TOKEN = "tok-host-0123456789-media"
         const val GUEST_TOKEN = "tok-guest-0123456789-media"
     }
+
+    @Test
+    fun itemsSayWhetherTheHostUploadedThem() =
+        testApplication {
+            install()
+            client.upload(MediaFixtures.jpeg(301), "host.jpg", HOST_TOKEN)
+            client.upload(MediaFixtures.jpeg(300), "gast.jpg")
+
+            val flags =
+                client.items().associate {
+                    it.getValue("name").jsonPrimitive.content to it.getValue("fromHost").jsonPrimitive.boolean
+                }
+
+            assertEquals(mapOf("host.jpg" to true, "gast.jpg" to false), flags)
+        }
 }

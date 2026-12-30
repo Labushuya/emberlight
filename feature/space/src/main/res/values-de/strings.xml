@@ -507,6 +507,7 @@
     <string name="space_join_name">Dein Name</string>
     <string name="space_join_name_too_long">Höchstens 24 Zeichen.</string>
     <string name="space_join_name_forbidden">Nur Buchstaben, Ziffern, Leerzeichen und - _ . \'</string>
+    <string name="space_join_name_reserved">Dieser Name gehört dem Gastgeber. Bitte wähle einen anderen.</string>
     <string name="space_join_action">Beitreten</string>
     <string name="space_join_dialog_hint">Android fragt nach dem Netz. Tippe dort auf „Verbinden“.</string>
     <string name="space_join_dialog_again">Passiert nichts, tippe noch einmal.</string>
@@ -557,6 +558,8 @@
     <string name="space_guest_download">Herunterladen</string>
     <string name="space_guest_download_count">%d herunterladen</string>
     <string name="space_guest_from_me">von dir</string>
+    <string name="space_guest_from_host">vom Gastgeber</string>
+    <string name="space_guest_image_host">Bild vom Gastgeber</string>
     <string name="space_guest_image_mine">Bild von dir</string>
     <string name="space_guest_remove">Aus dem Space entfernen</string>
     <string name="space_guest_remove_count">%d entfernen</string>

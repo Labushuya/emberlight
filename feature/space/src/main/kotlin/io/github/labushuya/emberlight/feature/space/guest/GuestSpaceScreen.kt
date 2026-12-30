@@ -462,6 +462,7 @@ private fun GuestTile(
 @Composable
 internal fun guestImageDescription(item: MediaItem): String {
     if (item.mine) return stringResource(R.string.space_guest_image_mine)
+    if (item.fromHost) return stringResource(R.string.space_guest_image_host)
     val name = item.uploader?.takeIf { it.isNotBlank() }
     return stringResource(
         R.string.space_media_detail_image,
@@ -478,6 +479,7 @@ private fun uploaderText(item: MediaItem): String {
     val name = item.uploader?.takeIf { it.isNotBlank() }
     return when {
         item.mine -> stringResource(R.string.space_guest_from_me)
+        item.fromHost -> stringResource(R.string.space_guest_from_host)
         name == null -> stringResource(R.string.space_running_media_unknown)
         item.uploaderRemoved -> stringResource(R.string.space_running_media_uploader_removed, name)
         else -> stringResource(R.string.space_media_from, name)
