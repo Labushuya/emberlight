@@ -512,7 +512,6 @@ class AdmissionApiTest {
             val headers =
                 buildList {
                     add("Host" to "127.0.0.1:$tlsPort")
-                    add("Connection" to "close")
                     if (json != null) add("Content-Type" to "application/json")
                     bearer?.let { token -> add("Authorization" to "Bearer $token") }
                 }

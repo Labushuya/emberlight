@@ -567,3 +567,18 @@ Fälle:
 - [ ] **24.5 Alter Space.** Ein Space mit früheren Browser-Gästen (aus `v0.3.0-rc.2`) nach `install -r`: öffnet sich, Medien mit Uploader sichtbar, Teilnehmer entfernbar.
 - [ ] **24.6 Klartext.** Vom Gast im Hotspot `http://<adresse>:<port>/`: keine Antwort mit Inhalt.
 - [ ] **24.7 Alte Einladung.** Ein `#i=`-Code (Ausdruck oder Bild) in emberlight gescannt: Meldung statt Beitritt.
+
+## 25 Grenze für den Anfragekopf (ADR 0013, Nachtrag 30.12.2026)
+
+### 25a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **25.1 Regeln des Lesers.** `RequestGateTest`: jede Grenze knapp darunter und darüber, auch in Einzelbytes, mehrere Anfragen je Verbindung.
+- [ ] **25.2 Gegenprobe gegen CIO.** `RequestGateCioTest`: CIO sieht dieselben Anfragen mit denselben Körperlängen.
+- [ ] **25.3 Durch die echte Front.** `RequestLimitSocketTest`, `TlsFrontTest`: riesiger Kopf wird abgelehnt, auch als zweite Anfrage; langsame Köpfe enden; andere werden weiter bedient.
+- [ ] **25.4 Echter Client.** `ClientWireTest`, `TlsClientTest`, `AdmissionApiTest`, `GuestSessionServerTest`.
+
+### 25b Gerätetests (offen)
+
+- [ ] **25.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet.
+- [ ] **25.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
+- [ ] **25.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.

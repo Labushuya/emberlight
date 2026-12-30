@@ -137,8 +137,12 @@ class UploadSocketTest {
         assertEquals(0, storedFiles())
     }
 
+    /**
+     * `chunked` sendet der Client der App nie, die TLS-Front lehnt es ab (ADR 0013). Die Grenze für Körper ohne
+     * angekündigte Länge prüft `SpaceApiTest.uploadWithoutDeclaredLengthIsCutAtTheLimit`.
+     */
     @Test
-    fun chunkedUploadWithoutContentLengthIsCutAtTheLimit() {
+    fun chunkedUploadIsRefusedByTheTlsFrontAndStoresNothing() {
         val body = chunked(MediaFixtures.jpeg(3_000), chunk = 500)
 
         val response =
@@ -154,9 +158,8 @@ class UploadSocketTest {
                 ),
             )
 
-        // Die Meldung nennt Status und Antwortanfang, damit ein Fehlschlag im CI erklärbar bleibt.
-        assertEquals("Status ${response.status}, Antwort: ${response.body.take(300)}", 413, response.status)
-        assertTrue(response.body.contains("payload_too_large"))
+        assertEquals("Status ${response.status}, Antwort: ${response.body.take(300)}", 400, response.status)
+        assertEquals("close", response.headers["connection"])
         assertEquals(0, storedFiles())
     }
 

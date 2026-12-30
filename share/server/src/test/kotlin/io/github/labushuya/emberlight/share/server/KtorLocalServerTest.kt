@@ -3,6 +3,12 @@ package io.github.labushuya.emberlight.share.server
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -192,23 +198,57 @@ class KtorLocalServerTest {
         }
     }
 
-    /**
-     * Dokumentiertes Restrisiko (ADR 0013, Entscheidung 1): CIO begrenzt die Gesamtgröße der Header nicht. Der Test
-     * hält das Verhalten fest. Es gibt keine Abwehr, sondern nur die Zugriffsprüfung danach.
-     */
+    /** CIO begrenzt die Gesamtgröße der Header nicht, die TLS-Front davor tut es (ADR 0013). */
     @Test
-    fun totalHeaderSizeIsNotLimitedByCioDocumentedRisk() {
+    fun totalHeaderSizeIsLimitedByTheTlsFront() {
         val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
             val port = server.startTls(ServerConfig(subnet = localSubnet))
-            val headers = (1..1_000).map { "X-Pad-$it" to "b".repeat(1_000) }
 
-            val response = RawHttp.get(port, "/health", hostHeader(port), *headers.toTypedArray())
+            val request = RawHttp.request("GET", "/health", listOf(hostHeader(port)) + paddedHeaders())
+            val response = RawHttp.sendAnsweringEarly(port, request)
 
-            assertEquals("Die Anfrage erreicht die Zugriffsprüfung, nicht den Header-Filter", 401, response.status)
+            assertEquals(431, response?.status)
             server.stop()
         }
     }
+
+    /** Der Grund für die Grenze in der Front: CIO allein nimmt rund ein Megabyte Header an. */
+    @Test
+    fun cioAloneDoesNotLimitTheTotalHeaderSize() {
+        val cio =
+            embeddedServer(
+                CIO,
+                configure = {
+                    connector {
+                        host = "127.0.0.1"
+                        port = 0
+                    }
+                },
+            ) {
+                routing { get("/health") { call.respondText("ok") } }
+            }
+        cio.start(wait = false)
+        try {
+            val port =
+                runBlocking {
+                    cio.engine
+                        .resolvedConnectors()
+                        .single()
+                        .port
+                }
+            // Ein früherer Server dieses Ports könnte für TLS vorgemerkt sein, CIO spricht Klartext.
+            TlsWire.forget(port)
+
+            val response = RawHttp.get(port, "/health", hostHeader(port), *paddedHeaders().toTypedArray())
+
+            assertEquals(200, response.status)
+        } finally {
+            cio.stop(0, 1_000)
+        }
+    }
+
+    private fun paddedHeaders() = (1..1_000).map { "X-Pad-$it" to "b".repeat(1_000) }
 
     /** Leerlauf-Timeout der Verbindung (ADR 0013). Ein stummer Client wird geschlossen. Das dauert echte 15 Sekunden. */
     @Test

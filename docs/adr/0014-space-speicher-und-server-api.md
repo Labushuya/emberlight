@@ -172,7 +172,7 @@ Festgelegt am 18.10.2026. Zu 3.1a gehört alles außer der GPS-Entfernung (3.1b)
 | Pflicht | Test | Ebene |
 |---|---|---|
 | Erreichbarkeit nur WLAN | Host-Header fremd → `403`. Absender außerhalb des Subnetzes → `403`. Bindung an die WLAN-IP. | JVM mit echtem Socket (Host und Netz injiziert). Bindung zusätzlich am Gerät. |
-| Explizite CIO-Grenzen | Body-Limit mit und ohne `Content-Length`. Kopf-Zeile über 8192 Byte → `400`. Idle-Timeout gesetzt. Kopf-Gesamtgröße als dokumentiertes Restrisiko (Test beschreibt das Verhalten). | JVM mit echtem Socket |
+| Explizite CIO-Grenzen | Body-Limit mit und ohne `Content-Length`. Kopf-Zeile über 8192 Byte → `400`. Idle-Timeout gesetzt. Kopf-Gesamtgröße in der TLS-Front begrenzt (ADR 0013, Nachtrag 30.12.2026). | JVM mit echtem Socket |
 | Kein Plugin vor der Zugriffsprüfung | Test-Plugin in `Plugins` und `Fallback` antwortet, unauthentifizierte Anfrage erhält trotzdem `401`. | JVM |
 | Downloads | Header `nosniff`, `Content-Type` aus der Erkennung, `Content-Disposition` nach RFC 6266. | JVM |
 | Mehrfache Authorization | Zwei Header → `401`. | JVM |
