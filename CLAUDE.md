@@ -6,7 +6,7 @@ Was entschieden ist und warum, steht in [docs/KONZEPT.md](docs/KONZEPT.md). Lies
 ## Verbindliche Produktregeln
 
 - **Eigener Hotspot als einziger Weg.** Der Gastgeber (Host) öffnet mit emberlight einen eigenen Hotspot (`LocalOnlyHotspot`): kein vorhandenes WLAN, kein Hotspot aus den Systemeinstellungen, kein Wi-Fi Direct. Ohne Hotspot-Fähigkeit kann ein Handy kein Gastgeber sein.
-- **Gäste brauchen emberlight.** Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in der App. Gäste ohne App werden nicht unterstützt; der alte Stand liegt im Branch `archiv/gast-ohne-app`. Der verbliebene Browser-Code wird entfernt und bis dahin nicht weiterentwickelt.
+- **Gäste brauchen emberlight.** Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in der App. Gäste ohne App werden nicht unterstützt; der alte Stand liegt im Branch `archiv/gast-ohne-app`.
 - Ein Handy ist entweder Gastgeber oder Gast, nie beides gleichzeitig.
 - Herein kommen nur anwesende Personen, die der Gastgeber einzeln zulässt.
 - Private Medien gehen ausschließlich direkt zwischen den Beteiligten: kein öffentliches Netz, keine Cloud, kein fremder Server.
@@ -71,7 +71,6 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
 - Paket-PRs werden bei grüner CI gemergt (Freigabe der Nutzerin bzw. des Nutzers vom 21.10.2026).
 - Endtest durch die Nutzerin bzw. den Nutzer beim Vorab-Release (Testkatalog in `docs/TESTKATALOG-M3.md`).
 - Gerätetests durch Agenten, wenn das Gerät angeschlossen ist.
-- Chrome bzw. Edge für Browser-Tests nur headless starten (`--headless=new`), auch nicht `--version` ohne Headless-Flags.
 - Gradle-Temp für Agenten einheitlich `C:/Users/Christopher/AppData/Local/Temp/emberlight-work/gradle-tmp` (`GRADLE_OPTS=-Djava.io.tmpdir=…`), vermeidet viele Daemons.
 
 ## Meilensteine

@@ -69,7 +69,7 @@ Ehrlich gesagt: Gäste sehen die Bilder und können alles, was sie sehen, selbst
 ## So funktioniert es
 
 1. **Space anlegen** auf dem Handy des Gastgebers: Name, Laufzeit, Speicherlimit.
-2. **Space starten.** Das Handy öffnet einen eigenen Hotspot ohne Internet, startet darin einen Server und zeigt die Codes.
+2. **Space starten.** Das Handy öffnet einen eigenen Hotspot ohne Internet, startet darin einen Server und zeigt den QR-Code.
 3. **Gäste scannen den QR-Code** in emberlight unter Spaces, „Space beitreten“, und geben einen Anzeigenamen an. Der Gastgeber lässt sie zu.
 4. **Gäste teilen.** Fotos und Videos werden hochgeladen, der Standort entfernt. Alle sehen die gemeinsame Ansicht und können herunterladen.
 5. **Ende.** Der Space schließt zur festgelegten Zeit. Nach der Aufbewahrungsfrist werden die Medien gelöscht.
