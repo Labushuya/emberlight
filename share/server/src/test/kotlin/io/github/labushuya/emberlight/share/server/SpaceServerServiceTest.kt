@@ -139,6 +139,30 @@ class SpaceServerServiceTest {
         }
 
     @Test
+    fun theOngoingNoticeKeepsTheSpaceNameOffTheLockScreen() =
+        runBlocking {
+            Shadows
+                .shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+
+            fun named() =
+                notifications.allNotifications.filter {
+                    "Test" in "${it.extras.getCharSequence(Notification.EXTRA_TEXT)}"
+                }
+            awaitTrue { named().isNotEmpty() }
+
+            named().forEach { notice ->
+                assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+                val title = notice.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE)
+                assertFalse("$title", "Test" in "$title")
+            }
+        }
+
+    @Test
     fun aRefusedForegroundStartNeverRunsTheServer() =
         runBlocking {
             SpaceServerService.foregroundStarter =

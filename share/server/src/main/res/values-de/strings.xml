@@ -3,6 +3,7 @@
     <string name="space_server_channel_name">Space-Server</string>
     <string name="space_server_alert_channel_name">Space-Server-Hinweise</string>
     <string name="space_server_running_title">Space-Server läuft</string>
+    <string name="space_server_public_title">emberlight-Space</string>
     <string name="space_server_starting">Startet …</string>
     <string name="space_server_ongoing_text">Space „%1$s“ läuft · noch %2$s</string>
     <string name="space_server_no_end_text">Space „%1$s“ läuft</string>
