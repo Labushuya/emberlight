@@ -37,6 +37,11 @@ class ClientWireTest {
                 withTimeout(60_000) {
                     // Die Antworten des Aufzeichners sind nur so echt wie nötig: Es zählt, was gesendet wird.
                     runCatching { join.join("AAAAAAAAAAAAAAAAAAAAAA", "Anna") }
+                    // Zurückgezogene Anfrage: eigener Client, weil das Zurückziehen an ihm hängen bleibt.
+                    JoinClient(network, "127.0.0.1", front.port, identity.fingerprint, pollMillis = 10).use {
+                        it.withdraw()
+                        it.join("AAAAAAAAAAAAAAAAAAAAAA", "Anna")
+                    }
                     runCatching { client.space() }
                     runCatching { client.me() }
                     runCatching { client.media("c 1", 10) }
@@ -134,7 +139,7 @@ class ClientWireTest {
             val line = head.substringBefore("\r\n")
             val (status, body) =
                 when {
-                    line.startsWith("DELETE") -> {
+                    line.startsWith("DELETE") || line.contains("/join/cancel") -> {
                         "204 No Content" to ""
                     }
 
@@ -174,6 +179,7 @@ class ClientWireTest {
             listOf(
                 "POST /api/v1/join",
                 "POST /api/v1/join/status",
+                "POST /api/v1/join/cancel",
                 "GET /api/v1/space",
                 "GET /api/v1/me",
                 "GET /api/v1/media?cursor=c+1&limit=10",

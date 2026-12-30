@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
@@ -27,6 +28,23 @@ class TlsIdentity(
     val privateKey: PrivateKey,
     val certificate: X509Certificate,
 )
+
+/**
+ * Zahl der Anfrageköpfe, die die Front seit Prozessstart mit `400` oder `431` abgelehnt hat, ohne Inhalte. Die Front
+ * beantwortet sie selbst, sie erreichen weder Server noch Protokoll. Gelesen wird die Zahl nur vom Debug-Einstieg
+ * (`src/devtools`, `DEBUG_GUEST_DIAG`), im Release liest sie niemand.
+ */
+object RefusedHeads {
+    private val counter = AtomicInteger()
+
+    val count: Int get() = counter.get()
+
+    fun reset() = counter.set(0)
+
+    internal fun record() {
+        counter.incrementAndGet()
+    }
+}
 
 /** Grenzen der TLS-Front (ADR 0029). Ein Gerät ist eine Absenderadresse. */
 internal data class TlsFrontLimits(
@@ -292,6 +310,7 @@ internal class TlsFront(
                     if (gate.refusal != null) {
                         // Der Server sieht das Ende der Anfragen und schließt. Danach antwortet die Front.
                         refusal = gate.refusal
+                        RefusedHeads.record()
                         output = null
                         inner.shutdownOutput()
                     }

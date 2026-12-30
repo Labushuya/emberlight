@@ -88,6 +88,17 @@ class RequestLimitSocketTest {
     }
 
     @Test
+    fun refusedHeadsAreCounted() {
+        val before = RefusedHeads.count
+
+        assertEquals(431, answered(huge()).status)
+        assertEquals(400, answered(listOf("Expect" to "100-continue")).status)
+        assertStillServing()
+
+        assertEquals(before + 2, RefusedHeads.count)
+    }
+
+    @Test
     fun framingThatOurClientNeverSendsIsRefused() {
         val cases =
             listOf(

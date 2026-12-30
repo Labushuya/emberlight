@@ -525,7 +525,7 @@ adb -s G shell am broadcast -n $R -a $P.DEBUG_HOST_UPLOAD --es kind image       
 adb -s G shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS                      # beim Gastgeber nur "quelle name sha256"
 adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_DOWNLOADS                      # "Eintrag<TAB>Zielpfad<TAB>sha256", nur Testmedien
 adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG                           # Zeitpunkte der WLAN-Anfragen
-adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG --ez clear true           # ausgeben und leeren
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG --ez clear true           # ausgeben und leeren; auf dem Gastgeber: abgelehnte-koepfe=n (400/431)
 ```
 
 Zurückziehen eigener Medien: Gast A lädt ein Testmedium hoch, B sieht es und lädt es herunter. Dann `adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_REMOVE_OWN` („entfernt 1, fehlgeschlagen 0“): Es verschwindet beim Gastgeber und bei B von selbst, B behält die heruntergeladene Datei. In der Oberfläche: Vollbild und Mehrfachauswahl bieten „Entfernen“ nur bei „von dir“ und fragen nach.
@@ -604,6 +604,6 @@ G = Gastgeber, A und B = Gäste.
 
 ### 26b Gerätetests (offen)
 
-- [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet.
+- [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet. Gegenprobe auf dem Gastgeber (Debug-Build): `DEBUG_GUEST_DIAG` endet mit `abgelehnte-koepfe=0`.
 - [ ] **26.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
 - [ ] **26.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.

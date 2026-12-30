@@ -17,6 +17,7 @@ import io.github.labushuya.emberlight.feature.space.upload.HostUploadPort
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.GuestTrace
+import io.github.labushuya.emberlight.share.server.RefusedHeads
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,8 @@ interface DebugGuestEntry {
  * REMOVE_OWN (Gast) zieht die selbst hochgeladenen Testmedien wieder aus dem Space zurück.
  *
  * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
- * `--ez clear true` leert es den Speicher danach.
+ * `--ez clear true` leert es den Speicher danach. Die letzte Zeile `abgelehnte-koepfe=n` zählt auf dem Gastgeber die
+ * Anfragen, die die TLS-Front mit `400` oder `431` abgelehnt hat.
  */
 class DebugGuestReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -142,7 +144,10 @@ class DebugGuestReceiver : BroadcastReceiver() {
 
             ACTION_DIAG -> {
                 if (isOrderedBroadcast) resultData = diagnosis(entry.trace())
-                if (intent.getBooleanExtra(EXTRA_CLEAR, false)) entry.trace().clear()
+                if (intent.getBooleanExtra(EXTRA_CLEAR, false)) {
+                    entry.trace().clear()
+                    RefusedHeads.reset()
+                }
             }
 
             ACTION_LEAVE -> {
@@ -193,7 +198,8 @@ class DebugGuestReceiver : BroadcastReceiver() {
     /** Je Zeile Uhrzeit (wie `logcat -v time`) und Ereignis. */
     private fun diagnosis(trace: GuestTrace): String {
         val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
-        return trace.entries().joinToString("\n") { "${time.format(Date(it.atMillis))} ${it.text}" }
+        val events = trace.entries().map { "${time.format(Date(it.atMillis))} ${it.text}" }
+        return (events + "abgelehnte-koepfe=${RefusedHeads.count}").joinToString("\n")
     }
 
     /** Nur Kanal und Anzahl, nie Titel oder Text. */
