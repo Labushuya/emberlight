@@ -173,7 +173,7 @@ internal fun JoinScreen(
                 CameraStep(
                     asked = cameraAsked,
                     denied = cameraDenied,
-                    onAsked = { cameraAsked = true },
+                    onAsk = { cameraAsked = true },
                     onAnswer = { cameraDenied = !it },
                     onResult = viewModel::scanned,
                 )
@@ -196,7 +196,7 @@ private fun needsLocalNetwork(context: Context): Boolean =
 private fun CameraStep(
     asked: Boolean,
     denied: Boolean,
-    onAsked: () -> Unit,
+    onAsk: () -> Unit,
     onAnswer: (Boolean) -> Unit,
     onResult: (String) -> Unit,
 ) {
@@ -210,7 +210,7 @@ private fun CameraStep(
         }
     // Der Effekt überlebt Neuzeichnungen. Er muss den heutigen Stand lesen, nicht den vom ersten Aufbau.
     val askedNow by rememberUpdatedState(asked)
-    val markAsked by rememberUpdatedState(onAsked)
+    val markAsked by rememberUpdatedState(onAsk)
     // Nach der Rückkehr aus den Einstellungen neu prüfen.
     LifecycleResumeEffect(Unit) {
         granted = cameraGranted(context)
