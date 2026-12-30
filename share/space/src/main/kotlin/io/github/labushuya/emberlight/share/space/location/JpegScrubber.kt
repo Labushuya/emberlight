@@ -5,7 +5,7 @@ package io.github.labushuya.emberlight.share.space.location
  * Metadaten. Entropie-kodierte Bilddaten werden bis zum nächsten Marker nur gestreamt durchlaufen, nie geladen.
  *
  * - Jeder APPn-Block mit Exif-Kennung (`Exif\0\0`, in beliebigem APPn, etwa APP10 bei Honor): TIFF-Walker.
- * - APP1 XMP: XMP-Scrubber. APP1 Extended XMP: nur prüfen, bei Standort nicht bereinigbar.
+ * - APP1 XMP: XMP-Scrubber. APP1 Extended XMP: alle Segmente zusammengesetzt bereinigen ([ExtendedXmp]).
  * - APP13 Photoshop-IRB mit IPTC-IIM: Ortsfelder 2:90, 2:92, 2:95, 2:100, 2:101 mit 0x20 überschreiben. Die IRB-Ressourcen
  *   Exif (0x0422, 0x0423) gehen durch den TIFF-Walker, andere IRB-Ressourcen werden genullt.
  * - APP2 MPF: Zusatzbilder über die MPF-Offsets rekursiv als JPEG. APP2 ICC bleibt unverändert.
@@ -70,6 +70,7 @@ internal object JpegScrubber {
         if (depth > ScrubLimits.MAX_DEPTH) bail(NotRemovableReason.STRUCTURE)
         if (!pass.bytes(start, 2, limit).contentEquals(SOI)) bail(NotRemovableReason.STRUCTURE)
         var pos = start + 2
+        val extended = ArrayList<ExtendedXmp.Part>()
         while (true) {
             pass.count("jpeg_segments")
             if (pass.u8(pos, limit) != 0xFF) bail(NotRemovableReason.STRUCTURE)
@@ -78,6 +79,7 @@ internal object JpegScrubber {
             val marker = pass.u8(markerAt, limit)
             when {
                 marker == 0xD9 -> {
+                    ExtendedXmp.scrub(pass, extended, xmp)
                     return markerAt + 1
                 }
 
@@ -100,7 +102,11 @@ internal object JpegScrubber {
                     if (marker == 0xE1 && pass.startsWith(markerAt + 3, end, XMP_ID)) {
                         xmp.add(markerAt + 3 + XMP_ID.size to end)
                     }
-                    segment(pass, marker, markerAt + 3, end, depth)
+                    if (marker == 0xE1 && pass.startsWith(markerAt + 3, end, XMP_EXTENSION_ID)) {
+                        extended.add(ExtendedXmp.part(pass, markerAt + 3 + XMP_EXTENSION_ID.size, end))
+                    } else {
+                        segment(pass, marker, markerAt + 3, end, depth)
+                    }
                     pos = end
                 }
             }
@@ -198,14 +204,11 @@ internal object JpegScrubber {
     ) {
         when {
             pass.startsWith(payload, end, XMP_ID) -> {
-                XmpScrubber.scrubRegion(pass, payload + XMP_ID.size, end)
-            }
-
-            pass.startsWith(payload, end, XMP_EXTENSION_ID) -> {
-                // Erweitertes XMP wird nur geprüft: Standort darin ist nicht sicher entfernbar.
-                val check = ScrubPass(pass.store, mutate = false)
-                XmpScrubber.scrubRegion(check, payload + XMP_EXTENSION_ID.size, end)
-                if (check.findings.isNotEmpty()) bail(NotRemovableReason.EXTENDED_XMP)
+                val start = payload + XMP_ID.size
+                if (ExtendedXmp.hasEmbeddedLocation(pass.bytes(start, end - start, end))) {
+                    bail(NotRemovableReason.EXTENDED_XMP)
+                }
+                XmpScrubber.scrubRegion(pass, start, end)
             }
 
             else -> {

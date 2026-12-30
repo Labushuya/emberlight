@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.share.space.location
 
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 
@@ -159,8 +160,15 @@ internal object LocationFixtures {
 
     fun app1Xmp(xmp: String): ByteArray = segment(0xE1, ascii("http://ns.adobe.com/xap/1.0/\u0000") + ascii(xmp))
 
-    fun app1ExtendedXmp(xmp: String): ByteArray =
-        segment(0xE1, ascii("http://ns.adobe.com/xmp/extension/\u0000") + ascii(xmp))
+    /** Extended XMP in einem Segment: GUID (MD5), Gesamtlänge, Offset, Daten. */
+    fun app1ExtendedXmp(xmp: String): ByteArray {
+        val data = ascii(xmp)
+        val guid = MessageDigest.getInstance("MD5").digest(data).joinToString("") { "%02X".format(it) }
+        return segment(
+            0xE1,
+            ascii("http://ns.adobe.com/xmp/extension/\u0000$guid") + be32(data.size.toLong()) + be32(0) + data,
+        )
+    }
 
     /** IIM-Datensatz: Marker 0x1C, Record, Dataset, Länge, Wert. */
     fun iim(
