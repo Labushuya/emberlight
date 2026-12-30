@@ -12,6 +12,7 @@ app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emb
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_UPLOAD
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_HOST_INVITE
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_MEASURE_COMPLETE
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_START
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_SERVER_STATUS

@@ -391,7 +391,7 @@ XMP in anderen Formaten (PNG, WebP, GIF, HEIF, MP4) wird weiterhin nicht auf ein
 
 **Entscheidung.** Die Muster bleiben unverändert und laufen nur noch auf einem kurzen Ausschnitt ab der Trefferstelle, der alles enthält, was ein Treffer dort lesen kann. Die Vorauswahl verlangt mehr vom Anfang (Koordinate: Vorzeichen, ein bis drei Ziffern, Punkt, Ziffer; Eigenschaft: vier Zeichen). Fenster, Überlappungen, Durchgänge und Prüfungen bleiben. Die Funde sind gleich (`LocationTextEquivalenceTest`, dazu 2195 Beispieldateien mit gleichem Ergebnis und gleicher Prüfsumme der Ausgabe).
 
-**Messung nachher.** Abschluss 1 GiB: Note 20 rund 16 s (Debug) bzw. 12 s (nicht debuggbar), Xperia rund 11 s bzw. 7 s.
+**Messung nachher.** Abschluss 1 GiB, je zwei Läufe: Note 20 16 und 22 s (Debug) bzw. 11 und 12 s (nicht debuggbar), Xperia rund 11 s bzw. 7 bis 8 s. Über den Weg Xperia als Gast an das Note 20 (Debug): 23,7 s.
 
 **Regel.** `Matcher.region` nicht auf großen Eingaben in einer Schleife verwenden. Laufzeiten der Suche auf einem Gerät messen, nicht auf dem PC.
 
