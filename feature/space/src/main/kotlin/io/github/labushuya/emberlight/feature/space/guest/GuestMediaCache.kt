@@ -41,8 +41,9 @@ class GuestMediaCache
         suspend fun preview(
             content: GuestContent,
             id: String,
-        ): File? =
-            fetch(id, "preview") { content.preview(id, BoundedOutputStream(it, MediaBounds.PREVIEW_MAX_BYTES)) }
+        ): File? = fetch(id, "preview") {
+            content.preview(id, BoundedOutputStream(it, MediaBounds.PREVIEW_MAX_BYTES))
+        }
 
         /** Das Original eines Fotos für die Vollbild-Ansicht. */
         suspend fun original(
