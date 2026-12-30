@@ -227,14 +227,18 @@ class SpaceHostActionsTest {
     @Test
     fun aFileErrorWhileRemovingDoesNotReachTheCaller() {
         // Ein nicht leerer Ordner an der Stelle der Mediendatei lässt das Löschen mit einer IOException scheitern.
-        val blocked = File(spacesDir, "${space.value}/${"a".repeat(64)}")
-        assertTrue(File(blocked, "rest").apply { parentFile?.mkdirs() }.createNewFile())
+        listOf("a", "b").forEach { hashChar ->
+            val blocked = File(spacesDir, "${space.value}/${hashChar.repeat(64)}")
+            assertTrue(File(blocked, "rest").apply { parentFile?.mkdirs() }.createNewFile())
+        }
 
-        val media = runBlocking { actions.deleteMedia(space, MediaId.parse(guestUpload)!!) }
+        // Zwei verschiedene Medien: Das erste bleibt nach dem Fehlschlag als „wird gelöscht“ im Index.
+        val media = runBlocking { actions.deleteMedia(space, MediaId.parse(otherUpload)!!) }
         val removal = runBlocking { actions.removeGuest(space, guest, deleteUploads = true) }
 
         assertEquals(io.github.labushuya.emberlight.share.space.DeleteOutcome.NotFound, media)
         assertEquals(RemoveOutcome.NotFound, removal)
+        assertNull(runBlocking { vault.participant(guest) })
     }
 
     @Test
