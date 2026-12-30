@@ -259,7 +259,8 @@ private suspend fun ApplicationCall.respondMedia(
         return
     }
     // Eigene Parallelitätsgrenze für Downloads (ADR 0019). Vorschauen zählen nicht dazu.
-    if (!gates.tryEnterMedia()) {
+    val participant = principal().participantId
+    if (!gates.tryEnterMedia(participant)) {
         response.headers.append(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS)
         respondError(HttpStatusCode.ServiceUnavailable, "service_busy")
         return
@@ -274,7 +275,7 @@ private suspend fun ApplicationCall.respondMedia(
             )
         }
     } finally {
-        gates.leaveMedia()
+        gates.leaveMedia(participant)
     }
 }
 
