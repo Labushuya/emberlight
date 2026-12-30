@@ -38,7 +38,8 @@ class SpaceStorageTest {
         val preview = storage.previewPath(sha, 320)
         Files.writeString(preview, "vorschau")
         // Erzwungene Reihenfolge: Die Datei verschwindet genau zwischen Prüfung und Auflösen des Pfads.
-        storage.beforeRealPath = { Files.deleteIfExists(it) }
+        // Die Naht läuft auch vor dem Auflösen des Ordners, hier verschwinden nur Dateien.
+        storage.beforeRealPath = { if (Files.isRegularFile(it)) Files.deleteIfExists(it) }
 
         assertNull(storage.existingPreview(sha, 320))
         assertEquals(content, storage.contentPath(sha))
