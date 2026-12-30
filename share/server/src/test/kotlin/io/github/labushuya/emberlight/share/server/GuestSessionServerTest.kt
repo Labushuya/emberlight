@@ -670,7 +670,11 @@ class GuestSessionServerTest {
 
     /** Lässt alle Teilstände beim Gastgeber verfallen und räumt sie so weg wie der laufende Server. */
     private fun expirePartials() {
-        fun partials() = folder.root.walk().filter { it.name.startsWith("upload-") }.toList()
+        fun partials() =
+            folder.root
+                .walk()
+                .filter { it.name.startsWith("upload-") }
+                .toList()
         runBlocking {
             withTimeout(10_000) {
                 // Solange noch eine Anfrage an einem Teilstand hängt, lässt das Aufräumen ihn stehen.
