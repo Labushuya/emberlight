@@ -170,7 +170,8 @@ class LocationTextEquivalenceTest {
     @Test
     fun excerptsFindExactlyWhatTheWholeTextFinds() {
         val random = Random(20261231)
-        val openings = listOf("latitude=\"", "GPSPosition >", "exif:GPSFoo = '", "Longitude\"  =  \"", "+12.3", "GpsAltitude>")
+        val openings =
+            listOf("latitude=\"", "GPSPosition >", "exif:GPSFoo = '", "Longitude\"  =  \"", "+12.3", "GpsAltitude>")
         var hits = 0
         repeat(SHORT_CASES) { case ->
             val padded = openings[random.nextInt(openings.size)] + "c".repeat(random.nextInt(90)) + piece(random)
