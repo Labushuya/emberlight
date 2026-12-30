@@ -91,7 +91,7 @@ internal data class JoinActions(
 @Composable
 internal fun JoinScreen(
     onBack: () -> Unit,
-    onFinished: () -> Unit = onBack,
+    onFinish: () -> Unit = onBack,
     viewModel: JoinViewModel = hiltViewModel(),
     spaceViewModel: @Composable () -> GuestSpaceViewModel = { hiltViewModel() },
 ) {
@@ -102,7 +102,7 @@ internal fun JoinScreen(
         viewModel.setVisible(true)
         onPauseOrDispose { viewModel.setVisible(false) }
     }
-    val finish by rememberUpdatedState(onFinished)
+    val finish by rememberUpdatedState(onFinish)
     if (page == JoinPage.Closed) LaunchedEffect(Unit) { finish() }
     var pending by remember { mutableStateOf<Pair<ScanResult.Invitation, String>?>(null) }
     var localNetworkDenied by rememberSaveable { mutableStateOf(false) }

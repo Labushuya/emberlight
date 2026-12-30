@@ -61,7 +61,7 @@ class JoinLeaveTest {
                 // Ohne Beitritt zeigte die Seite den Scanner; die Vorschau braucht keine Kamera.
                 JoinScreen(
                     onBack = {},
-                    onFinished = { finished++ },
+                    onFinish = { finished++ },
                     viewModel = viewModel,
                     spaceViewModel = { space },
                 )

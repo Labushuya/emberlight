@@ -113,7 +113,7 @@ data class GuestTiming(
      * Danach, ab Android 11 und nur für zugelassene Gäste: lange Pausen, zusammen 33 Minuten. Erst dann gibt die
      * Sitzung auf. Höchstens acht weitere Anfragen, jede nur bei App im Vordergrund.
      */
-    val patientPausesMillis: List<Long> = listOf(60_000, 120_000) + List(6) { 300_000L },
+    val patientPausesMillis: List<Long> = listOf(60_000L, 120_000L) + List(6) { 300_000L },
     val busyPauseMillis: Long = 6_000,
     val retryPauseMillis: Long = 1_000,
 )
