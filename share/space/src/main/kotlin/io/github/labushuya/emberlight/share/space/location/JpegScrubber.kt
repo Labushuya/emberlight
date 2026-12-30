@@ -367,8 +367,8 @@ internal object JpegScrubber {
     }
 
     /**
-     * Eingebettetes JPEG (Thumbnail in TIFF): wie das Hauptbild, aber das Anhängsel nach dem EOI wird innerhalb der
-     * eigenen Grenze geprüft. Nicht leere Bytes ergeben `trailing_data`, sie bleiben also nicht ungeprüft stehen.
+     * Eingebettetes JPEG (Thumbnail in TIFF): wie das Hauptbild. Was innerhalb der angegebenen Länge hinter dem EOI
+     * steht (Füllbytes mancher Kameras), wird mit Nullen überschrieben und bleibt so nicht ungeprüft stehen.
      */
     fun scrubEmbedded(
         pass: ScrubPass,
@@ -378,7 +378,7 @@ internal object JpegScrubber {
     ) {
         // Ein Vorschaubild ist nicht geschützt: Es liegt in Metadaten, die als Ganzes geleert werden dürfen.
         val afterEoi = scrubImage(pass, start, limit, depth, protectScan = false)
-        middleGap(pass, afterEoi, limit)
+        pass.blank(afterEoi, limit - afterEoi, 0x00, "thumbnail_padding")
     }
 
     /**

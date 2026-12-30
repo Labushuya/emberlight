@@ -158,16 +158,18 @@ class HeifScrubberTest {
         assertFalse("beide Exif-Items sind genullt", LocationFixtures.contains(out, "HERSTELLER-DATEN1"))
     }
 
-    /** Anhängsel nach dem EOI eines Thumbnails ist nicht bereinigbar, sondern `trailing_data` (nicht ungeprüft). */
+    /** Was innerhalb der Thumbnail-Länge hinter dem EOI steht, wird genullt und bleibt nicht ungeprüft stehen. */
     @Test
-    fun thumbnailWithTrailingDataIsNotRemovable() {
+    fun bytesBehindTheThumbnailEndAreZeroed() {
         val original =
             HeifFixtures.standard(
                 "heic",
                 listOf(Item(1, "Exif", exif(thumbnail = locatedThumbnail + ascii("anhang")))),
             )
 
-        assertNotRemovable(original, NotRemovableReason.TRAILING_DATA)
+        val out = assertCleanAndChanged(original, "image/heic")
+
+        assertFalse(LocationFixtures.contains(out, "anhang"))
     }
 
     /** Offset 0 mit `Exif\0\0`-Präfix dahinter: Der Walker springt über das Präfix (robuster Fall). */
