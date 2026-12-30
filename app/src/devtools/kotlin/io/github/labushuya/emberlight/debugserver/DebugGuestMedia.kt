@@ -38,7 +38,7 @@ private const val TIMEOUT_US = 10_000L
 private const val KIB = 1024
 
 /** Nur Namen wie die erzeugten Testmedien, ohne Pfadanteile. */
-private val PROVIDED_NAME = Regex("${PREFIX}[A-Za-z0-9-]{1,64}\\.(jpg|mov|mp4)")
+private val PROVIDED_NAME = Regex("$PREFIX[A-Za-z0-9-]{1,64}\\.(jpg|mov|mp4)")
 
 /** Testmedien für den automatischen Gerätetest, nur in Debug- und Benchmark-Builds. */
 internal class DebugGuestMedia(
