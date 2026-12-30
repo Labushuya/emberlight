@@ -567,3 +567,25 @@ Fälle:
 - [ ] **24.5 Alter Space.** Ein Space mit früheren Browser-Gästen (aus `v0.3.0-rc.2`) nach `install -r`: öffnet sich, Medien mit Uploader sichtbar, Teilnehmer entfernbar.
 - [ ] **24.6 Klartext.** Vom Gast im Hotspot `http://<adresse>:<port>/`: keine Antwort mit Inhalt.
 - [ ] **24.7 Alte Einladung.** Ein `#i=`-Code (Ausdruck oder Bild) in emberlight gescannt: Meldung statt Beitritt.
+
+## 25 Härtung Gast und Gastgeber (ADR 0013, 0018, 0019, 0033, Nachträge 30.12.2026)
+
+### 25a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **25.1 Gastgeber-Namen und unsichtbare Zeichen.** `ParticipantNameTest`, `HostNameReservedTest` (vergleicht die reservierten Namen mit den Texten).
+- [ ] **25.2 Größengrenzen beim Gast.** `GuestDownloadBoundsTest`, `GuestMediaTest`: größer als gemeldet oder erlaubt wird nicht gespeichert, doppelte Kennungen und Seiten ohne Neues beenden das Blättern.
+- [ ] **25.3 Downloads je Teilnehmer.** `ServerGatesMediaTest`, `MediaApiTest`: höchstens zwei zugleich, der dritte erhält `503`; Vorschauen zählen nicht.
+- [ ] **25.4 Gehäufte Ablehnungen.** `JoinRequestsTest`, `SpaceJoinRequestsTest`.
+- [ ] **25.5 Entfernen während eines Uploads.** `SpaceVaultTest`: der Abschluss eines Entfernten kommt nicht in den Space.
+- [ ] **25.6 Sperrbildschirm.** `GuestServiceTest`, `SpaceServerServiceTest`, `RetentionRemindersTest`: Meldungen mit Space-Namen sind vertraulich und haben eine neutrale öffentliche Fassung.
+
+### 25b Gerätetests (offen)
+
+G = Gastgeber, A und B = Gäste.
+
+- [ ] **25.7 Vom Gastgeber.** G stellt ein Medium ein. Erwartet: Bei A steht „vom Gastgeber“, auch in der Bildbeschreibung für die Bedienungshilfen.
+- [ ] **25.8 Reservierter Name.** A tritt mit „Gastgeber“ bzw. „host“ bei. Erwartet: Der Name wird mit Hinweis abgelehnt, kein „Beitreten“.
+- [ ] **25.9 Drei Ablehnungen.** G lehnt innerhalb von fünf Minuten dreimal ab (von mindestens zwei Geräten, je Gerät höchstens zweimal). Erwartet: Bei der nächsten offenen Anfrage stehen Hinweis und „Einladung erneuern“ an der Anfragekarte; nach dem Erneuern sind Hinweis und alter Code weg.
+- [ ] **25.10 Laden und Spulen zugleich.** A lädt ein großes Video herunter und spielt und spult währenddessen ein anderes. Erwartet: Beides läuft weiter; ein kurzes `503` unterbricht die Wiedergabe nicht sichtbar.
+- [ ] **25.11 Entfernen während Upload.** G entfernt A kurz vor dem Ende eines Uploads. Erwartet: Das Medium erscheint nicht im Space.
+- [ ] **25.12 Sperrbildschirm.** Sperrbildschirm so eingestellt, dass vertrauliche Inhalte verborgen sind: Meldungen von Gast und Gastgeber zeigen keinen Space-Namen.
