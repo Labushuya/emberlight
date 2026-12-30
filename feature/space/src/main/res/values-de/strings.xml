@@ -517,10 +517,11 @@
     <string name="space_join_leave_text">Um zurückzukommen, brauchst du den Code und eine neue Zulassung.</string>
     <string name="space_join_lost">Verbindung verloren. emberlight verbindet neu …</string>
     <string name="space_join_lost_wifi_off">Verbindung verloren. Schalte das WLAN ein.</string>
+    <string name="space_join_lost_waiting">Verbindung verloren. emberlight versucht es in Abständen weiter.</string>
     <string name="space_join_problem_wifi_off">Das WLAN ist aus. Schalte es ein und versuche es erneut.</string>
     <string name="space_join_problem_refused">Keine Verbindung zum Netz des Gastgebers. Bist du in der Nähe?</string>
     <string name="space_join_problem_unreachable">Verbunden, aber der Gastgeber antwortet nicht.</string>
-    <string name="space_join_problem_lost">Keine Verbindung. Hat der Gastgeber den Hotspot neu gestartet, scanne seinen Code neu.</string>
+    <string name="space_join_problem_lost">Keine Verbindung. Tippe auf „Erneut versuchen“. Klappt das nicht und hat der Gastgeber den Hotspot neu gestartet, scanne seinen Code neu.</string>
     <string name="space_join_problem_scan_again">Nicht verbunden. Scanne den Code des Gastgebers, um zurückzukommen.</string>
     <string name="space_join_retry">Erneut versuchen</string>
     <string name="space_join_ok">OK</string>

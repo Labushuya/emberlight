@@ -384,11 +384,20 @@ private fun ColumnScope.SessionContent(
             Title(state.spaceName)
             Progress(
                 stringResource(
-                    if (state.wifiOff) R.string.space_join_lost_wifi_off else R.string.space_join_lost,
+                    when {
+                        state.wifiOff -> R.string.space_join_lost_wifi_off
+                        state.waiting -> R.string.space_join_lost_waiting
+                        else -> R.string.space_join_lost
+                    },
                 ),
             )
             if (sdk <= LAST_SDK_DIALOG_EVERY_TIME) Message(stringResource(R.string.space_join_dialog_hint))
             Spacer(Modifier.height(16.dp))
+            // In den langen Pausen nicht warten müssen: Meist war nur die Verbindung weg.
+            if (state.waiting) {
+                Primary(R.string.space_join_retry, actions.onRetry)
+                Spacer(Modifier.height(8.dp))
+            }
             if (state.admitted) {
                 // Nach einem Neustart des Hotspots hilft nur der neue Code, ohne auf die Versuche zu warten.
                 Secondary(R.string.space_join_scan_again, actions.onScanAgain)

@@ -10,7 +10,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,6 +74,8 @@ sealed interface GuestState {
         val spaceName: String,
         val wifiOff: Boolean,
         val admitted: Boolean,
+        /** Die schnellen Versuche sind vorbei, bis zum nächsten liegt eine lange Pause. Dann wirkt [GuestSession.retry]. */
+        val waiting: Boolean = false,
     ) : GuestState
 
     /** [admitted]: Es gibt einen Zugang. [canRetry]: Die Zugangsdaten des Netzes sind noch im Speicher. */
@@ -103,6 +109,11 @@ data class GuestTiming(
     val backgroundHeartbeatMillis: Long = 10_000,
     /** Pausen vor den Versuchen der Rückkehr ab Android 11. Android 10 bekommt nur die erste. */
     val reconnectPausesMillis: List<Long> = listOf(1_000, 5_000, 15_000, 30_000),
+    /**
+     * Danach, ab Android 11 und nur für zugelassene Gäste: lange Pausen, zusammen 33 Minuten. Erst dann gibt die
+     * Sitzung auf. Höchstens acht weitere Anfragen, jede nur bei App im Vordergrund.
+     */
+    val patientPausesMillis: List<Long> = listOf(60_000, 120_000) + List(6) { 300_000 },
     val busyPauseMillis: Long = 6_000,
     val retryPauseMillis: Long = 1_000,
 )
@@ -130,6 +141,7 @@ class GuestSession(
     private val sdk: Int,
     private val timing: GuestTiming = GuestTiming(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val trace: GuestTrace = GuestTrace(nowMillis),
 ) {
     private enum class Outcome { DONE, LOST, REFUSED, UNREACHABLE }
 
@@ -144,6 +156,10 @@ class GuestSession(
     private var admitted = false
     private var job: Job? = null
     private var inSpace = false
+
+    /** Womit die nächste Anfrage ausgelöst wurde, nur für [trace]. */
+    private var origin = ""
+    private val retryNow = MutableStateFlow(0)
 
     private val screen = MutableStateFlow(Screen())
     private val foreground = MutableStateFlow(true)
@@ -179,6 +195,7 @@ class GuestSession(
 
     /** Ob die App im Vordergrund ist. Nur dann darf sie ein WLAN anfragen. */
     fun setForeground(inForeground: Boolean) {
+        if (foreground.value != inForeground) trace.record("vordergrund=${yesNo(inForeground)}")
         foreground.value = inForeground
     }
 
@@ -192,14 +209,26 @@ class GuestSession(
         attempt = 0
         admitted = false
         mutableInfo.value = null
+        origin = "beitritt"
         start(target)
     }
 
-    /** Neuer Versuch auf Knopfdruck. Nach einem Fehlschlag des WLANs mit der anderen Verschlüsselung. */
+    /**
+     * Neuer Versuch auf Knopfdruck. Nach einem Fehlschlag des WLANs beim Beitritt mit der anderen Verschlüsselung.
+     * Während einer langen Pause der Rückkehr beginnt der nächste Versuch sofort, auf demselben Weg wie von selbst.
+     */
     fun retry() {
-        val failed = mutableState.value as? GuestState.Failed ?: return
+        val state = mutableState.value
+        if (state is GuestState.Reconnecting) {
+            if (state.waiting) retryNow.update { it + 1 }
+            return
+        }
+        val failed = state as? GuestState.Failed ?: return
         val current = target ?: return
-        if (failed.canRetry) start(current)
+        if (failed.canRetry) {
+            origin = "knopf"
+            start(current)
+        }
     }
 
     /** Bricht ab. Eine offene Anfrage wird zurückgezogen. Ein Zugang bleibt, dafür gibt es [leave]. */
@@ -288,22 +317,31 @@ class GuestSession(
 
     /**
      * Wartet auf das WLAN und fragt neu an. Die alte Anfrage ist schon gelöst, ein neues Objekt ist nötig (gemessen).
-     * Android 10 zeigt bei jeder Anfrage einen Dialog, dort gibt es je Rückkehr nur einen Versuch.
+     * Android 10 zeigt bei jeder Anfrage einen Dialog, dort gibt es je Rückkehr nur einen Versuch. Neuere Geräte fragen
+     * ein freigegebenes Netz ohne Dialog an, ein zugelassener Gast versucht es dort nach den schnellen Versuchen mit
+     * langen Pausen weiter. Die Verschlüsselung bleibt die der letzten Verbindung: Eine andere wäre nicht freigegeben
+     * und zeigte einen Dialog.
      */
     private suspend fun reconnect(
         target: GuestTarget,
         kinds: List<Boolean>,
     ): Outcome {
+        val silent = sdk >= FIRST_SDK_SILENT_RECONNECT
         val all = timing.reconnectPausesMillis
-        val pauses = if (sdk >= FIRST_SDK_SILENT_RECONNECT) all else all.take(1)
+        val quick = if (silent) all else all.take(1)
         while (true) {
             showReconnecting(target)
             wifi.enabled.first { it }
             showReconnecting(target)
-            for (pause in pauses) {
-                delay(pause)
+            val pauses = quick + if (silent && admitted) timing.patientPausesMillis else emptyList()
+            for ((index, pause) in pauses.withIndex()) {
+                val patient = index >= quick.size
+                origin = "auto"
+                if (patient) waitPatiently(target, pause) else delay(pause)
                 if (!wifi.enabled.value) break
                 foreground.first { it }
+                // Nach der Uhr vorbei: [fail] sagt das, weitere lange Pausen lohnen nicht.
+                if (patient && endedByClock()) break
                 showReconnecting(target)
                 val outcome = connect(target, kinds)
                 if (outcome == Outcome.DONE || outcome == Outcome.LOST) return outcome
@@ -315,8 +353,28 @@ class GuestSession(
         }
     }
 
-    private fun showReconnecting(target: GuestTarget) {
-        mutableState.value = GuestState.Reconnecting(target.spaceName, wifiOff = !wifi.enabled.value, admitted)
+    /** Lange Pause. Sie endet vorzeitig mit dem Knopf, bei WLAN aus oder wenn die App wieder nach vorn kommt. */
+    private suspend fun waitPatiently(
+        target: GuestTarget,
+        millis: Long,
+    ) {
+        val seen = retryNow.value
+        showReconnecting(target, waiting = true)
+        withTimeoutOrNull(millis) {
+            merge(
+                retryNow.filter { it != seen }.map { "knopf" },
+                wifi.enabled.filter { !it }.map { "auto" },
+                foreground.dropWhile { it }.filter { it }.map { "vordergrund" },
+            ).first()
+        }?.let { origin = it }
+    }
+
+    private fun showReconnecting(
+        target: GuestTarget,
+        waiting: Boolean = false,
+    ) {
+        mutableState.value =
+            GuestState.Reconnecting(target.spaceName, wifiOff = !wifi.enabled.value, admitted, waiting)
     }
 
     /** Eine WLAN-Anfrage samt allem, was darüber läuft. Sie ist am Ende in jedem Fall gelöst. */
@@ -325,15 +383,26 @@ class GuestSession(
         kinds: List<Boolean>,
     ): Outcome {
         val events = Channel<WifiEvent>(Channel.UNLIMITED)
+        val wpa3 = kinds[attempt % kinds.size]
+        val asked = nowMillis()
+
+        fun note(event: String) = trace.record("$event nach=${nowMillis() - asked}ms")
+        trace.record(
+            "anfrage quelle=$origin wpa=${if (wpa3) 3 else 2} wlan=${yesNo(wifi.enabled.value)} " +
+                "vordergrund=${yesNo(foreground.value)}",
+        )
         val request =
-            wifi.request(
-                target.ssid,
-                target.passphrase,
-                kinds[attempt % kinds.size],
-                timing.wifiTimeoutMillis,
-            ) { events.trySend(it) }
+            wifi.request(target.ssid, target.passphrase, wpa3, timing.wifiTimeoutMillis) { events.trySend(it) }
         try {
             val first = withTimeoutOrNull(timing.wifiTimeoutMillis + WIFI_GRACE_MILLIS) { events.receive() }
+            note(
+                when (first) {
+                    is WifiEvent.Available -> "onAvailable"
+                    WifiEvent.Unavailable -> "onUnavailable"
+                    WifiEvent.Lost -> "onLost"
+                    null -> "eigenes-zeitlimit"
+                },
+            )
             val available = first as? WifiEvent.Available ?: return Outcome.REFUSED
             val network = RevocableNetwork(available.network)
             return coroutineScope {
@@ -343,6 +412,7 @@ class GuestSession(
                         while (events.receive() != WifiEvent.Lost) {
                             // Nur der Verlust zählt.
                         }
+                        note("onLost")
                         network.revoke()
                         talking.cancel()
                     }
@@ -356,6 +426,7 @@ class GuestSession(
             }
         } finally {
             request.close()
+            note("geloest")
         }
     }
 
@@ -586,6 +657,8 @@ class GuestSession(
         mutableState.value = GuestState.Ended(target.spaceName, reason)
         return Outcome.DONE
     }
+
+    private fun yesNo(value: Boolean) = if (value) "an" else "aus"
 
     private fun isForeignKey(failure: Throwable): Boolean =
         generateSequence(failure) { it.cause }

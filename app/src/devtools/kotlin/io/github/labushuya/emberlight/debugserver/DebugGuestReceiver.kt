@@ -15,12 +15,16 @@ import io.github.labushuya.emberlight.feature.space.join.ScanResult
 import io.github.labushuya.emberlight.feature.space.run.SpaceHostActions
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.GuestTrace
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Zugriff des Debug-Einstiegs auf die Teile des Beitritts. */
 @EntryPoint
@@ -33,6 +37,8 @@ interface DebugGuestEntry {
     fun hostActions(): SpaceHostActions
 
     fun runtime(): GuestRuntime
+
+    fun trace(): GuestTrace
 }
 
 /**
@@ -45,6 +51,9 @@ interface DebugGuestEntry {
  * Für den Space des Gasts (ADR 0033, Testkatalog 22c): UPLOAD erzeugt ein Testmedium und lädt es hoch, DOWNLOAD lädt
  * nur solche Testmedien herunter, TRANSFERS und CHECKSUMS liefern Stand und Prüfsummen, NOTIFICATIONS die eigenen
  * Benachrichtigungen je Kanal, LEAVE verlässt den Space. Private Fotos werden dabei nie gelesen.
+ *
+ * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
+ * `--ez clear true` leert es den Speicher danach.
  */
 class DebugGuestReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -92,6 +101,11 @@ class DebugGuestReceiver : BroadcastReceiver() {
                 if (isOrderedBroadcast) resultData = notifications(context)
             }
 
+            ACTION_DIAG -> {
+                if (isOrderedBroadcast) resultData = diagnosis(entry.trace())
+                if (intent.getBooleanExtra(EXTRA_CLEAR, false)) entry.trace().clear()
+            }
+
             ACTION_LEAVE -> {
                 entry.session().leave()
             }
@@ -136,6 +150,12 @@ class DebugGuestReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Je Zeile Uhrzeit (wie `logcat -v time`) und Ereignis. */
+    private fun diagnosis(trace: GuestTrace): String {
+        val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
+        return trace.entries().joinToString("\n") { "${time.format(Date(it.atMillis))} ${it.text}" }
+    }
+
     /** Nur Kanal und Anzahl, nie Titel oder Text. */
     private fun notifications(context: Context): String =
         context
@@ -178,6 +198,8 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_TRANSFERS = "io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS"
         const val ACTION_NOTIFICATIONS = "io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS"
         const val ACTION_LEAVE = "io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE"
+        const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
+        const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"
         const val EXTRA_KIB = "kib"
         private const val DEFAULT_KIB = 1_024

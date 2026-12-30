@@ -596,14 +596,115 @@ class GuestSessionTest {
                 wifi.refuse()
                 runCurrent()
             }
-            pass(600_000)
+            // Danach lange Pausen: 1, 2 und sechsmal 5 Minuten.
+            for ((index, pause) in (listOf(60_000L, 120_000L) + List(6) { 300_000L }).withIndex()) {
+                assertEquals(
+                    GuestState.Reconnecting(SPACE, wifiOff = false, admitted = true, waiting = true),
+                    session.state.value,
+                )
+                pass(pause - 1)
+                assertEquals(index + 5, wifi.requests.size)
+                pass(1)
+                assertEquals(index + 6, wifi.requests.size)
+                wifi.refuse()
+                runCurrent()
+            }
+            pass(3_600_000)
 
-            assertEquals(5, wifi.requests.size)
+            assertEquals("Obergrenze", 13, wifi.requests.size)
+            assertEquals("Immer dieselbe Verschlüsselung", setOf(false), wifi.requests.map { it.wpa3 }.toSet())
             assertEquals(0, wifi.open)
             assertEquals(
                 GuestState.Failed(SPACE, GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
                 session.state.value,
             )
+        }
+
+    private fun TestScope.patient(session: GuestSession) {
+        wifi.lose()
+        runCurrent()
+        for (pause in listOf(1_000L, 5_000L, 15_000L, 30_000L)) {
+            pass(pause)
+            wifi.refuse()
+            runCurrent()
+        }
+        assertEquals(
+            GuestState.Reconnecting(SPACE, wifiOff = false, admitted = true, waiting = true),
+            session.state.value,
+        )
+    }
+
+    @Test
+    fun theButtonEndsALongPauseAndAsksExactlyLikeTheAutomaticAttempt() =
+        runTest {
+            val session = joined()
+            patient(session)
+            val automatic = wifi.last
+
+            session.retry()
+            session.retry()
+            runCurrent()
+
+            assertEquals("Ein Knopfdruck, eine Anfrage", 6, wifi.requests.size)
+            assertEquals(automatic.wpa3, wifi.last.wpa3)
+            assertEquals(automatic.timeoutMillis, wifi.last.timeoutMillis)
+            assertEquals(1, wifi.mostOpen)
+            wifi.connect()
+            runCurrent()
+            assertEquals(GuestState.Joined(SPACE), session.state.value)
+        }
+
+    @Test
+    fun comingBackToTheForegroundEndsALongPause() =
+        runTest {
+            val session = joined()
+            patient(session)
+
+            session.setForeground(false)
+            runCurrent()
+            assertEquals(5, wifi.requests.size)
+            session.setForeground(true)
+            runCurrent()
+
+            assertEquals(6, wifi.requests.size)
+        }
+
+    @Test
+    fun wifiOffDuringALongPauseIsSaidAtOnce() =
+        runTest {
+            val session = joined()
+            patient(session)
+
+            wifi.enabled.value = false
+            runCurrent()
+
+            assertEquals(GuestState.Reconnecting(SPACE, wifiOff = true, admitted = true), session.state.value)
+            assertEquals(5, wifi.requests.size)
+        }
+
+    @Test
+    fun theTraceNamesTheTimesWithoutSecrets() =
+        runTest {
+            val trace = GuestTrace(nowMillis = { testScheduler.currentTime })
+            val session =
+                GuestSession(backgroundScope, wifi, host, vault, role, 34, nowMillis = { 0L }, trace = trace)
+            session.join(target(), "Anna")
+            runCurrent()
+            wifi.refuse()
+            runCurrent()
+            session.retry()
+            runCurrent()
+            pass(66_000)
+
+            val texts = trace.entries().map { it.text }
+            assertEquals("anfrage quelle=beitritt wpa=2 wlan=an vordergrund=an", texts[0])
+            assertTrue(texts.any { it.startsWith("onUnavailable nach=") })
+            assertTrue(texts.any { it.startsWith("anfrage quelle=knopf wpa=3") })
+            assertTrue(texts.any { it.startsWith("eigenes-zeitlimit nach=") })
+            assertTrue(texts.any { it.startsWith("geloest nach=") })
+            for (secret in listOf("netz", "passwort", "192.168", "geheim", "Anna", SPACE)) {
+                assertFalse(secret, texts.any { secret in it })
+            }
         }
 
     @Test
