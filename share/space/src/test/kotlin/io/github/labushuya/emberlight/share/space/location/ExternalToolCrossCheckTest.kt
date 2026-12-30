@@ -197,8 +197,22 @@ class ExternalToolCrossCheckTest {
     /** Prüfsumme der Pakete je Bild- und Tonspur, ohne Neukodierung. */
     private fun streamHashes(file: File): String =
         run(
-            "ffmpeg", "-v", "error", "-i", file.absolutePath, "-map", "0:v", "-map", "0:a?", "-c", "copy",
-            "-f", "streamhash", "-hash", "sha256", "-",
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            file.absolutePath,
+            "-map",
+            "0:v",
+            "-map",
+            "0:a?",
+            "-c",
+            "copy",
+            "-f",
+            "streamhash",
+            "-hash",
+            "sha256",
+            "-",
         )
 
     /** Prüfsumme der dekodierten Pixel. */
@@ -216,7 +230,11 @@ class ExternalToolCrossCheckTest {
         run(tool, source.absolutePath, target.absolutePath)
         val image = checkNotNull(ImageIO.read(target)) { "Dekodiertes PNG nicht lesbar." }
         val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
-        val bytes = java.nio.ByteBuffer.allocate(pixels.size * 4).apply { asIntBuffer().put(pixels) }.array()
+        val bytes =
+            java.nio.ByteBuffer
+                .allocate(pixels.size * 4)
+                .apply { asIntBuffer().put(pixels) }
+                .array()
         return "${image.width}x${image.height} ${sha256Hex(bytes)}"
     }
 
@@ -228,13 +246,29 @@ class ExternalToolCrossCheckTest {
         val output = File(folder.root, "ffmpeg-input.$extension")
         val inputs =
             listOf(
-                "ffmpeg", "-v", "error", "-y",
-                "-f", "lavfi", "-i", "testsrc=s=64x64:d=0.5",
-                "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5",
-                "-c:v", "mpeg4", "-c:a", "aac", "-shortest",
-                "-movflags", "use_metadata_tags",
-                "-metadata", "location=+48.8566+002.3522/",
-                "-metadata", "com.apple.quicktime.location.ISO6709=+48.8566+002.3522/",
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=s=64x64:d=0.5",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=0.5",
+                "-c:v",
+                "mpeg4",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-movflags",
+                "use_metadata_tags",
+                "-metadata",
+                "location=+48.8566+002.3522/",
+                "-metadata",
+                "com.apple.quicktime.location.ISO6709=+48.8566+002.3522/",
             )
         run(*(inputs + extra + output.absolutePath).toTypedArray())
         return output.readBytes()

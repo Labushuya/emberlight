@@ -76,7 +76,8 @@ class VendorCoordinateScrubTest {
             xmp(
                 dji,
                 "",
-                "<drone-dji:Latitude>48.137154</drone-dji:Latitude><drone-dji:Longitude>11.576124</drone-dji:Longitude>" +
+                "<drone-dji:Latitude>48.137154</drone-dji:Latitude>" +
+                    "<drone-dji:Longitude>11.576124</drone-dji:Longitude>" +
                     "<drone-dji:GpsLongitude>11.999111</drone-dji:GpsLongitude>",
             ),
             "48.137154",

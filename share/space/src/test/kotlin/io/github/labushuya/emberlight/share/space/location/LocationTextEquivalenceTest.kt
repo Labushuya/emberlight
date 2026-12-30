@@ -33,7 +33,9 @@ class LocationTextEquivalenceTest {
         while (pos < bytes.size) {
             val count = minOf(window, bytes.size - pos)
             val text = carry + String(bytes, pos, count, Charsets.ISO_8859_1)
-            if (iso.containsMatchIn(text) || property.findAll(text).any { m -> m.groupValues[1].any { it.isDigit() } }) {
+            if (iso.containsMatchIn(text) ||
+                property.findAll(text).any { m -> m.groupValues[1].any { it.isDigit() } }
+            ) {
                 return true
             }
             carry = text.takeLast(256)
@@ -57,10 +59,41 @@ class LocationTextEquivalenceTest {
     /** Bausteine von Treffern und Beinahe-Treffern. */
     private val tokens =
         listOf(
-            "+", "-", "48", "1", "123", "1234", ".", ".5", "+48.8566+002.3522", "Latitude", "LONGITUDE", "longtitude",
-            "GpsLatitude", "GPSPosition", "gpscoordinates", "GPSAltitude", "GPSTimestamp", "GPSDateStamp", "exif:GPS",
-            "EXIF:gpsmapdatum", "Ref", "=", "\"", "'", ">", "<", " ", "\n", "\t", "a", "lati", "tude", "x".repeat(70),
-            " ".repeat(90), "0".repeat(300),
+            "+",
+            "-",
+            "48",
+            "1",
+            "123",
+            "1234",
+            ".",
+            ".5",
+            "+48.8566+002.3522",
+            "Latitude",
+            "LONGITUDE",
+            "longtitude",
+            "GpsLatitude",
+            "GPSPosition",
+            "gpscoordinates",
+            "GPSAltitude",
+            "GPSTimestamp",
+            "GPSDateStamp",
+            "exif:GPS",
+            "EXIF:gpsmapdatum",
+            "Ref",
+            "=",
+            "\"",
+            "'",
+            ">",
+            "<",
+            " ",
+            "\n",
+            "\t",
+            "a",
+            "lati",
+            "tude",
+            "x".repeat(70),
+            " ".repeat(90),
+            "0".repeat(300),
         )
 
     private fun piece(random: Random): String =
