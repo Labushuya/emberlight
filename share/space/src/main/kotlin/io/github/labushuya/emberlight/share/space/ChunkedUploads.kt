@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
@@ -411,7 +412,12 @@ class ChunkedUploads internal constructor(
         path: Path,
         millis: Long,
     ) {
-        if (Files.exists(path)) Files.setLastModifiedTime(path, FileTime.fromMillis(millis))
+        // Verwerfen kann jederzeit dazwischenkommen (Abmelden, Entfernen, Ende). Dann gibt es nichts zu stempeln.
+        try {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(millis))
+        } catch (gone: NoSuchFileException) {
+            return
+        }
     }
 
     private fun create(
@@ -463,7 +469,7 @@ class ChunkedUploads internal constructor(
                     }
                 }
             } finally {
-                if (Files.exists(target)) Files.setLastModifiedTime(target, FileTime.fromMillis(nowMillis()))
+                touch(target, nowMillis())
             }
             written
         }

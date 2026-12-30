@@ -1,10 +1,15 @@
 package io.github.labushuya.emberlight.share.space
 
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Verstoß gegen die Pfadregeln des Space-Speichers. Wird wie ein ungültiger Argumentwert behandelt. */
 class UnsafeStoragePathException(
@@ -17,6 +22,9 @@ class UnsafeStoragePathException(
  * Namen kommen nie vom Client. Gespeichert wird unter dem SHA-256 des Inhalts (inhaltsadressiert) oder unter einem
  * zufälligen Temp-Namen. Jeder Pfad wird geprüft: nur einfache Namen ohne Trennzeichen, keine Symlinks auf jeder
  * Ebene, das Ergebnis liegt unterhalb der Space-Wurzel.
+ *
+ * Dateien und Ordner können jederzeit verschwinden, weil parallel ein Medium, ein Teilnehmer oder der Space gelöscht
+ * wird. Zwischen einer Prüfung und dem Zugriff gilt das als „nicht vorhanden“, nie als Fehler.
  */
 class SpaceStorage(
     spacesDir: File,
@@ -53,13 +61,10 @@ class SpaceStorage(
     /** IDs aller Dateien angefangener Uploads, auch unvollständiger Paare. */
     fun partialIds(): Set<String> {
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return emptySet()
-        return Files.newDirectoryStream(directory).use { stream ->
-            stream
-                .map { it.fileName.toString() }
-                .filter { it.startsWith(PARTIAL_PREFIX) }
-                .map { it.removePrefix(PARTIAL_PREFIX).substringBeforeLast('.') }
-                .toSet()
-        }
+        return namesIn(directory)
+            .filter { it.startsWith(PARTIAL_PREFIX) }
+            .map { it.removePrefix(PARTIAL_PREFIX).substringBeforeLast('.') }
+            .toSet()
     }
 
     /**
@@ -70,12 +75,28 @@ class SpaceStorage(
         if (!SIMPLE_NAME.matches(name)) throw UnsafeStoragePathException("Ungültiger Dateiname im Space-Speicher.")
         val candidate = directory.resolve(name).normalize()
         rejectSymlinks(candidate)
-        if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-            beforeRealPath(candidate)
-            val real = candidate.toRealPath()
-            if (real.parent != realRoot) throw UnsafeStoragePathException("Ziel liegt außerhalb des Space-Speichers.")
-        }
+        requireInside(candidate, realRoot)
         return candidate
+    }
+
+    /**
+     * Ein vorhandenes Ziel muss nach dem Auflösen direkt in [realParent] liegen. Fehlt es, auch erst seit eben, gibt es
+     * nichts zu prüfen. Ein Symlink ins Leere bleibt abgewiesen.
+     */
+    private fun requireInside(
+        candidate: Path,
+        realParent: Path,
+    ) {
+        if (!Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) return
+        beforeRealPath(candidate)
+        val real =
+            try {
+                candidate.toRealPath()
+            } catch (gone: NoSuchFileException) {
+                if (Files.isSymbolicLink(candidate)) throw UnsafeStoragePathException("Symlink im Space-Speicher abgewiesen.")
+                return
+            }
+        if (real.parent != realParent) throw UnsafeStoragePathException("Ziel liegt außerhalb des Space-Speichers.")
     }
 
     /** Verschiebt atomar (ersetzt ein vorhandenes Ziel, das ohne Index-Eintrag liegt). */
@@ -94,8 +115,7 @@ class SpaceStorage(
      * unberührt, sie verwaltet [deleteCoversExcept]. Liefert die Anzahl der gelöschten Einträge.
      */
     fun deleteUnlisted(keep: Set<String>): Int {
-        val names = Files.newDirectoryStream(directory).use { stream -> stream.map { it.fileName.toString() } }
-        return names
+        return namesIn(directory)
             .filter { it !in keep && !it.startsWith(COVER_PREFIX) && it != PREVIEW_DIR }
             .count { name -> Files.deleteIfExists(directory.resolve(name)) }
     }
@@ -119,7 +139,13 @@ class SpaceStorage(
     ): Path? {
         require(SHA256_HEX.matches(sha256Hex)) { "Ungültiger Hash." }
         if (!Files.isDirectory(directory.resolve(PREVIEW_DIR), LinkOption.NOFOLLOW_LINKS)) return null
-        val path = resolveIn(PREVIEW_DIR, previewFileName(sha256Hex, longEdge), create = false)
+        val path =
+            try {
+                resolveIn(PREVIEW_DIR, previewFileName(sha256Hex, longEdge), create = false)
+            } catch (gone: NoSuchFileException) {
+                // Der Vorschau-Ordner ging mit der letzten Vorschau.
+                return null
+            }
         return path.takeIf { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
     }
 
@@ -131,10 +157,15 @@ class SpaceStorage(
         require(SHA256_HEX.matches(sha256Hex)) { "Ungültiger Hash." }
         val dir = directory.resolve(PREVIEW_DIR)
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return
-        PREVIEW_EDGES.forEach { edge ->
-            Files.deleteIfExists(resolveIn(PREVIEW_DIR, previewFileName(sha256Hex, edge), create = false))
+        try {
+            PREVIEW_EDGES.forEach { edge ->
+                Files.deleteIfExists(resolveIn(PREVIEW_DIR, previewFileName(sha256Hex, edge), create = false))
+            }
+        } catch (gone: NoSuchFileException) {
+            // Jemand anders hat den Ordner schon entfernt.
+            return
         }
-        if (Files.newDirectoryStream(dir).use { !it.iterator().hasNext() }) Files.deleteIfExists(dir)
+        if (namesIn(dir).isEmpty()) Files.deleteIfExists(dir)
     }
 
     /** Löscht Dateien im Vorschau-Ordner, die nicht in [keep] (Dateinamen) stehen. Liefert die Anzahl der gelöschten. */
@@ -142,8 +173,7 @@ class SpaceStorage(
         val dir = directory.resolve(PREVIEW_DIR)
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return 0
         rejectSymlinks(dir)
-        val names = Files.newDirectoryStream(dir).use { stream -> stream.map { it.fileName.toString() } }
-        return names
+        return namesIn(dir)
             .filter { it !in keep }
             .count { name -> Files.deleteIfExists(dir.resolve(name)) }
     }
@@ -161,17 +191,11 @@ class SpaceStorage(
         val dir = directory.resolve(subdirectory)
         rejectSymlinks(dir)
         if (create) Files.createDirectories(dir)
+        beforeRealPath(dir)
         val realDir = dir.toRealPath()
         val candidate = dir.resolve(name).normalize()
         rejectSymlinks(candidate)
-        if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
-            beforeRealPath(candidate)
-            if (candidate.toRealPath().parent !=
-                realDir
-            ) {
-                throw UnsafeStoragePathException("Ziel liegt außerhalb des Space-Speichers.")
-            }
-        }
+        requireInside(candidate, realDir)
         return candidate
     }
 
@@ -184,8 +208,7 @@ class SpaceStorage(
     /** Löscht alle Titelbilder außer den in [keepSha256] genannten. Liefert die Anzahl. */
     fun deleteCoversExcept(keepSha256: Set<String>): Int {
         val keepNames = keepSha256.map { COVER_PREFIX + it }.toSet()
-        val names = Files.newDirectoryStream(directory).use { stream -> stream.map { it.fileName.toString() } }
-        return names
+        return namesIn(directory)
             .filter { it.startsWith(COVER_PREFIX) && it !in keepNames }
             .count { name -> Files.deleteIfExists(directory.resolve(name)) }
     }
@@ -197,26 +220,57 @@ class SpaceStorage(
     fun deleteAllButCovers() {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return
         rejectSymlinks(directory)
-        val names = Files.newDirectoryStream(directory).use { stream -> stream.map { it.fileName.toString() } }
-        names
+        namesIn(directory)
             .filter { !it.startsWith(COVER_PREFIX) }
-            .forEach { name ->
-                val path = directory.resolve(name)
-                if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-                    Files.walk(path).use { paths ->
-                        paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
-                    }
-                }
-            }
+            .forEach { deleteTree(directory.resolve(it)) }
     }
 
     /** Entfernt den gesamten Speicher dieses Space, also alle Medien und Titelbilder samt Verzeichnis. */
     fun deleteEverything() {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return
         rejectSymlinks(directory)
-        Files.walk(directory).use { paths ->
-            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        deleteTree(directory)
+    }
+
+    /** Namen in [dir]. Ist der Ordner inzwischen weg, ist er leer. */
+    private fun namesIn(dir: Path): List<String> =
+        try {
+            Files.newDirectoryStream(dir).use { stream -> stream.map { it.fileName.toString() } }
+        } catch (gone: NoSuchFileException) {
+            emptyList()
         }
+
+    /** Löscht [root] samt Inhalt, ohne Symlinks zu folgen. Was schon fehlt, gilt als gelöscht. */
+    private fun deleteTree(root: Path) {
+        Files.walkFileTree(
+            root,
+            object : SimpleFileVisitor<Path>() {
+                override fun visitFile(
+                    file: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult {
+                    Files.deleteIfExists(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(
+                    file: Path,
+                    exc: IOException,
+                ): FileVisitResult {
+                    if (exc !is NoSuchFileException) throw exc
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(
+                    dir: Path,
+                    exc: IOException?,
+                ): FileVisitResult {
+                    if (exc != null && exc !is NoSuchFileException) throw exc
+                    Files.deleteIfExists(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
     }
 
     private fun rejectSymlinks(path: Path) {

@@ -287,6 +287,14 @@ Die Übernahme kopiert die gespeicherte Space-Datei nach `Pictures/Emberlight/<S
 - [ ] **11.17 [Entwickler] Bereinigung ausstehender Kopien.** Handlung: Die Tests `MediaStoreExportSinkTest` (verwaiste eigene Kopie entfernt, fremde und laufende bleiben, veröffentlichte bleiben) und `SpaceExportWorkerTest` ausführen. Erwartet: Alle grün.
 - [ ] **11.18 [Entwickler] Modulgrenze `share:export`.** Handlung: `./gradlew checkExportIsolation` und `ExportIsolationPluginTest` ausführen. Erwartet: Nur `:share:space` ist erreichbar, `:share:server`, `:core:media` und `:feature:*` brechen den Build. *(Härtung vor rc.1)*
 
+## Nachtrag Gerätetest Runde 7 (30.12.2026)
+
+- [ ] **R7.1 Entfernen während der Ansicht.** Handlung: Der Gastgeber hält die Medienansicht offen. Ein Gast lädt 8 Bilder hoch und entfernt sie sofort wieder, dreimal nacheinander. Erwartet: Die Gastgeber-App läuft weiter, der Space bleibt aktiv, entfernte Kacheln verschwinden.
+- [ ] **R7.2 Videos auf Android 10.** Handlung: Auf Android 10 als Gast ein MP4 und ein MOV herunterladen, als Gastgeber ein Video „In Galerie übernehmen“. Erwartet: Alle gelingen und liegen unter `Movies/Emberlight/<Space>`.
+- [ ] **R7.3 Kamera-Frage.** Handlung: Den Scanner öffnen, die Kamera-Frage mit Zurück schließen; außerdem einen Beitritt abbrechen. Erwartet: Keine zweite Frage von selbst, ein Hinweis mit „Kamera erlauben“ und „Einstellungen öffnen“.
+- [ ] **R7.4 Benachrichtigungs-Frage.** Handlung: Ab Android 13 als Gast beitreten, die Frage mit Zurück schließen, die Ansicht verlassen und erneut öffnen, App neu starten. Erwartet: Keine weitere Frage von selbst, Beitritt und Übertragungen laufen.
+- [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
+
 ## 12 Über & Lizenzen (vorgezogen aus 3.7, umgesetzt, Gerätetests offen)
 
 - [ ] **12.1 Seite erreichbar.** Handlung: In der Galerie das Überlaufmenü (drei Punkte oben rechts) öffnen und „Über & Lizenzen“ wählen. Erwartet: Die Seite öffnet sich, die Galerie bleibt in der Leiste markiert. Mit „Zurück“ kommt man in die Galerie. *(umgesetzt, ADR 0020)*

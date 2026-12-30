@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.share.space.management
 import io.github.labushuya.emberlight.share.space.SpaceId
 import java.io.File
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -51,6 +52,9 @@ internal object OrphanSpaceDirectories {
                 if (entry.toRealPath().parent != realRoot) return false
                 Files.walk(entry).use { stream -> stream.collect(Collectors.toList()) }
             } catch (failure: IOException) {
+                return false
+            } catch (vanished: UncheckedIOException) {
+                // Während des Durchlaufs verschwand ein Eintrag. Der nächste Start versucht es erneut.
                 return false
             }
         if (tree.any { Files.isSymbolicLink(it) }) return false

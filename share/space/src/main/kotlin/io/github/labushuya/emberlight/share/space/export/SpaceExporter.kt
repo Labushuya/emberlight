@@ -267,7 +267,10 @@ class SpaceExporter(
             throw cancelled
         } catch (io: IOException) {
             handle?.let { discardQuietly(it) }
-            CopyOutcome.Failed(ExportFailureReason.WRITE_FAILED)
+            // Verschwand die Space-Datei während des Kopierens, fehlt die Quelle. Sonst lag es am Ziel.
+            CopyOutcome.Failed(
+                if (source.isFile) ExportFailureReason.WRITE_FAILED else ExportFailureReason.MISSING_SOURCE,
+            )
         } catch (failed: Exception) {
             handle?.let { discardQuietly(it) }
             CopyOutcome.Failed(ExportFailureReason.UNKNOWN)
