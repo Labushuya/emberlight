@@ -50,6 +50,9 @@ internal object ScrubLimits {
     const val MAX_PLANNED = 100_000
     const val MAX_READ = 16 * 1024 * 1024
     const val MAX_TEXT = 8 * 1024 * 1024
+
+    /** TIFF-Köpfe je Datei, die die strenge Gegenprobe liest. Echte Aufnahmen haben wenige. */
+    const val MAX_TIFF_HEADERS = 64
 }
 
 /**
@@ -282,6 +285,7 @@ internal class ScrubPass private constructor(
         val counts = HashMap<String, Int>()
         val claimed = ArrayList<Pair<Long, Long>>()
         val protected = ArrayList<Pair<Long, Long>>()
+        val tiffBudget = TiffBudget()
     }
 
     val findings: SortedSet<String> get() = state.findings
@@ -289,6 +293,9 @@ internal class ScrubPass private constructor(
 
     /** Bereiche, die ein Walker als eigene Bilder oder Container bereits verarbeitet hat (MPF-Zusatzbilder). */
     val claimed: MutableList<Pair<Long, Long>> get() = state.claimed
+
+    /** Gemeinsames Kontingent der TIFF-Köpfe dieses Durchlaufs. */
+    val tiffBudget: TiffBudget get() = state.tiffBudget
 
     /** Bereiche der Datei mit Bild- oder Tondaten. Kein geplanter Schreibvorgang darf sie treffen. */
     val protected: List<Pair<Long, Long>> get() = state.protected

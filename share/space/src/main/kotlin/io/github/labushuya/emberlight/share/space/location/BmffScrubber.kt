@@ -765,7 +765,7 @@ internal object BmffScrubber {
         pass: ScrubPass,
         box: Box,
     ) {
-        if (StrictLocationProbe.containsBinaryLocation(RangeStore(pass.store, box.payload, box.end))) {
+        if (StrictLocationProbe.containsBinaryLocation(RangeStore(pass.store, box.payload, box.end), pass.tiffBudget)) {
             val count = box.end - box.payload
             if (count > ScrubLimits.MAX_READ) bail(NotRemovableReason.LOCATION_NOT_REMOVABLE)
             pass.blank(box.payload, count, 0, BOX_FINDING)

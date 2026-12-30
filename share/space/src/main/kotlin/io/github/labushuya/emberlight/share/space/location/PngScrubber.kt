@@ -192,7 +192,7 @@ internal object PngScrubber {
         } catch (notAProfile: Unremovable) {
             // Kein Hex-Profil: Nur der Rohtext zählt.
         }
-        if (candidates.none { StrictLocationProbe.containsBinaryLocation(MemoryStore(it)) }) return
+        if (candidates.none { StrictLocationProbe.containsBinaryLocation(MemoryStore(it), pass.tiffBudget) }) return
         pass.blank(start, end - start, 0, KNOWN_TEXT_FINDING)
     }
 

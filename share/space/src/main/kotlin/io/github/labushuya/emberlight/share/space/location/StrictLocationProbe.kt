@@ -1,5 +1,14 @@
 package io.github.labushuya.emberlight.share.space.location
 
+/** Zählt die gefundenen TIFF-Köpfe einer Datei. Über [ScrubLimits.MAX_TIFF_HEADERS] gilt sie als `structure`. */
+internal class TiffBudget {
+    private var used = 0
+
+    fun take() {
+        if (++used > ScrubLimits.MAX_TIFF_HEADERS) bail(NotRemovableReason.STRUCTURE)
+    }
+}
+
 /**
  * Strenge Gegenprobe (ADR 0015, Nachkontrolle). Bewusst unabhängig von den Walkern: Sie sucht im Rohstrom nach jedem
  * TIFF-Header (`II*\0` bzw. `MM\0*`), also auch in eingebetteten Strukturen wie APP10, Thumbnails oder IRB-Ressourcen.
@@ -11,7 +20,8 @@ package io.github.labushuya.emberlight.share.space.location
  *
  * Fail closed bei Befunden: Ein gültiger GPS-Zeiger, dessen GPS-IFD nicht lesbar ist, ist ein Befund. Ein Kandidat für
  * einen TIFF-Header, der sich nicht als TIFF lesen lässt (etwa zufällige Bytes in komprimierten Bilddaten), ist keiner.
- * Liefert nur Befundnamen, nie Werte. Der Strom wird in einem Durchlauf gelesen.
+ * Liefert nur Befundnamen, nie Werte. Der Strom wird in einem Durchlauf gelesen. Die Zahl der TIFF-Köpfe je Datei ist
+ * begrenzt ([TiffBudget]), jedes IFD wird in einem Zugriff gelesen.
  */
 internal object StrictLocationProbe {
     private const val WINDOW = 64 * 1024
@@ -41,6 +51,7 @@ internal object StrictLocationProbe {
         val found = sortedSetOf<String>()
         val length = store.length
         var pos = 0L
+        val budget = TiffBudget()
         while (pos < length) {
             val count = minOf(WINDOW.toLong(), length - pos).toInt()
             val bytes = store.read(pos, count)
@@ -49,7 +60,10 @@ internal object StrictLocationProbe {
                 // Dieses Fenster besitzt die Header-Positionen bis zur Überlappung, das nächste Fenster den Rest.
                 val headerEnd = if (last) count - 3 else count - OVERLAP
                 for (i in 0 until headerEnd) {
-                    if (isTiffHeader(bytes, i)) tiffFinding(store, pos + i)?.let { found += it }
+                    if (isTiffHeader(bytes, i)) {
+                        budget.take()
+                        tiffFinding(store, pos + i)?.let { found += it }
+                    }
                 }
             }
             val text = String(bytes, Charsets.ISO_8859_1)
@@ -65,7 +79,10 @@ internal object StrictLocationProbe {
      * Bereichen, die kein bekanntes Bild, Video oder Audio sind (ADR 0015, Nachtrag 3.1b-2). Nutzdaten werden dort nicht
      * gelesen. Der Aufrufer wählt die Bereiche.
      */
-    fun containsBinaryLocation(store: ByteStore): Boolean {
+    fun containsBinaryLocation(
+        store: ByteStore,
+        budget: TiffBudget = TiffBudget(),
+    ): Boolean {
         val length = store.length
         var pos = 0L
         while (pos < length) {
@@ -74,7 +91,9 @@ internal object StrictLocationProbe {
             val bytes = store.read(pos, count)
             val headerEnd = if (last) count - 3 else count - OVERLAP
             for (i in 0 until headerEnd) {
-                if (isTiffHeader(bytes, i) && tiffFinding(store, pos + i) != null) return true
+                if (!isTiffHeader(bytes, i)) continue
+                budget.take()
+                if (tiffFinding(store, pos + i) != null) return true
             }
             if (last) break
             pos += count - OVERLAP
@@ -92,11 +111,15 @@ internal object StrictLocationProbe {
         val ifd0 = at + (tiff.u32(at + 4) ?: return null)
         val entries = tiff.u16(ifd0) ?: return null
         if (entries > MAX_IFD_ENTRIES) return null
+        // Alle Einträge in einem Zugriff. Reicht die Tabelle über das Ende, zählen die vollständigen Einträge.
+        val available = minOf(entries * ENTRY_SIZE, store.length - ifd0 - 2).coerceAtLeast(0).toInt()
+        val table = tiff.bytes(ifd0 + 2, available) ?: return null
+        val inTable = Tiff(MemoryStore(table), big)
         var gpsOffset: Long? = null
-        for (index in 0 until entries) {
-            val entry = ifd0 + 2 + index * ENTRY_SIZE
-            if (tiff.u16(entry) != TAG_GPS_POINTER) continue
-            gpsOffset = if (tiff.u16(entry + 2) == 3) tiff.u16(entry + 8)?.toLong() else tiff.u32(entry + 8)
+        for (index in 0 until available / ENTRY_SIZE.toInt()) {
+            val entry = index * ENTRY_SIZE
+            if (inTable.u16(entry) != TAG_GPS_POINTER) continue
+            gpsOffset = if (inTable.u16(entry + 2) == 3) inTable.u16(entry + 8)?.toLong() else inTable.u32(entry + 8)
             break
         }
         val gps = gpsOffset ?: return null
