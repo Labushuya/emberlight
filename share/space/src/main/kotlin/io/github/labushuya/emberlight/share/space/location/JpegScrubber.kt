@@ -5,15 +5,15 @@ package io.github.labushuya.emberlight.share.space.location
  * Metadaten. Entropie-kodierte Bilddaten werden bis zum nächsten Marker nur gestreamt durchlaufen, nie geladen.
  *
  * - Jeder APPn-Block mit Exif-Kennung (`Exif\0\0`, in beliebigem APPn, etwa APP10 bei Honor): TIFF-Walker.
- * - APP1 XMP: XMP-Scrubber. APP1 Extended XMP: nur prüfen, bei Standort nicht bereinigbar.
+ * - APP1 XMP: XMP-Scrubber. APP1 Extended XMP: alle Segmente zusammengesetzt bereinigen ([ExtendedXmp]).
  * - APP13 Photoshop-IRB mit IPTC-IIM: Ortsfelder 2:90, 2:92, 2:95, 2:100, 2:101 mit 0x20 überschreiben. Die IRB-Ressourcen
  *   Exif (0x0422, 0x0423) gehen durch den TIFF-Walker, andere IRB-Ressourcen werden genullt.
  * - APP2 MPF: Zusatzbilder über die MPF-Offsets rekursiv als JPEG. APP2 ICC bleibt unverändert.
  * - Unbekannte oder herstellerspezifische APPn-Segmente (alles außer APP0 JFIF/JFXX, APP1 Exif/XMP/ExtXMP, APP2 ICC/MPF,
  *   APP13 Photoshop, APP14 Adobe) und COM-Segmente werden längenerhaltend mit 0x00 überschrieben (ADR 0015, Nachtrag).
  *   Decoder ignorieren den Inhalt dieser Segmente; der Inhalt ist unbekannt und kann Standort tragen.
- * - Daten nach EOI: ein angehängtes MP4 (Motion Photo) über den MP4-Scrubber, bis zu seinem logischen Ende. Alles danach
- *   wird abgeschnitten (ADR 0015, Anhänge). Lücken zwischen zwei bekannten Teilen bleiben `trailing_data`.
+ * - Daten nach EOI: Motion Photo (siehe [MotionPhoto]), sonst wird alles abgeschnitten (ADR 0015, Anhänge). Lücken
+ *   zwischen zwei bekannten Teilen bleiben `trailing_data`.
  */
 internal object JpegScrubber {
     private val EXIF_ID = ascii("Exif\u0000\u0000")
@@ -35,19 +35,15 @@ internal object JpegScrubber {
     private const val SCAN_CHUNK = 64 * 1024
     private val IPTC_LOCATION_DATASETS = setOf(90, 92, 95, 100, 101)
 
-    /** Marker vor einem angehängten MP4 (Samsung-artig). Hinter dem Marker beginnt das MP4 (Offset 4 vor `ftyp`). */
-    private const val MOTION_MARKER = "MotionPhoto_Data"
-    private const val MOTION_HEADER_WINDOW = 64
-    private const val MIN_MOTION_HEADER = 8L
-
     /**
      * Ganze Datei: Hauptbild, MPF-Zusatzbilder und alles, was nach dem EOI folgt. Hinter dem letzten bekannten Teil
      * wird abgeschnitten (ADR 0015, Anhänge).
      */
     fun scrubFile(pass: ScrubPass) {
         val size = pass.store.length
-        val afterEoi = scrubImage(pass, 0, size, 0)
-        pass.truncate(trailing(pass, afterEoi, size), CUT_FINDING)
+        val xmp = ArrayList<Pair<Long, Long>>()
+        val afterEoi = walk(pass, 0, size, 0, true, xmp)
+        pass.truncate(trailing(pass, afterEoi, size, xmp), CUT_FINDING)
     }
 
     /**
@@ -60,10 +56,21 @@ internal object JpegScrubber {
         limit: Long,
         depth: Int,
         protectScan: Boolean = true,
+    ): Long = walk(pass, start, limit, depth, protectScan, ArrayList())
+
+    /** Wie [scrubImage]. In [xmp] stehen danach die XMP-Bereiche dieses Bilds. */
+    private fun walk(
+        pass: ScrubPass,
+        start: Long,
+        limit: Long,
+        depth: Int,
+        protectScan: Boolean,
+        xmp: MutableList<Pair<Long, Long>>,
     ): Long {
         if (depth > ScrubLimits.MAX_DEPTH) bail(NotRemovableReason.STRUCTURE)
         if (!pass.bytes(start, 2, limit).contentEquals(SOI)) bail(NotRemovableReason.STRUCTURE)
         var pos = start + 2
+        val extended = ArrayList<ExtendedXmp.Part>()
         while (true) {
             pass.count("jpeg_segments")
             if (pass.u8(pos, limit) != 0xFF) bail(NotRemovableReason.STRUCTURE)
@@ -72,6 +79,7 @@ internal object JpegScrubber {
             val marker = pass.u8(markerAt, limit)
             when {
                 marker == 0xD9 -> {
+                    ExtendedXmp.scrub(pass, extended, xmp)
                     return markerAt + 1
                 }
 
@@ -91,7 +99,14 @@ internal object JpegScrubber {
 
                 else -> {
                     val end = segmentEnd(pass, markerAt, limit)
-                    segment(pass, marker, markerAt + 3, end, depth)
+                    if (marker == 0xE1 && pass.startsWith(markerAt + 3, end, XMP_ID)) {
+                        xmp.add(markerAt + 3 + XMP_ID.size to end)
+                    }
+                    if (marker == 0xE1 && pass.startsWith(markerAt + 3, end, XMP_EXTENSION_ID)) {
+                        extended.add(ExtendedXmp.part(pass, markerAt + 3 + XMP_EXTENSION_ID.size, end))
+                    } else {
+                        segment(pass, marker, markerAt + 3, end, depth)
+                    }
                     pos = end
                 }
             }
@@ -189,14 +204,11 @@ internal object JpegScrubber {
     ) {
         when {
             pass.startsWith(payload, end, XMP_ID) -> {
-                XmpScrubber.scrubRegion(pass, payload + XMP_ID.size, end)
-            }
-
-            pass.startsWith(payload, end, XMP_EXTENSION_ID) -> {
-                // Erweitertes XMP wird nur geprüft: Standort darin ist nicht sicher entfernbar.
-                val check = ScrubPass(pass.store, mutate = false)
-                XmpScrubber.scrubRegion(check, payload + XMP_EXTENSION_ID.size, end)
-                if (check.findings.isNotEmpty()) bail(NotRemovableReason.EXTENDED_XMP)
+                val start = payload + XMP_ID.size
+                val packet = pass.bytes(start, end - start, end)
+                EmbeddedData.scrub(pass, packet)
+                pass.overwrite(start, packet, "xmp_location")
+                XmpScrubber.scrubRegion(pass, start, end)
             }
 
             else -> {
@@ -245,7 +257,7 @@ internal object JpegScrubber {
     }
 
     /** Photoshop-Ressourcen (8BIM): IPTC-IIM (0x0404), XMP (0x0424), Exif (0x0422/0x0423), übrige werden genullt. */
-    private fun irb(
+    internal fun irb(
         pass: ScrubPass,
         first: Long,
         end: Long,
@@ -254,7 +266,11 @@ internal object JpegScrubber {
         var p = first
         while (p < end) {
             pass.count("irb_resources")
-            if (pass.bytes(p, 4, end).toString(Charsets.ISO_8859_1) != "8BIM") bail(NotRemovableReason.STRUCTURE)
+            if (pass.bytes(p, minOf(4L, end - p), end).toString(Charsets.ISO_8859_1) != "8BIM") {
+                // Auffüllung am Ende ist erlaubt, wie bei IPTC.
+                if (allZero(pass, p, end)) return
+                bail(NotRemovableReason.STRUCTURE)
+            }
             val id = pass.u16(p + 4, end, big = true)
             val nameLength = pass.u8(p + 6, end)
             // Pascal-Name: Längenbyte plus Text, insgesamt auf gerade Länge gepolstert.
@@ -289,7 +305,7 @@ internal object JpegScrubber {
     }
 
     /** IPTC-IIM-Datensätze. Ortsfelder des Records 2 werden mit 0x20 überschrieben, Längen bleiben gleich. */
-    private fun iptc(
+    internal fun iptc(
         pass: ScrubPass,
         first: Long,
         end: Long,
@@ -355,8 +371,8 @@ internal object JpegScrubber {
     }
 
     /**
-     * Eingebettetes JPEG (Thumbnail in TIFF): wie das Hauptbild, aber das Anhängsel nach dem EOI wird innerhalb der
-     * eigenen Grenze geprüft. Nicht leere Bytes ergeben `trailing_data`, sie bleiben also nicht ungeprüft stehen.
+     * Eingebettetes JPEG (Thumbnail in TIFF): wie das Hauptbild. Was innerhalb der angegebenen Länge hinter dem EOI
+     * steht (Füllbytes mancher Kameras), wird mit Nullen überschrieben und bleibt so nicht ungeprüft stehen.
      */
     fun scrubEmbedded(
         pass: ScrubPass,
@@ -366,7 +382,7 @@ internal object JpegScrubber {
     ) {
         // Ein Vorschaubild ist nicht geschützt: Es liegt in Metadaten, die als Ganzes geleert werden dürfen.
         val afterEoi = scrubImage(pass, start, limit, depth, protectScan = false)
-        middleGap(pass, afterEoi, limit)
+        pass.blank(afterEoi, limit - afterEoi, 0x00, "thumbnail_padding")
     }
 
     /**
@@ -378,64 +394,33 @@ internal object JpegScrubber {
         pass: ScrubPass,
         from: Long,
         size: Long,
+        xmp: List<Pair<Long, Long>>,
     ): Long {
         var position = from
+        var videoSeen = false
         for ((start, end) in pass.claimed.sortedBy { it.first }) {
-            if (start > position) middleGap(pass, position, start)
+            if (start > position && middleGap(pass, position, start)) videoSeen = true
             position = maxOf(position, end)
         }
-        return tailEnd(pass, position, size)
+        return MotionPhoto.scrubTail(pass, position, size, xmp, videoSeen)
     }
 
     /**
      * Lücke zwischen zwei bekannten Teilen. Sie liegt mitten in der Datei und kann nicht abgeschnitten werden. Zulässig
-     * sind Nullbytes oder ein MP4 (`ftyp` an Offset 4). Anderes führt zu `trailing_data`.
+     * sind Nullbytes oder ein MP4 (`ftyp` an Offset 4). Anderes führt zu `trailing_data`. Liefert `true` bei einem MP4.
      */
     private fun middleGap(
         pass: ScrubPass,
         from: Long,
         to: Long,
-    ) {
-        if (from >= to) return
+    ): Boolean {
+        if (from >= to) return false
         if (from + 8 <= to && pass.startsWith(from + 4, to, ascii("ftyp"))) {
             BmffScrubber.scrubTop(pass, from, to)
-            return
+            return true
         }
         if (!allZero(pass, from, to)) bail(NotRemovableReason.TRAILING_DATA)
-    }
-
-    /**
-     * Ende des letzten bekannten Teils nach dem EOI. Ein angehängtes MP4 bleibt bis zu seinem logischen Ende, alles
-     * danach wird abgeschnitten. Ohne MP4 endet das Logische bei [from]: Der ganze Rest wird abgeschnitten.
-     */
-    private fun tailEnd(
-        pass: ScrubPass,
-        from: Long,
-        size: Long,
-    ): Long {
-        val video = motionVideoStart(pass, from, size) ?: return from
-        return BmffScrubber.scrubRegion(pass, video, size)
-    }
-
-    /**
-     * Start eines angehängten MP4. Google-Motion-Photo: `ftyp` direkt nach dem EOI (Offset 4). Samsung-artig: ein Kopf
-     * mit dem Marker `MotionPhoto_Data`, danach das MP4 (`ftyp` hinter dem Marker, Offset 4 vor `ftyp`). Sonst `null`.
-     */
-    private fun motionVideoStart(
-        pass: ScrubPass,
-        from: Long,
-        size: Long,
-    ): Long? {
-        if (from + 8 <= size && pass.startsWith(from + 4, size, ascii("ftyp"))) return from
-        val window = minOf(MOTION_HEADER_WINDOW.toLong(), size - from)
-        if (window < MIN_MOTION_HEADER) return null
-        val head = pass.bytes(from, window, size).toString(Charsets.ISO_8859_1)
-        val marker = head.indexOf(MOTION_MARKER)
-        if (marker < 0) return null
-        val afterMarker = marker + MOTION_MARKER.length
-        val ftyp = head.indexOf("ftyp", startIndex = afterMarker + 4)
-        if (ftyp < 0) return null
-        return from + ftyp - 4
+        return false
     }
 
     /** Prüft einen Bereich streamend auf Nullbytes. */

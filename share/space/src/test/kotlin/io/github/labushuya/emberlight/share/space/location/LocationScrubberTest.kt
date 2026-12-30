@@ -161,13 +161,12 @@ class LocationScrubberTest {
     }
 
     @Test
-    fun extendedXmpWithLocationIsNotRemovable() {
+    fun extendedXmpWithLocationIsCleaned() {
         val original = jpeg(app1ExtendedXmp(XMP_WITH_LOCATION))
 
-        val (result, out) = scrub(original, "image/jpeg")
+        val out = assertClean(original, "image/jpeg")
 
-        assertEquals(LocationScrubResult.NotRemovable(NotRemovableReason.EXTENDED_XMP), result)
-        assertArrayEquals(original, out)
+        assertEquals(original.size, out.size)
     }
 
     @Test

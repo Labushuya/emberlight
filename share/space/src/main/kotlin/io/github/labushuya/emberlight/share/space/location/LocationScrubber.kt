@@ -82,11 +82,18 @@ object LocationScrubber {
         base: ByteStore,
         format: DetectedFormat,
         streamedSha256: String,
+    ): LocationScrubResult = scrubStore(base, format.mimeType, streamedSha256)
+
+    /** Wie oben mit dem MIME-Typ, auch für eingebettete Inhalte ([EmbeddedData]), deren Hash niemand braucht. */
+    internal fun scrubStore(
+        base: ByteStore,
+        mimeType: String,
+        streamedSha256: String = "",
     ): LocationScrubResult {
         val plan = PlanStore(base)
         val verdict =
             try {
-                verify(plan, format, streamedSha256)
+                verify(plan, mimeType, streamedSha256)
             } catch (refused: Unremovable) {
                 Verdict.Refused(refused.reason)
             } catch (defect: RuntimeException) {
@@ -108,18 +115,34 @@ object LocationScrubber {
     /** Plan, Prüfdurchlauf und Byte-Scan über den geplanten Stand. Schreibt nichts. */
     private fun verify(
         plan: PlanStore,
-        format: DetectedFormat,
+        mimeType: String,
         streamedSha256: String,
     ): Verdict {
         val pass = ScrubPass(plan, mutate = true)
-        dispatch(pass, format.mimeType)
+        dispatch(pass, mimeType)
         // Allgemeine Sicherung: Bild- und Tondaten bleiben unverändert. Lieber ablehnen als zerstören.
         if (plan.touches(pass.protected)) return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)
         val check = ScrubPass(plan, mutate = false)
-        dispatch(check, format.mimeType)
+        dispatch(check, mimeType)
         if (check.findings.isNotEmpty()) return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)
+        val verdict = scan(plan, mimeType, streamedSha256)
+        // Verwaiste Kopien von Metadaten in `mdat` eines Videos: Die unbenutzte Lücke leeren und erneut prüfen.
+        val repaired =
+            verdict is Verdict.Refused &&
+                mimeType in VIDEO_MIME_TYPES &&
+                BmffOrphans.blank(ScrubPass(plan, mutate = true)) &&
+                !plan.touches(pass.protected)
+        return if (repaired) scan(plan, mimeType, streamedSha256) else verdict
+    }
+
+    /** Strenge Gegenprobe, Byte-Scan und Hash über den geplanten Stand. */
+    private fun scan(
+        plan: PlanStore,
+        mimeType: String,
+        streamedSha256: String,
+    ): Verdict {
         // Strenge Gegenprobe über den Rohstrom, unabhängig von den Walkern (ADR 0015, Nachkontrolle, fail closed).
-        val tiffContiguous = format.mimeType in TIFF_CONTIGUOUS_MIME_TYPES
+        val tiffContiguous = mimeType in TIFF_CONTIGUOUS_MIME_TYPES
         if (StrictLocationProbe.findings(plan, scanTiff = tiffContiguous).isNotEmpty()) {
             return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)
         }
@@ -147,13 +170,15 @@ object LocationScrubber {
             "image/png" -> PngScrubber.scrubFile(pass)
             "image/webp" -> WebpScrubber.scrubFile(pass)
             "image/gif" -> GifScrubber.scrubFile(pass)
-            "video/mp4", "video/quicktime", "video/3gpp" -> BmffScrubber.scrubFile(pass)
+            in VIDEO_MIME_TYPES -> BmffScrubber.scrubFile(pass)
             "image/heic", "image/heif", "image/avif" -> HeifScrubber.scrubFile(pass)
             else -> bail(NotRemovableReason.UNSUPPORTED)
         }
     }
 
     private const val SHA_256 = "SHA-256"
+
+    private val VIDEO_MIME_TYPES = setOf("video/mp4", "video/quicktime", "video/3gpp")
 
     /** Formate, in denen ein TIFF am Stück im Strom liegt. Dort sucht die strenge Gegenprobe nach TIFF-Headern. */
     internal val TIFF_CONTIGUOUS_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")

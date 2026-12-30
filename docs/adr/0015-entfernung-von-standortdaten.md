@@ -342,6 +342,47 @@ Verifikation: `BinaryLocationScrubTest` (28 Fälle), `LocationScrubberTest`, `Pl
 
 Weitere offene Punkte: Ortsnamen in einem Standard-Namespace ohne Präfix werden nicht erkannt. JPEG-Segmente `APP2` außer ICC und MPF werden wie bisher genullt, auch Metadaten zu Gain-Maps nach ISO 21496-1. Geräteprüfungen mit echten Aufnahmen stehen aus.
 
+## Nachtrag: Befunde aus echten Dateien
+
+Anlass: Ein Lauf über 569 öffentliche Dateien und die ExifTool-Muster (Stand `44e3226`). Wo dieser Nachtrag älteren Abschnitten widerspricht, gilt er. Die strenge Nachkontrolle ist nicht gelockert.
+
+**Motion Photo.** Alles hinter dem letzten Bild wird in dieser Reihenfolge eingeordnet:
+
+1. Samsung: Ist der SEF-Trailer (`SEFH`-Verzeichnis, `SEFT` am Ende) in sich stimmig und enthält er einen Block `MotionPhoto_Data` mit gültigem MP4, bleibt der ganze Trailer. Das MP4 wird bereinigt, die Nutzdaten aller anderen Blöcke (auch `MCC_Data`) werden genullt. Verzeichnis, Namen und Längen bleiben. Das gilt statt „alles danach wird abgeschnitten“.
+2. `ftyp` direkt hinter dem Bild oder kurz hinter dem Marker `MotionPhoto_Data`: wie bisher.
+3. Pixel mit Debug-Daten vor dem Video: Die Lage kommt aus `MicroVideoOffset` bzw. der `Length` des Video-Eintrags im Container-Verzeichnis, gezählt vom Dateiende. Die Bytes davor werden genullt. Nennen die Angaben verschiedene Werte oder steht dort kein gültiges MP4, gilt Punkt 4.
+4. Nur das Foto bleibt. `MotionPhoto` und `MicroVideo` werden auf `0` gesetzt, Offset und Videolänge auf Nullen, damit nichts ins Leere zeigt.
+
+Damit ist der offene Punkt 8 (XMP-Verweise nicht ausgewertet) erledigt.
+
+**Extended XMP.** Alle Segmente eines Bilds werden je GUID zusammengesetzt. Jedes Paket muss lückenlos, ohne Überlappung und mit gleicher Gesamtlänge in allen Blöcken vorliegen, sonst `structure`. Fundstellen werden auch über Segmentgrenzen geleert. Nach einer Änderung wird der GUID (MD5 des Pakets) in den Blöcken und im Haupt-XMP in gleicher Länge neu geschrieben. Der Byte-Scan sieht keine Treffer über Segmentgrenzen, deshalb wird das Paket zusätzlich als Ganzes durchsucht. Base64-Inhalte (etwa Cardboard: rechtes Bild und Ton) werden dekodiert und behandelt, siehe „Eingebettete Dateien im XMP“. Die Grenze von 4 MiB gilt für alle Pakete eines Bilds zusammen und bleibt: Die größte bekannte Cardboard-Datei liegt bei 2,9 MB, der Scanner hält das Paket doppelt im Speicher. `extended_xmp` bedeutet nicht mehr „Standort im Extended XMP“, sondern nur noch „eingebetteter Inhalt, der sich nicht sicher bereinigen lässt“.
+
+**Eingebettete Dateien im XMP** (Haupt-XMP und Extended XMP eines JPEG). Jede Base64-Folge ab 64 Zeichen wird dekodiert. Die frühere Prüfung sah binären Standort wie eine `loci`-Box in eingebettetem Ton nicht. Jetzt gilt:
+- Bild oder Video, erkannt an den ersten Bytes: die Bereinigung für das Format samt Nachkontrolle. Das Ergebnis wird mit gleicher Länge zurückgeschrieben. Höchstens 64 solche Inhalte je Datei.
+- Pixel-Aufnahmedaten (`HDRP`, etwa `GCamera:hdrp_makernote`): verschlüsselt und gepackt, also nicht prüfbar. Sie werden wie die Exif-MakerNote geleert.
+- Nur Nullbytes (leere Tiefenmaske): bleibt.
+- Sonst Ablehnung mit `extended_xmp`, wenn die Gegenprobe Standort findet oder der Inhalt eine nicht prüfbare Datei sein kann: Eigenschaft `…:Data` oder `…:Confidence`, gzip, ZIP, ID3, TIFF oder mindestens 4096 Bytes. Kürzere Folgen (Kennungen, Tabellen) bleiben.
+
+XMP in anderen Formaten (PNG, WebP, GIF, HEIF, MP4) wird weiterhin nicht auf eingebettete Dateien untersucht.
+
+**Verwaiste Daten in `mdat`.** Findet die Nachkontrolle bei einem Video Koordinaten, wird geprüft, ob sie in einem Bereich von `mdat` liegen, auf den keine Sample-Tabelle verweist. Dann wird die ganze Lücke um den Fund genullt und erneut geprüft. Bedingungen: genau ein `moov`, keine Fragmente, kein Top-Level-`meta`, kein `iloc`, `saio`, `stz2`, `mvex` oder `cmov`, jede Spur mit lesbaren und widerspruchsfreien Tabellen, keine Tonspur mit fester Sample-Größe (bei QuickTime nennt sie nicht die wahre Länge), alle Chunks in `mdat`, höchstens 64 Funde, Lücke höchstens 8 MiB. Sonst bleibt es bei `verification_failed`. Damit ist das Restrisiko 1 aus Nachtrag 3.6d für Koordinaten als Text verkleinert.
+
+**Vorschaubild.** Bytes innerhalb der angegebenen Thumbnail-Länge hinter dessen EOI werden genullt. Das ersetzt `trailing_data` aus Festlegung 8 für diesen Fall.
+
+**Defekter IFD-Zeiger.** Zeigt der Verweis auf ein weiteres IFD außerhalb des TIFF-Blocks, wird er auf 0 gesetzt. Die Zeiger auf das erste IFD, das Exif- und das GPS-IFD bleiben streng.
+
+**Metadaten in TIFF.** Die Tags `0x02BC` (XMP), `0x83BB` (IPTC) und `0x8649` (Photoshop) gehen durch dieselben Prüfungen wie im JPEG. Ein nicht lesbarer Block wird ganz geleert.
+
+**Marken.** `XAVC`, `MSNV`, `nvr1`, `M4V `, `iso5` und `iso6` gelten als MP4. `iso5` und `iso6` sind meist fragmentiert. Dafür gelten die bestehenden Regeln für Fragmente: Bild- und Tondaten werden nicht angefasst, Datenspuren führen zu `metadata_track`. `avis` bleibt außen vor.
+
+**Bekannte Grenzen, die bleiben:**
+
+- Sony-XAVC-Videos mit Top-Level-`meta` werden als `unsupported` abgelehnt (Einwilligung möglich).
+- TIFF-Blöcke alter Sony-Camcorder und der Nikon D1X mit Verweisen außerhalb des Blocks bleiben `structure`.
+- Base64-Inhalte werden geprüft, aber nicht bereinigt. Komprimierte Daten darin (etwa PNG-Text) werden nicht entpackt.
+- Die Video-Angabe im XMP wird nur im JPEG ausgewertet, nicht im Extended XMP.
+- Ein iPhone- oder Kameravideo mit unkomprimiertem Ton und verwaisten Koordinaten bleibt abgelehnt.
+
 ## Quellen
 
 Quellenstand laut Recherche vom 19.10.2026, nicht in dieser Umsetzung erneut gelesen:
