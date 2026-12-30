@@ -25,6 +25,7 @@ import io.github.labushuya.emberlight.share.client.UploadSource
 import io.github.labushuya.emberlight.share.client.WifiEvent
 import io.github.labushuya.emberlight.share.client.WifiSecurity
 import io.github.labushuya.emberlight.share.server.TlsTestIdentity.fingerprint
+import io.github.labushuya.emberlight.share.space.ChunkedUploads
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.Role
 import io.github.labushuya.emberlight.share.space.SpaceEntity
@@ -665,6 +666,82 @@ class GuestSessionServerTest {
         assertTrue(target.committed)
         assertEquals(sha256(bytes), sha256(target.bytes.toByteArray()))
         assertEquals(0, target.discarded)
+    }
+
+    /** Lässt alle Teilstände beim Gastgeber verfallen und räumt sie so weg wie der laufende Server. */
+    private fun expirePartials() {
+        fun partials() = folder.root.walk().filter { it.name.startsWith("upload-") }.toList()
+        runBlocking {
+            withTimeout(10_000) {
+                // Solange noch eine Anfrage an einem Teilstand hängt, lässt das Aufräumen ihn stehen.
+                while (partials().isNotEmpty()) {
+                    val before = System.currentTimeMillis() - ChunkedUploads.TTL_MILLIS - 60_000
+                    partials().forEach { it.setLastModified(before) }
+                    access.vault.chunked.sweep()
+                    delay(20)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anUploadWhosePartialExpiredWhileTheGuestWasAwayStartsOverAndArrivesOnce() {
+        admitted()
+        val bytes = mp4(10 * MIB)
+        val expired = AtomicBoolean(false)
+
+        onTransfers {
+            upload(
+                listOf(
+                    source(bytes, atByte = 6 * MIB) {
+                        wifi.enabled.value = false
+                        wifi.emit(WifiEvent.Lost)
+                        await { it is GuestState.Reconnecting }
+                        expirePartials()
+                        expired.set(true)
+                        wifi.enabled.value = true
+                    },
+                ),
+            )
+        }
+
+        val done = awaitTransfers { list -> list.any { it.status == TransferStatus.DONE } }.single()
+        assertTrue(expired.get())
+        assertFalse(done.duplicate)
+        assertEquals(bytes.size.toLong(), done.done)
+        val content = content()
+        assertEquals(1, runBlocking { content.media().items.size })
+        val back = ByteArrayOutputStream().also { runBlocking { content.download(done.mediaId!!, it) } }
+        assertEquals(sha256(bytes), sha256(back.toByteArray()))
+    }
+
+    @Test
+    fun aConsentAfterTheHeldUploadExpiredSendsAgain() {
+        admitted()
+        onTransfers { upload(listOf(source(MediaFixtures.unremovableHeic(), "foto.heic"))) }
+        val refused = finished().single()
+        assertEquals(TransferProblem.LOCATION, refused.problem)
+        expirePartials()
+
+        onTransfers { retry(refused.id, keepLocation = true) }
+
+        awaitTransfers { it.single().status == TransferStatus.DONE }
+        assertEquals(1, runBlocking { content().media().items.size })
+    }
+
+    @Test
+    fun theAnnouncedSizeIsTheOneAfterCleaningAndTheDownloadCompletes() {
+        admitted()
+        val clean = MediaFixtures.jpeg(5_000)
+        // Ein Anhang hinter dem Bildende wird beim Bereinigen abgeschnitten (ADR 0015).
+        val item = uploaded(clean + ByteArray(3_000) { 7 }, "foto.jpg")
+        assertEquals(clean.size.toLong(), item.size)
+        val target = MemoryTarget()
+
+        onTransfers { download(listOf(item to target)) }
+
+        assertEquals(TransferStatus.DONE, finished().single().status)
+        assertEquals(sha256(clean), sha256(target.bytes.toByteArray()))
     }
 
     @Test
