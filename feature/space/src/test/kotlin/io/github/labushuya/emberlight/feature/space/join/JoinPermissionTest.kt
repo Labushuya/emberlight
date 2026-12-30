@@ -80,7 +80,9 @@ class JoinPermissionTest {
                 override val activityResultRegistry = registry
             }
         composeRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { EmberlightTheme(content = content) }
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides owner,
+            ) { EmberlightTheme(content = content) }
         }
     }
 
