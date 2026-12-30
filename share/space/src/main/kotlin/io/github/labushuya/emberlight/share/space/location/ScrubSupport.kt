@@ -535,6 +535,31 @@ internal object LocationText {
         length: Int,
     ): Boolean = LocationCandidates.find(bytes, length, iso6709, gpsProperty, needsDigitInGroup = true)
 
+    /**
+     * Stellen der Treffer im Bereich [start, end) als absolute Positionen, höchstens [max] plus einen (mehr heißt: zu
+     * viele). Die Muster sind dieselben wie in [containsIn].
+     */
+    fun hits(
+        store: ByteStore,
+        start: Long,
+        end: Long,
+        max: Int,
+    ): List<LongRange> {
+        val found = LinkedHashSet<LongRange>()
+        var pos = start
+        while (pos < end && found.size <= max) {
+            val count = minOf(WINDOW.toLong(), end - pos).toInt()
+            val text = store.read(pos, count).toString(Charsets.ISO_8859_1)
+            val named = gpsProperty.findAll(text).filter { match -> match.groupValues[1].any { it.isDigit() } }
+            for (match in (iso6709.findAll(text) + named).take(max + 1)) {
+                found.add(pos + match.range.first..pos + match.range.last)
+            }
+            if (pos + count >= end) break
+            pos += WINDOW - OVERLAP
+        }
+        return found.toList()
+    }
+
     /** Prüft den Bereich [start, end) des Speichers in Fenstern. */
     fun containsIn(
         store: ByteStore,

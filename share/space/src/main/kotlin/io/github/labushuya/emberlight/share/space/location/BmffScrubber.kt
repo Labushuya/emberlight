@@ -373,13 +373,13 @@ internal object BmffScrubber {
         return LongArray(count.toInt()) { beUint(table, 4 * it) }
     }
 
-    private fun beUint(
+    internal fun beUint(
         bytes: ByteArray,
         at: Int,
     ): Long = (0 until 4).fold(0L) { value, i -> (value shl 8) or (bytes[at + i].toLong() and 0xFF) }
 
     /** `stco` (32 Bit) oder `co64` (64 Bit): Anzahl der Chunks, dann ihre absoluten Dateioffsets. */
-    private fun chunkOffsets(
+    internal fun chunkOffsets(
         pass: ScrubPass,
         box: Box,
     ): LongArray {
@@ -400,7 +400,7 @@ internal object BmffScrubber {
     }
 
     /** `stsc`: Anzahl, dann je Eintrag der erste Chunk und die Samples je Chunk (Paare aus zwei Zahlen). */
-    private fun sampleToChunk(
+    internal fun sampleToChunk(
         pass: ScrubPass,
         box: Box,
     ): List<LongArray> {

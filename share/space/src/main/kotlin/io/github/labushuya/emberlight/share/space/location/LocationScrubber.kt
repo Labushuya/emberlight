@@ -118,6 +118,22 @@ object LocationScrubber {
         val check = ScrubPass(plan, mutate = false)
         dispatch(check, format.mimeType)
         if (check.findings.isNotEmpty()) return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)
+        val verdict = scan(plan, format, streamedSha256)
+        // Verwaiste Kopien von Metadaten in `mdat` eines Videos: Die unbenutzte Lücke leeren und erneut prüfen.
+        val repaired =
+            verdict is Verdict.Refused &&
+                format.mimeType in VIDEO_MIME_TYPES &&
+                BmffOrphans.blank(ScrubPass(plan, mutate = true)) &&
+                !plan.touches(pass.protected)
+        return if (repaired) scan(plan, format, streamedSha256) else verdict
+    }
+
+    /** Strenge Gegenprobe, Byte-Scan und Hash über den geplanten Stand. */
+    private fun scan(
+        plan: PlanStore,
+        format: DetectedFormat,
+        streamedSha256: String,
+    ): Verdict {
         // Strenge Gegenprobe über den Rohstrom, unabhängig von den Walkern (ADR 0015, Nachkontrolle, fail closed).
         val tiffContiguous = format.mimeType in TIFF_CONTIGUOUS_MIME_TYPES
         if (StrictLocationProbe.findings(plan, scanTiff = tiffContiguous).isNotEmpty()) {
@@ -147,13 +163,15 @@ object LocationScrubber {
             "image/png" -> PngScrubber.scrubFile(pass)
             "image/webp" -> WebpScrubber.scrubFile(pass)
             "image/gif" -> GifScrubber.scrubFile(pass)
-            "video/mp4", "video/quicktime", "video/3gpp" -> BmffScrubber.scrubFile(pass)
+            in VIDEO_MIME_TYPES -> BmffScrubber.scrubFile(pass)
             "image/heic", "image/heif", "image/avif" -> HeifScrubber.scrubFile(pass)
             else -> bail(NotRemovableReason.UNSUPPORTED)
         }
     }
 
     private const val SHA_256 = "SHA-256"
+
+    private val VIDEO_MIME_TYPES = setOf("video/mp4", "video/quicktime", "video/3gpp")
 
     /** Formate, in denen ein TIFF am Stück im Strom liegt. Dort sucht die strenge Gegenprobe nach TIFF-Headern. */
     internal val TIFF_CONTIGUOUS_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
