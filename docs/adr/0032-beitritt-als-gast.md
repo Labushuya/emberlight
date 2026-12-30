@@ -25,3 +25,10 @@ Stand: 29.12.2026. Baut auf [ADR 0023](0023-qr-format-v2.md), [ADR 0029](0029-tl
 - Ohne Vordergrunddienst beendet Android die Verbindung, wenn es den Prozess beendet. Paket 3b bringt den Dienst für Uploads.
 - Ändert sich das Ende durch Verlängern, während der Gast nicht verbunden ist, verfällt sein Zugang zum alten Ende und er braucht eine neue Zulassung.
 - Endet der Space, während die Gast-Ansicht nicht sichtbar ist, meldet der Gast beim nächsten Blick eine verlorene Verbindung statt „beendet“.
+
+## Nachtrag 30.12.2026: Berechtigungen nicht wiederholt erfragen
+
+Im Gerätetest kam die Kamera-Frage nach „Abbrechen“ erneut, weil der Stand „schon gefragt“ in der Scanner-Ansicht lag
+und mit jedem Seitenwechsel verloren ging. Er gehört jetzt zum geöffneten Beitritts-Bildschirm: höchstens eine
+automatische Frage je Öffnen, danach der Hinweis mit „Kamera erlauben“ und, nach einer Ablehnung, „Einstellungen
+öffnen“.

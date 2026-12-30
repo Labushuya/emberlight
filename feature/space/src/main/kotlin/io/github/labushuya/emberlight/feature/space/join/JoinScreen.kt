@@ -113,6 +113,10 @@ internal fun JoinScreen(
             pending = null
             if (granted && waiting != null) viewModel.join(waiting.first, waiting.second)
         }
+    // Der Stand der Kamera-Frage gehört zu diesem Öffnen des Scanners. Im [CameraStep] ginge er bei jedem Wechsel
+    // der Seite verloren, etwa nach „Abbrechen“, und die Frage käme erneut.
+    var cameraAsked by rememberSaveable { mutableStateOf(false) }
+    var cameraDenied by rememberSaveable { mutableStateOf(false) }
     val actions =
         JoinActions(
             onJoin = { invitation, name ->
@@ -165,7 +169,15 @@ internal fun JoinScreen(
             sdk = Build.VERSION.SDK_INT,
             initialName = viewModel.lastName,
             localNetworkDenied = localNetworkDenied,
-            scanner = { CameraStep(onResult = viewModel::scanned) },
+            scanner = {
+                CameraStep(
+                    asked = cameraAsked,
+                    denied = cameraDenied,
+                    onAsked = { cameraAsked = true },
+                    onAnswer = { cameraDenied = !it },
+                    onResult = viewModel::scanned,
+                )
+            },
             modifier = Modifier.padding(padding),
         )
     }
@@ -176,24 +188,31 @@ private fun needsLocalNetwork(context: Context): Boolean =
     Build.VERSION.SDK_INT >= SDK_LOCAL_NETWORK &&
         ContextCompat.checkSelfPermission(context, LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
 
-/** Kamera-Berechtigung erst hier, beim Scannen. */
+/**
+ * Kamera-Berechtigung erst hier, beim Scannen. Von selbst wird nur einmal gefragt ([asked]), danach steht der Hinweis
+ * mit den Knöpfen da.
+ */
 @Composable
-private fun CameraStep(onResult: (String) -> Unit) {
+private fun CameraStep(
+    asked: Boolean,
+    denied: Boolean,
+    onAsked: () -> Unit,
+    onAnswer: (Boolean) -> Unit,
+    onResult: (String) -> Unit,
+) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(cameraGranted(context)) }
-    var denied by rememberSaveable { mutableStateOf(false) }
-    var asked by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             granted = it
-            denied = !it
+            onAnswer(it)
         }
     // Nach der Rückkehr aus den Einstellungen neu prüfen.
     LifecycleResumeEffect(Unit) {
         granted = cameraGranted(context)
         if (!granted && !asked) {
-            asked = true
+            onAsked()
             permission.launch(Manifest.permission.CAMERA)
         }
         onPauseOrDispose {}
