@@ -44,6 +44,12 @@ class GuestDownloads internal constructor(
         (sink as? MediaStoreExportSink)?.removeAbandonedCopies()
     }
 
+    /** Alle Kopien, die es in der Galerie noch gibt, auch aus früheren Spaces. */
+    fun recorded(): List<Uri> =
+        ledger.all.keys
+            .filterNot { it.startsWith("folder/") }
+            .mapNotNull { key -> savedUri(key.substringBefore('/'), key.substringAfter('/')) }
+
     fun isDownloaded(
         spaceId: String,
         mediaId: String,

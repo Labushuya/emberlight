@@ -83,6 +83,16 @@ class DebugGuestReceiverTest {
     }
 
     @Test
+    fun aHostUploadWithoutARunningSpaceSaysSo() {
+        assertEquals("aus", ordered(DebugGuestReceiver.ACTION_HOST_UPLOAD))
+    }
+
+    @Test
+    fun withoutDownloadsTheListIsEmpty() {
+        assertEquals("", ordered(DebugGuestReceiver.ACTION_DOWNLOADS))
+    }
+
+    @Test
     fun anUploadOfAnUnknownKindSaysSo() {
         assertEquals("unbekannte-art", ordered(DebugGuestReceiver.ACTION_UPLOAD))
     }

@@ -7,10 +7,16 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.graphics.createBitmap
 import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
+import io.github.labushuya.emberlight.feature.space.upload.HostUploadPort
+import io.github.labushuya.emberlight.feature.space.upload.PickedUploadOutcome
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.UploadSource
+import io.github.labushuya.emberlight.share.space.IngestResult
+import io.github.labushuya.emberlight.share.space.SpaceId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,22 +49,63 @@ internal class DebugGuestMedia(
         kind: String,
         kib: Int,
     ): String {
-        val file =
-            withContext(Dispatchers.IO) {
-                directory.mkdirs()
-                val name = PREFIX + System.currentTimeMillis()
-                when (kind) {
-                    "image" -> File(directory, "$name.jpg").also(::writeImage)
-                    "clip" -> File(directory, "$name.mp4").also(::writeClip)
-                    "video" -> File(directory, "$name.mp4").also { writeBox(it, kib) }
-                    else -> null
-                }
-            } ?: return "unbekannte-art"
+        val file = create(kind, kib) ?: return "unbekannte-art"
         val crc = CRC32().apply { update(file.name.toByteArray()) }.value
         val fingerprint = "%08x-%08x".format(crc, file.length() and 0xffffffffL)
         runtime.transfers.upload(listOf(UploadSource(file.name, file.length(), fingerprint) { file.inputStream() }))
         return "gestartet ${file.name} ${file.length()}"
     }
+
+    /** Stellt ein Testmedium als Gastgeber in den Space, mit denselben Prüfungen wie die Auswahl in der App. */
+    suspend fun uploadAsHost(
+        kind: String,
+        kib: Int,
+        port: HostUploadPort,
+        spaceId: SpaceId,
+    ): String {
+        if (!port.canUpload(spaceId)) return "aus"
+        val file = create(kind, kib) ?: return "unbekannte-art"
+        val outcome = port.upload(spaceId, Uri.fromFile(file).toString(), keepLocation = false) {}
+        val result =
+            when ((outcome as? PickedUploadOutcome.Ingested)?.result) {
+                is IngestResult.Created -> "im-space"
+                is IngestResult.Duplicate -> "vorhanden"
+                null -> "unlesbar"
+                else -> "abgelehnt"
+            }
+        return "$result ${file.name} ${file.length()}"
+    }
+
+    /** Je Zeile `eintrag<TAB>zielpfad<TAB>sha256`, nur Testmedien. Auch nach dem Verlassen des Space. */
+    suspend fun downloads(): String =
+        withContext(Dispatchers.IO) {
+            val columns = arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME)
+            runtime.downloads
+                .recorded()
+                .mapNotNull { uri ->
+                    val path =
+                        context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+                            val name = if (cursor.moveToFirst()) cursor.getString(1).orEmpty() else ""
+                            if (name.startsWith(PREFIX)) cursor.getString(0).orEmpty() + name else null
+                        } ?: return@mapNotNull null
+                    context.contentResolver.openInputStream(uri)?.let { "$uri\t$path\t${sha256(it)}" }
+                }.joinToString("\n")
+        }
+
+    private suspend fun create(
+        kind: String,
+        kib: Int,
+    ): File? =
+        withContext(Dispatchers.IO) {
+            directory.mkdirs()
+            val name = PREFIX + System.currentTimeMillis()
+            when (kind) {
+                "image" -> File(directory, "$name.jpg").also(::writeImage)
+                "clip" -> File(directory, "$name.mp4").also(::writeClip)
+                "video" -> File(directory, "$name.mp4").also { writeBox(it, kib) }
+                else -> null
+            }
+        }
 
     /** Lädt alle Testmedien des Space herunter. */
     suspend fun download(): String {
