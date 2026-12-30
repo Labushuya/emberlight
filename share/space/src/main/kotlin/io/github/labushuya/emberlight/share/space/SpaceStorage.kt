@@ -93,7 +93,9 @@ class SpaceStorage(
             try {
                 candidate.toRealPath()
             } catch (gone: NoSuchFileException) {
-                if (Files.isSymbolicLink(candidate)) throw UnsafeStoragePathException("Symlink im Space-Speicher abgewiesen.")
+                if (Files.isSymbolicLink(candidate)) {
+                    throw UnsafeStoragePathException("Symlink im Space-Speicher abgewiesen.")
+                }
                 return
             }
         if (real.parent != realParent) throw UnsafeStoragePathException("Ziel liegt außerhalb des Space-Speichers.")
