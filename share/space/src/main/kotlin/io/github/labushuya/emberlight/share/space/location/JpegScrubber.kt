@@ -333,6 +333,7 @@ internal object JpegScrubber {
         val index = entries.firstOrNull { it.tag == MPF_INDEX_TAG } ?: return
         val (table, tableSize) = TiffScrubber.valueRange(pass, base, end, big, index)
         val images = tableSize / MP_ENTRY_SIZE
+        val ranges = ArrayList<Pair<Long, Long>>()
         for (i in 1 until images) {
             pass.count("mpf_images")
             val entry = table + i * MP_ENTRY_SIZE
@@ -341,8 +342,15 @@ internal object JpegScrubber {
             if (offset == 0L) bail(NotRemovableReason.STRUCTURE)
             val start = base + offset
             pass.bounds(start, size, pass.store.length)
-            val end = scrubImage(pass, start, start + size, depth + 1)
-            pass.claimed.add(start to end)
+            ranges.add(start to start + size)
+        }
+        // Gleiche oder überlappende Bereiche gibt es in echten Dateien nicht. Sie würden dasselbe Bild vielfach prüfen.
+        val sorted = ranges.sortedBy { it.first }
+        if (sorted.zipWithNext().any { (first, next) -> next.first < first.second }) {
+            bail(NotRemovableReason.STRUCTURE)
+        }
+        for ((start, limit) in ranges) {
+            pass.claimed.add(start to scrubImage(pass, start, limit, depth + 1))
         }
     }
 
