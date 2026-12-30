@@ -65,7 +65,7 @@ internal object XmpScrubber {
     ) {
         val size = end - start
         if (size <= 0) return
-        if (size > ScrubLimits.MAX_TEXT) bail(NotRemovableReason.STRUCTURE)
+        if (size > ScrubLimits.MAX_XMP) bail(NotRemovableReason.STRUCTURE)
         val bytes = pass.bytes(start, size, end)
         for (span in locationSpans(bytes)) {
             pass.blank(start + span.start, (span.end - span.start).toLong(), 0x20, "xmp_location")
@@ -74,6 +74,7 @@ internal object XmpScrubber {
 
     /** Stellen mit Standort-Eigenschaften im Text [bytes]. Sich überlappende Stellen werden zusammengefasst. */
     internal fun locationSpans(bytes: ByteArray): List<Span> {
+        if (bytes.size > ScrubLimits.MAX_XMP) bail(NotRemovableReason.STRUCTURE)
         val xml = String(bytes, Charsets.ISO_8859_1)
         val tags = tokenize(xml)
         val prefixes = namespaces(xml)
@@ -158,7 +159,12 @@ internal object XmpScrubber {
     private fun tokenize(xml: String): List<Tag> {
         val tags = ArrayList<Tag>()
         var index = 0
+        var nodes = 0
+        var counted = 0
         while (true) {
+            // Tags und Attribute belegen Speicher, deshalb ist ihre Zahl begrenzt.
+            while (counted < tags.size) nodes += 1 + tags[counted++].attributes.size
+            if (nodes > ScrubLimits.MAX_XMP_NODES) bail(NotRemovableReason.STRUCTURE)
             val lt = xml.indexOf('<', index)
             if (lt < 0) break
             index =

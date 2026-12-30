@@ -51,6 +51,13 @@ internal object ScrubLimits {
     const val MAX_READ = 16 * 1024 * 1024
     const val MAX_TEXT = 8 * 1024 * 1024
 
+    /**
+     * Größtes XMP-Paket und höchste Zahl an Tags und Attributen darin. Der Scanner hält sie im Speicher; darüber gilt
+     * die Datei als `structure`.
+     */
+    const val MAX_XMP = 4 * 1024 * 1024
+    const val MAX_XMP_NODES = 100_000
+
     /** TIFF-Köpfe je Datei, die die strenge Gegenprobe liest. Echte Aufnahmen haben wenige. */
     const val MAX_TIFF_HEADERS = 64
 }

@@ -2,10 +2,13 @@ package io.github.labushuya.emberlight.share.space.location
 
 import io.github.labushuya.emberlight.share.space.DetectedFormat
 import io.github.labushuya.emberlight.share.space.MediaKind
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures.app1Xmp
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.ascii
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.concat
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.jpeg
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.le32
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures.png
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures.pngChunk
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.segment
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -51,5 +54,25 @@ class ScrubLimitsTest {
     @Test
     fun aHandfulOfTiffHeadersIsAccepted() {
         assertTrue(scrub(jpegWithTiffHeaders(32)) is LocationScrubResult.Clean)
+    }
+
+    @Test
+    fun xmpWithVeryManyTagsIsRefused() {
+        val xmp = "<a/>".repeat(100_001)
+        val chunk = pngChunk("iTXt", LocationFixtures.itxtXmp(xmp))
+        assertEquals(refused, scrub(png(chunk), "image/png"))
+    }
+
+    @Test
+    fun veryLargeXmpIsRefused() {
+        val xmp = "<a>" + " ".repeat(4 * 1024 * 1024) + "</a>"
+        val chunk = pngChunk("iTXt", LocationFixtures.itxtXmp(xmp))
+        assertEquals(refused, scrub(png(chunk), "image/png"))
+    }
+
+    @Test
+    fun ordinaryXmpOfSomeSizeIsAccepted() {
+        val xmp = "<a>" + "<b>x</b>".repeat(5_000) + "</a>"
+        assertTrue(scrub(jpeg(app1Xmp(xmp))) is LocationScrubResult.Clean)
     }
 }
