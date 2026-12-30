@@ -116,11 +116,10 @@ class SpaceStorage(
      * Löscht Einträge des Space-Verzeichnisses, deren Name nicht in [keep] steht. Titelbilder ([COVER_PREFIX]) bleiben
      * unberührt, sie verwaltet [deleteCoversExcept]. Liefert die Anzahl der gelöschten Einträge.
      */
-    fun deleteUnlisted(keep: Set<String>): Int {
-        return namesIn(directory)
+    fun deleteUnlisted(keep: Set<String>): Int =
+        namesIn(directory)
             .filter { it !in keep && !it.startsWith(COVER_PREFIX) && it != PREVIEW_DIR }
             .count { name -> Files.deleteIfExists(directory.resolve(name)) }
-    }
 
     /**
      * Pfad einer Vorschau (`previews/<sha256>-<longEdge>.jpg`, ADR 0019). Legt den Unterordner bei Bedarf an. [sha256Hex]
