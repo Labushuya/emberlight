@@ -31,3 +31,9 @@ Keine neuen Abhängigkeiten. Im Manifest von `feature:space` stehen `FOREGROUND_
 - Die Medienliste führt jede Kennung nur einmal. Eine Seite ohne Neues beendet das Blättern.
 - Meldungen mit Space-Namen (Gast und Gastgeber) sind vertraulich und haben eine neutrale öffentliche Fassung. Sie wirkt, wenn das Gerät vertrauliche Inhalte auf dem Sperrbildschirm verbirgt.
 - Offen: Der Zwischenspeicher der Vorschauen hat keine Gesamtgrenze über alle Medien.
+
+## Nachtrag 30.12.2026: Benachrichtigungs-Frage
+
+Der Gast wird ab Android 13 höchstens einmal von selbst nach Benachrichtigungen gefragt. Der Vermerk liegt dauerhaft im
+selben Speicher wie beim Gastgeber (`SetupStore`), eine Frage des Gastgebers zählt also mit. Beitritt und Übertragungen
+laufen ohne die Erlaubnis.
