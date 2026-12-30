@@ -26,6 +26,12 @@ interface GuestContent {
         length: Long? = null,
     ): Long
 
+    /**
+     * Zieht ein selbst geteiltes Medium aus dem Space zurück. Ein fremdes lehnt der Gastgeber mit `403` ab. Ist es schon
+     * weg, ist das kein Fehler.
+     */
+    suspend fun remove(id: String)
+
     /** Blockierend, für den Videoplayer: liest [id] ab [offset]. Nie auf dem Haupt-Thread aufrufen. */
     fun openMedia(
         id: String,

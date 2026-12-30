@@ -114,6 +114,13 @@ internal class DebugGuestMedia(
         return "gestartet ${items.size - present}, vorhanden $present"
     }
 
+    /** Zieht die selbst hochgeladenen Testmedien wieder zurück, nie andere Medien. */
+    suspend fun removeOwn(): String {
+        val own = testMedia()?.filter { it.mine } ?: return "nicht-im-space"
+        val gone = runtime.remove(own).size
+        return "entfernt $gone, fehlgeschlagen ${own.size - gone}"
+    }
+
     /** Je Zeile `quelle|galerie name sha256`. */
     suspend fun checksums(): String {
         val items = testMedia().orEmpty()

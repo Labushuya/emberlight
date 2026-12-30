@@ -69,7 +69,7 @@ To be honest: guests see the pictures and can save and pass on anything they see
 ## How it works
 
 1. **Create a space** on the host's phone: name, lifetime, storage limit.
-2. **Start the space.** The phone opens its own hotspot without internet, starts a server on it and shows the codes.
+2. **Start the space.** The phone opens its own hotspot without internet, starts a server on it and shows the QR code.
 3. **Guests scan the QR code** in emberlight under Spaces, "Join a space", and enter a display name. The host admits them.
 4. **Guests share.** Photos and videos are uploaded and location data is removed. Everyone sees the shared view and can download.
 5. **End.** The space closes at the set time. After the retention period the media are deleted.

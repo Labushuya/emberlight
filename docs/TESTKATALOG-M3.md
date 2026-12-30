@@ -525,6 +525,8 @@ adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG                        
 adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG --ez clear true           # ausgeben und leeren
 ```
 
+Zurückziehen eigener Medien: Gast A lädt ein Testmedium hoch, B sieht es und lädt es herunter. Dann `adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_REMOVE_OWN` („entfernt 1, fehlgeschlagen 0“): Es verschwindet beim Gastgeber und bei B von selbst, B behält die heruntergeladene Datei. In der Oberfläche: Vollbild und Mehrfachauswahl bieten „Entfernen“ nur bei „von dir“ und fragen nach.
+
 Aufräumen: nur die von `DEBUG_GUEST_DOWNLOADS` gemeldeten Einträge löschen, je Zeile `adb -s B shell content delete --uri <Eintrag>`.
 
 **WLAN-Diagnose (Rückkehr nach WLAN-Verlust).** `DIAG` liefert je Zeile Uhrzeit und Ereignis: `anfrage quelle=beitritt|auto|knopf|vordergrund wpa=2|3 wlan=an|aus vordergrund=an|aus`, `onAvailable`, `onUnavailable`, `onLost`, `eigenes-zeitlimit`, `geloest` (je mit `nach=…ms` seit der Anfrage), `wlan=an|aus`, `vordergrund=an|aus`. Jede Zeile endet mit `dienst=an|aus` (Vordergrunddienst des Gasts) und `wlan-netze=n` (Zahl der WLAN-Netze, etwa 1 = nur das normale WLAN). Keine Netznamen, Adressen oder Geheimnisse. Den Grund eines Fehlschlags kennt nur das System; er steht im Log von `WifiNetworkFactory`. Dessen Zeilen enthalten Netznamen, deshalb nur die festen Wortlaute ausgeben:

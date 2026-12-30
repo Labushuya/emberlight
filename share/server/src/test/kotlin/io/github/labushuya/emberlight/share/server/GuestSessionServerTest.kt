@@ -16,6 +16,8 @@ import io.github.labushuya.emberlight.share.client.GuestVault
 import io.github.labushuya.emberlight.share.client.GuestWifi
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.PinnedGuestLinks
+import io.github.labushuya.emberlight.share.client.SpaceApiException
+import io.github.labushuya.emberlight.share.client.SpaceClient
 import io.github.labushuya.emberlight.share.client.Transfer
 import io.github.labushuya.emberlight.share.client.TransferProblem
 import io.github.labushuya.emberlight.share.client.TransferStatus
@@ -68,12 +70,6 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
-
-/**
- * Länger als das Lesezeitlimit des Clients (30 s): Auf dem JDK endet eine laufende Anfrage beim Trennen nicht immer
- * sofort, auf dem CI-Runner lief ein Warten von 10 s schon einmal ab.
- */
-private const val SESSION_TIMEOUT_MILLIS = 40_000L
 
 private const val MIB = 1024 * 1024
 
@@ -265,7 +261,7 @@ class GuestSessionServerTest {
     private fun onSession(block: GuestSession.() -> Unit) = runBlocking { withContext(dispatcher) { session.block() } }
 
     private fun await(expected: (GuestState) -> Boolean): GuestState =
-        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { session.state.first(expected) } }
+        runBlocking { withTimeout(20_000) { session.state.first(expected) } }
 
     private fun awaitEnd(reason: GuestEnd) =
         assertEquals(
@@ -383,7 +379,7 @@ class GuestSessionServerTest {
 
         wifi.emit(WifiEvent.Lost)
         runBlocking {
-            withTimeout(SESSION_TIMEOUT_MILLIS) {
+            withTimeout(10_000) {
                 while (wifi.requests.get() < 2) delay(20)
             }
         }
@@ -549,7 +545,7 @@ class GuestSessionServerTest {
     private fun loseAndReturn() {
         val before = wifi.requests.get()
         wifi.emit(WifiEvent.Lost)
-        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { while (wifi.requests.get() == before) delay(10) } }
+        runBlocking { withTimeout(10_000) { while (wifi.requests.get() == before) delay(10) } }
     }
 
     @Test
@@ -572,6 +568,39 @@ class GuestSessionServerTest {
             assertEquals(bytes.size - 100_000L, stream.length)
             assertEquals(sha256(bytes.copyOfRange(100_000, bytes.size)), sha256(stream.input.readBytes()))
         }
+    }
+
+    @Test
+    fun theGuestWithdrawsOwnMediaButNeverForeignOnes() {
+        admitted()
+        val own = uploaded(mp4(20_000), "meins.mp4")
+        // Ein zweiter Gast lädt selbst hoch.
+        val other =
+            runBlocking {
+                val joined = vault.admit("Ben") as JoinOutcome.Joined
+                access.live.replace(vault.credentials())
+                SpaceClient(
+                    { url -> url.openConnection(Proxy.NO_PROXY) },
+                    "127.0.0.1",
+                    tlsPort,
+                    identity.fingerprint,
+                    joined.token,
+                ).use { client ->
+                    val bytes = mp4(30_000)
+                    client.upload("seins.mp4", bytes.size.toLong(), "0000000c-0000000c") { ByteArrayInputStream(bytes) }
+                }
+            }
+        val content = content()
+
+        val refused = assertThrows(SpaceApiException::class.java) { runBlocking { content.remove(other.id) } }
+        assertEquals(403, refused.status)
+        runBlocking {
+            content.remove(own.id)
+            // Ein zweites Mal ist kein Fehler, es ist schon weg.
+            content.remove(own.id)
+        }
+
+        assertEquals(listOf(other.id), runBlocking { content.media().items.map { it.id } })
     }
 
     @Test
@@ -832,7 +861,7 @@ class GuestSessionServerTest {
 
         awaitEnd(GuestEnd.SPACE_ENDED)
         // Der Test liest aus einem anderen Thread: Der Inhalt fällt erst kurz nach dem gemeldeten Ende weg.
-        runBlocking { withTimeout(SESSION_TIMEOUT_MILLIS) { session.content.first { it == null } } }
+        runBlocking { withTimeout(10_000) { session.content.first { it == null } } }
         assertNull(stored.membership)
     }
 

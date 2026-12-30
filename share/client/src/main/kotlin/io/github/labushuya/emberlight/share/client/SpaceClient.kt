@@ -20,6 +20,7 @@ private const val BUFFER_BYTES = 64 * 1024
 private const val NANOS_PER_MILLI = 1_000_000L
 
 private const val MAX_CHUNK_BYTES = 16L shl 20
+private const val HTTP_NOT_FOUND = 404
 
 /** Fehlschläge in Folge, nach denen ein Upload aufgibt. Jeder Fortschritt setzt die Zählung zurück. */
 private const val UPLOAD_ATTEMPTS = 5
@@ -89,7 +90,7 @@ class SpaceClient(
 
     /** Meldet den Gast ab. Der Token ist danach ungültig, die Uploads bleiben. */
     suspend fun leave() {
-        transport.exchange("/api/v1/me", "DELETE") { it.expect(204) }
+        transport.request("/api/v1/me", "DELETE") { it.expect(204) }
     }
 
     override suspend fun media(
@@ -142,6 +143,15 @@ class SpaceClient(
             val copied = connection.inputStream.use { it.copyTo(sink, BUFFER_BYTES) }
             if (expected != null && copied != expected) throw IOException("Antwort abgeschnitten.")
             copied
+        }
+    }
+
+    override suspend fun remove(id: String) {
+        require(ID.matches(id)) { "Ungültige ID." }
+        try {
+            transport.request("/api/v1/media/$id", "DELETE") { it.expect(204) }
+        } catch (refused: SpaceApiException) {
+            if (refused.status != HTTP_NOT_FOUND) throw refused
         }
     }
 

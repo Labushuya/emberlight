@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.guest
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.net.wifi.WifiManager
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.WifiEvent
 import org.junit.After
@@ -93,5 +94,31 @@ class GuestServiceTest {
         assertTrue(wake.isHeld)
         controller.destroy()
         assertTrue(!wake.isHeld)
+    }
+
+    @Test
+    fun theLocksAreReleasedBeforeTheFirstNewRequest() {
+        harness.join()
+        val controller = service()
+        controller.get().onStartCommand(Intent(), 0, 1)
+        harness.idle()
+        val wake = ShadowPowerManager.getLatestWakeLock()
+        val wifiLocks = Shadows.shadowOf(harness.context.getSystemService(WifiManager::class.java))
+        assertEquals(1, wifiLocks.activeLockCount)
+        val heldAtRequest = mutableListOf<Boolean>()
+        harness.wifi.onRequest = { heldAtRequest += wake.isHeld || wifiLocks.activeLockCount > 0 }
+
+        // WLAN aus und wieder an: Der erste Versuch folgt ohne Pause.
+        harness.wifi.enabled.value = false
+        harness.wifi.emit(WifiEvent.Lost)
+        harness.idle()
+        harness.wifi.enabled.value = true
+        harness.idle()
+        // Verlust bei eingeschaltetem WLAN: Der erste Versuch folgt nach der Pause.
+        harness.wifi.emit(WifiEvent.Lost)
+        harness.idle(5)
+
+        assertEquals(listOf(false, false), heldAtRequest)
+        controller.destroy()
     }
 }

@@ -12,13 +12,16 @@ import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.UploadSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -102,6 +105,12 @@ class GuestRuntime internal constructor(
         }
     }
 
+    /**
+     * Beendet alles, was dem Aufenthalt folgt. Die App braucht das nie. Tests warten auf das Ergebnis, damit nichts in
+     * den nächsten Test desselben Prozesses hineinläuft.
+     */
+    fun shutdown(): Job = scope.coroutineContext.job.also { it.cancel() }
+
     /** Nur was der Nutzer ausgewählt hat. Liefert die Zahl der Dateien, die sich nicht lesen ließen. */
     suspend fun upload(uris: List<Uri>): Int {
         val selectedFor = session.spaceId
@@ -111,6 +120,26 @@ class GuestRuntime internal constructor(
         if (session.spaceId != selectedFor || state is GuestState.Idle || state is GuestState.Ended) return 0
         transfers.upload(sources.filterNotNull())
         return sources.count { it == null }
+    }
+
+    /**
+     * Zieht die eigenen unter [items] aus dem Space zurück, fremde bleiben unangetastet. Liefert die Kennungen, die
+     * danach nicht mehr im Space sind.
+     */
+    suspend fun remove(items: List<MediaItem>): Set<String> {
+        val content = session.content.value ?: return emptySet()
+        return items
+            .filter { it.mine }
+            .mapNotNullTo(mutableSetOf()) { item ->
+                try {
+                    content.remove(item.id)
+                    item.id
+                } catch (failed: IOException) {
+                    null
+                } catch (invalid: IllegalArgumentException) {
+                    null
+                }
+            }
     }
 
     /** Liefert die Zahl der Medien, die schon in der Galerie liegen und nicht noch einmal geladen werden. */

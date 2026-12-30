@@ -102,12 +102,13 @@ internal data class GuestSpaceActions(
     val onToggle: (String) -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onDownload: (Set<String>) -> Unit = {},
+    val onRemove: (Set<String>) -> Unit = {},
     val onCancel: (Long) -> Unit = {},
     val onRetry: (Long, Boolean) -> Unit = { _, _ -> },
     val onClearFinished: () -> Unit = {},
 )
 
-/** Der Space aus Sicht des Gasts: Raster, Vollbild, Hinzufügen, Herunterladen, Verlassen. */
+/** Der Space aus Sicht des Gasts: Raster, Vollbild, Hinzufügen, Herunterladen, Zurückziehen, Verlassen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GuestSpaceScreen(
@@ -136,6 +137,7 @@ internal fun GuestSpaceScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { viewModel.upload(it) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var toRemove by rememberSaveable { mutableStateOf(emptyList<String>()) }
     BackHandler(enabled = state.selection.isNotEmpty()) { viewModel.clearSelection() }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -167,6 +169,7 @@ internal fun GuestSpaceScreen(
                     onToggle = viewModel::toggle,
                     onClearSelection = viewModel::clearSelection,
                     onDownload = viewModel::download,
+                    onRemove = { toRemove = it.toList() },
                     onCancel = viewModel::cancel,
                     onRetry = viewModel::retry,
                     onClearFinished = viewModel::clearFinished,
@@ -187,9 +190,21 @@ internal fun GuestSpaceScreen(
                 content = viewModel::content,
                 original = viewModel::original,
                 onDownload = { viewModel.download(setOf(item.id)) },
+                onRemove = { toRemove = listOf(item.id) },
                 onDismiss = { openId = null },
             )
         }
+    }
+    if (toRemove.isNotEmpty()) {
+        RemoveConfirmDialog(
+            count = toRemove.size,
+            onConfirm = {
+                viewModel.remove(toRemove.toSet())
+                toRemove = emptyList()
+                openId = null
+            },
+            onDismiss = { toRemove = emptyList() },
+        )
     }
     if (confirmLeave) {
         AlertDialog(
@@ -209,6 +224,26 @@ internal fun GuestSpaceScreen(
             },
         )
     }
+}
+
+/** Rückfrage vor dem Zurückziehen eigener Medien. */
+@Composable
+internal fun RemoveConfirmDialog(
+    count: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pluralStringResource(R.plurals.space_guest_remove_title, count, count)) },
+        text = { Text(pluralStringResource(R.plurals.space_guest_remove_text, count)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.space_media_remove_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.space_cancel)) }
+        },
+    )
 }
 
 /** Inhalt ohne Zustand. Die Goldens rufen ihn direkt auf. */
@@ -248,7 +283,27 @@ internal fun GuestSpaceContent(
                 TextButton(onClick = actions.onClearSelection) { Text(stringResource(R.string.space_cancel)) }
             }
         }
+        // Zurückziehen nur für „von dir“: Aus einer gemischten Auswahl zählen nur die eigenen.
+        val own =
+            state.media.items
+                .filter { it.mine && it.id in state.selection }
+                .map { it.id }
+                .toSet()
+        if (own.isNotEmpty()) {
+            OutlinedButton(onClick = { actions.onRemove(own) }) {
+                Text(stringResource(R.string.space_guest_remove_count, own.size))
+            }
+        }
         if (notice != null) {
+            if (notice.notRemoved > 0) {
+                Hint(
+                    pluralStringResource(
+                        R.plurals.space_guest_remove_failed,
+                        notice.notRemoved,
+                        notice.notRemoved,
+                    ),
+                )
+            }
             if (notice.unreadable > 0) {
                 Hint(pluralStringResource(R.plurals.space_guest_unreadable, notice.unreadable, notice.unreadable))
             }
@@ -561,6 +616,7 @@ private fun GuestMediaDialog(
     content: () -> GuestContent?,
     original: suspend (MediaItem) -> File?,
     onDownload: () -> Unit,
+    onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -600,6 +656,11 @@ private fun GuestMediaDialog(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.space_guest_download)) }
+            if (item.mine) {
+                OutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.space_guest_remove))
+                }
+            }
         }
     }
 }

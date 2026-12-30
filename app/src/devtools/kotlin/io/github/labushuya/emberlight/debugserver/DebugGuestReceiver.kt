@@ -59,6 +59,8 @@ interface DebugGuestEntry {
  * DOWNLOADS (Gast) nennt die heruntergeladenen Testmedien mit Eintrag, Zielpfad und Prüfsumme, damit der Test genau
  * diese wieder löschen kann.
  *
+ * REMOVE_OWN (Gast) zieht die selbst hochgeladenen Testmedien wieder aus dem Space zurück.
+ *
  * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
  * `--ez clear true` leert es den Speicher danach.
  */
@@ -92,6 +94,11 @@ class DebugGuestReceiver : BroadcastReceiver() {
             ACTION_DOWNLOAD -> {
                 val runtime = entry.runtime()
                 answer { DebugGuestMedia(context.applicationContext, runtime).download() }
+            }
+
+            ACTION_REMOVE_OWN -> {
+                val runtime = entry.runtime()
+                answer { DebugGuestMedia(context.applicationContext, runtime).removeOwn() }
             }
 
             ACTION_HOST_UPLOAD -> {
@@ -229,6 +236,7 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_LEAVE = "io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE"
         const val ACTION_HOST_UPLOAD = "io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD"
         const val ACTION_DOWNLOADS = "io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS"
+        const val ACTION_REMOVE_OWN = "io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN"
         const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
         const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"
