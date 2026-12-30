@@ -568,17 +568,39 @@ Fälle:
 - [ ] **24.6 Klartext.** Vom Gast im Hotspot `http://<adresse>:<port>/`: keine Antwort mit Inhalt.
 - [ ] **24.7 Alte Einladung.** Ein `#i=`-Code (Ausdruck oder Bild) in emberlight gescannt: Meldung statt Beitritt.
 
-## 25 Grenze für den Anfragekopf (ADR 0013, Nachtrag 30.12.2026)
+## 25 Härtung Gast und Gastgeber (ADR 0013, 0018, 0019, 0033, Nachträge 30.12.2026)
 
 ### 25a Automatisierte Tests (`./gradlew check`)
 
-- [ ] **25.1 Regeln des Lesers.** `RequestGateTest`: jede Grenze knapp darunter und darüber, auch in Einzelbytes, mehrere Anfragen je Verbindung.
-- [ ] **25.2 Gegenprobe gegen CIO.** `RequestGateCioTest`: CIO sieht dieselben Anfragen mit denselben Körperlängen.
-- [ ] **25.3 Durch die echte Front.** `RequestLimitSocketTest`, `TlsFrontTest`: riesiger Kopf wird abgelehnt, auch als zweite Anfrage; langsame Köpfe enden; andere werden weiter bedient.
-- [ ] **25.4 Echter Client.** `ClientWireTest`, `TlsClientTest`, `AdmissionApiTest`, `GuestSessionServerTest`.
+- [ ] **25.1 Gastgeber-Namen und unsichtbare Zeichen.** `ParticipantNameTest`, `HostNameReservedTest` (vergleicht die reservierten Namen mit den Texten).
+- [ ] **25.2 Größengrenzen beim Gast.** `GuestDownloadBoundsTest`, `GuestMediaTest`: größer als gemeldet oder erlaubt wird nicht gespeichert, doppelte Kennungen und Seiten ohne Neues beenden das Blättern.
+- [ ] **25.3 Downloads je Teilnehmer.** `ServerGatesMediaTest`, `MediaApiTest`: höchstens zwei zugleich, der dritte erhält `503`; Vorschauen zählen nicht.
+- [ ] **25.4 Gehäufte Ablehnungen.** `JoinRequestsTest`, `SpaceJoinRequestsTest`.
+- [ ] **25.5 Entfernen während eines Uploads.** `SpaceVaultTest`: der Abschluss eines Entfernten kommt nicht in den Space.
+- [ ] **25.6 Sperrbildschirm.** `GuestServiceTest`, `SpaceServerServiceTest`, `RetentionRemindersTest`: Meldungen mit Space-Namen sind vertraulich und haben eine neutrale öffentliche Fassung.
 
 ### 25b Gerätetests (offen)
 
-- [ ] **25.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet.
-- [ ] **25.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
-- [ ] **25.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.
+G = Gastgeber, A und B = Gäste.
+
+- [ ] **25.7 Vom Gastgeber.** G stellt ein Medium ein. Erwartet: Bei A steht „vom Gastgeber“, auch in der Bildbeschreibung für die Bedienungshilfen.
+- [ ] **25.8 Reservierter Name.** A tritt mit „Gastgeber“ bzw. „host“ bei. Erwartet: Der Name wird mit Hinweis abgelehnt, kein „Beitreten“.
+- [ ] **25.9 Drei Ablehnungen.** G lehnt innerhalb von fünf Minuten dreimal ab (von mindestens zwei Geräten, je Gerät höchstens zweimal). Erwartet: Bei der nächsten offenen Anfrage stehen Hinweis und „Einladung erneuern“ an der Anfragekarte; nach dem Erneuern sind Hinweis und alter Code weg.
+- [ ] **25.10 Laden und Spulen zugleich.** A lädt ein großes Video herunter und spielt und spult währenddessen ein anderes. Erwartet: Beides läuft weiter; ein kurzes `503` unterbricht die Wiedergabe nicht sichtbar.
+- [ ] **25.11 Entfernen während Upload.** G entfernt A kurz vor dem Ende eines Uploads. Erwartet: Das Medium erscheint nicht im Space.
+- [ ] **25.12 Sperrbildschirm.** Sperrbildschirm so eingestellt, dass vertrauliche Inhalte verborgen sind: Meldungen von Gast und Gastgeber zeigen keinen Space-Namen.
+
+## 26 Grenze für den Anfragekopf (ADR 0013, Nachtrag 30.12.2026)
+
+### 26a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **26.1 Regeln des Lesers.** `RequestGateTest`: jede Grenze knapp darunter und darüber, auch in Einzelbytes, mehrere Anfragen je Verbindung.
+- [ ] **26.2 Gegenprobe gegen CIO.** `RequestGateCioTest`: CIO sieht dieselben Anfragen mit denselben Körperlängen.
+- [ ] **26.3 Durch die echte Front.** `RequestLimitSocketTest`, `TlsFrontTest`: riesiger Kopf wird abgelehnt, auch als zweite Anfrage; langsame Köpfe enden; andere werden weiter bedient.
+- [ ] **26.4 Echter Client.** `ClientWireTest`, `TlsClientTest`, `AdmissionApiTest`, `GuestSessionServerTest`.
+
+### 26b Gerätetests (offen)
+
+- [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet.
+- [ ] **26.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
+- [ ] **26.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.
