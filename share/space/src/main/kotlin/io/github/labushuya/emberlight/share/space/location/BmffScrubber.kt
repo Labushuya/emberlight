@@ -325,8 +325,7 @@ internal object BmffScrubber {
         data.forEach { verifyTrack(pass, it, movie) }
         for (track in movie.tracks) {
             if (track.handler !in MEDIA_HANDLERS && !track.mediaHeader) continue
-            val spans = sampleSpans(pass, track) ?: continue
-            forEachRun(spans) { start, end -> pass.protect(movie.base + start, movie.base + end) }
+            protectSamples(pass, track, movie.base)
         }
     }
 
@@ -453,6 +452,46 @@ internal object BmffScrubber {
         }
         if (sample != sizes.size) bail(NotRemovableReason.STRUCTURE)
         return spans
+    }
+
+    /**
+     * Meldet die Chunks einer Bild- oder Tonspur als geschützt. Anders als [sampleSpans] ohne Liste je Sample: Unkomprimierter
+     * Ton hat Millionen Samples fester Größe. Fehlt eine Tabelle, gibt es nichts zu melden.
+     */
+    private fun protectSamples(
+        pass: ScrubPass,
+        track: Track,
+        base: Long,
+    ) {
+        val chunkBox = tableBox(track, "stco") ?: tableBox(track, "co64") ?: return
+        val sizeBox = tableBox(track, "stsz") ?: return
+        val mapBox = tableBox(track, "stsc") ?: return
+        val chunks = chunkOffsets(pass, chunkBox)
+        val map = sampleToChunk(pass, mapBox)
+        if (map.isEmpty()) return
+        val fixed = pass.u32Be(sizeBox.payload + 4, sizeBox.end)
+        val count = pass.u32Be(sizeBox.payload + 8, sizeBox.end)
+        val sizes =
+            if (fixed != 0L) {
+                null
+            } else {
+                if (count > ScrubLimits.MAX_READ / 4) bail(NotRemovableReason.STRUCTURE)
+                pass.bytes(sizeBox.payload + 12, count * 4, sizeBox.end)
+            }
+        var sample = 0L
+        var entry = 0
+        for (chunk in chunks.indices) {
+            while (entry + 1 < map.size && map[entry + 1][0] <= chunk + 1L) entry++
+            val inChunk = minOf(map[entry][1], count - sample)
+            val length =
+                if (sizes == null) {
+                    inChunk * fixed
+                } else {
+                    (sample until sample + inChunk).sumOf { beUint(sizes, (it * 4).toInt()) }
+                }
+            pass.protect(base + chunks[chunk], base + chunks[chunk] + length)
+            sample += inChunk
+        }
     }
 
     /**

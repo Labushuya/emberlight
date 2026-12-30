@@ -19,6 +19,8 @@ internal object MovieFixtures {
         val data: ByteArray,
         val mediaHeader: String? = null,
         val at: Long? = null,
+        /** Wie PCM-Ton in QuickTime: So viele Samples mit der festen Größe 1 statt eines einzigen. */
+        val unitSamples: Int? = null,
     )
 
     class Movie(
@@ -53,8 +55,14 @@ internal object MovieFixtures {
                         "stbl",
                         concat(
                             box("stsd", full(be32(1), box("test", ByteArray(8)))),
-                            box("stsz", full(be32(track.data.size.toLong()), be32(1))),
-                            box("stsc", full(be32(1), be32(1), be32(1), be32(1))),
+                            box(
+                                "stsz",
+                                full(
+                                    be32(if (track.unitSamples == null) track.data.size.toLong() else 1L),
+                                    be32(track.unitSamples?.toLong() ?: 1L),
+                                ),
+                            ),
+                            box("stsc", full(be32(1), be32(1), be32(track.unitSamples?.toLong() ?: 1L), be32(1))),
                             box("stco", full(be32(1), be32(track.at ?: start.toLong()))),
                         ),
                     )

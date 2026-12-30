@@ -82,6 +82,21 @@ class MediaIntegrityScrubTest {
     fun largeQuickTimeMovieIsAcceptedAndKeepsPictureAndSound() = quickTimeKeepsPictureAndSound(17 * 1024 * 1024)
 
     @Test
+    fun soundTrackWithMillionsOfSamplesIsAccepted() {
+        val original =
+            movie(
+                true,
+                Track("soun", payload(3_000_000), "smhd", unitSamples = 3_000_000),
+                Track("meta", payload(64, 3)),
+            )
+        val (result, out) = scrub(original.bytes)
+
+        assertClean(result)
+        assertSame(original.bytes, out, original.samples[0])
+        assertBlank(out, original.samples[1])
+    }
+
+    @Test
     fun trackWithPictureHeaderButForeignHandlerIsRefused() {
         assertRefusedUnchanged(movie(false, Track("abcd", payload(512), "vmhd")).bytes)
         assertRefusedUnchanged(movie(false, Track("abcd", payload(512), "smhd")).bytes)
