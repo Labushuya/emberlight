@@ -368,17 +368,24 @@ class ChunkedUploads internal constructor(
         id: String,
     ): Partial? = read(id)?.takeIf { it.owner == uploader.participantId.value }
 
-    /** Alle gültigen Teilstände. Verfallene und unbrauchbare verschwinden dabei. */
+    /**
+     * Alle gültigen Teilstände. Verfallene und unbrauchbare verschwinden dabei. Ein belegter ([busy]) verfällt nicht und
+     * bleibt liegen, wie in [sweep]. Aufruf nur unter [gate].
+     */
     private fun openPartials(): List<Partial> =
         storage.partialIds().mapNotNull { id ->
-            read(id) ?: run {
-                delete(id)
+            val active = id in busy
+            read(id, expires = !active) ?: run {
+                if (!active) delete(id)
                 null
             }
         }
 
-    /** `null`, wenn der Teilstand fehlt, unlesbar, verfallen oder länger als angekündigt ist. */
-    private fun read(id: String): Partial? {
+    /** `null`, wenn der Teilstand fehlt, unlesbar, verfallen (mit [expires]) oder länger als angekündigt ist. */
+    private fun read(
+        id: String,
+        expires: Boolean = true,
+    ): Partial? {
         if (!UPLOAD_ID.matches(id)) return null
         return try {
             val values = Properties()
@@ -391,7 +398,7 @@ class ChunkedUploads internal constructor(
             val name = values.getProperty(KEY_NAME)
             val fingerprint = values.getProperty(KEY_FINGERPRINT)
             if (size == null || owner == null || name == null || fingerprint == null) return null
-            if (written > size || nowMillis() - touched > TTL_MILLIS) return null
+            if (written > size || (expires && nowMillis() - touched > TTL_MILLIS)) return null
             Partial(id, owner, name, size, fingerprint, written, touched)
         } catch (missing: IOException) {
             null
