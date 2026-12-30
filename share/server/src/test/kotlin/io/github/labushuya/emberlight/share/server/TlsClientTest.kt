@@ -310,6 +310,15 @@ class TlsClientTest {
         completionHeld(holdMillis = 1_500, retryDelayMillis = 2_000)
 
     @Test
+    fun theClientAsksLessOftenTheLongerTheCompletionTakes() {
+        completionHeld(holdMillis = 4_000, retryDelayMillis = 100)
+
+        // Mit fester Pause wären es rund 40 Nachfragen, mit wachsender (100 bis 600 ms) rund 10.
+        val asked = log.count { it.startsWith("req method=POST") && "complete" in it }
+        assertTrue("Nachfragen: $asked", asked in 3..16)
+    }
+
+    @Test
     fun aCompletionThatNeverEndsFailsWithAClearError() {
         val video = SyntheticMp4(64L shl 10)
         val release = CountDownLatch(1)
