@@ -432,6 +432,7 @@
     <string name="space_export_entry">In Galerie übernehmen</string>
     <string name="space_export_title">In Galerie übernehmen</string>
     <string name="space_export_hint">Die gewählten Medien werden nach Pictures/Emberlight/&lt;Space&gt; kopiert. Die Kopien bleiben auch nach dem Löschen des Space in der Galerie.</string>
+    <string name="space_export_hint_android10">Die gewählten Fotos werden nach Pictures/Emberlight/&lt;Space&gt; kopiert, Videos nach Movies/Emberlight/&lt;Space&gt;. Die Kopien bleiben auch nach dem Löschen des Space in der Galerie.</string>
     <string name="space_export_all">Alle</string>
     <string name="space_export_none">Nichts</string>
     <string name="space_export_summary" tools:ignore="PluralsCandidate">%1$d ausgewählt · %2$s</string>

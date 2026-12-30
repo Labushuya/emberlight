@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.export
 
+import android.os.Build
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -108,7 +109,15 @@ internal fun SpaceExportContent(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Text(
-                text = stringResource(R.string.space_export_hint),
+                // Android 10 legt Videos in einen anderen Ordner (siehe ExportNames.android10VideoPath).
+                text =
+                    stringResource(
+                        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                            R.string.space_export_hint_android10
+                        } else {
+                            R.string.space_export_hint
+                        },
+                    ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

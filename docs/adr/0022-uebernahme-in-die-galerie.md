@@ -27,6 +27,10 @@ haben (`checkSpaceSources`). Die Übernahme braucht deshalb eine eigene Schreibs
 - Dateinamen behalten den lesbaren Teil des Originalnamens ohne Pfadanteile. Die Endung folgt dem erkannten Typ (ADR 0013, Nachtrag 29.12.2026). Kollisionen im Ordner ergeben „<Name> (2).<Endung>“.
 - **Videos gehören in denselben Ordner.** Die Android-Dokumentation „Shared storage: Media“ führt `Pictures/` ausdrücklich
   als Verzeichnis für Videos auf (neben `DCIM/` und `Movies/`). Videos gehen in die Video-Tabelle des Medienspeichers.
+- **Ausnahme Android 10 (nur API 29, Nachtrag 30.12.2026).** Das System lehnt dort Videos unter `Pictures/` ab
+  („allowed directories are [DCIM, Movies]“, Gerätetest Integration 7). Videos gehen auf Android 10 nach
+  `Movies/Emberlight/<Ordner>/`, Fotos bleiben unter `Pictures/`. `DCIM/` wurde nicht gewählt, weil manche Cloud-Dienste
+  diesen Ordner von selbst hochladen. Belegte Ordner- und Dateinamen werden auf Android 10 unter beiden Wurzeln geprüft.
 
 ### Kopie und Hash-Prüfung
 
@@ -46,7 +50,7 @@ haben (`checkSpaceSources`). Die Übernahme braucht deshalb eine eigene Schreibs
 
 | Android | Weg |
 |---|---|
-| 10 und neuer (API 29+) | Medienspeicher: `RELATIVE_PATH = Pictures/Emberlight/<Ordner>/`, `IS_PENDING = 1` bis zur Prüfung, dann `0`. Bilder in der Bilder-Tabelle, Videos in der Video-Tabelle. Keine Berechtigung nötig, weil die App nur ihre eigenen Einträge bearbeitet. |
+| 10 und neuer (API 29+) | Medienspeicher: `RELATIVE_PATH = Pictures/Emberlight/<Ordner>/` (Videos auf Android 10: `Movies/Emberlight/<Ordner>/`), `IS_PENDING = 1` bis zur Prüfung, dann `0`. Bilder in der Bilder-Tabelle, Videos in der Video-Tabelle. Keine Berechtigung nötig, weil die App nur ihre eigenen Einträge bearbeitet. |
 | 8 bis 9 (API 26 bis 28) | Direkte Datei unter `Pictures/Emberlight/<Ordner>/`, danach Medienindex (`MediaScannerConnection`). `WRITE_EXTERNAL_STORAGE` mit `maxSdkVersion="28"` im Manifest von `share:export`. Die Galerie (`core:media`) bekommt die Berechtigung nicht. |
 
 > Nachtrag 29.12.2026: Der Weg für Android 8 und 9 ist mit [ADR 0030](0030-mindestens-android-10.md) entfallen, samt `WRITE_EXTERNAL_STORAGE`.

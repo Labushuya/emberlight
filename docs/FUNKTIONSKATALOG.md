@@ -84,7 +84,7 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | Nr | Funktion | Wichtigste Dateien | Tests | Lücke | Umbau |
 |---|---|---|---|---|---|
 | B1 | Zwei Wege in der Liste: beitreten und erstellen, Hinweiskarte als Gast | `SpacesScreen` | `EverySpaceScreenReachableTest`, `Spaces*ScreenshotTest` | nein | neu |
-| B2 | Code scannen, Kamera erst dann; fremde, alte, kaputte, abgelaufene Codes | `JoinScreen`, `QrScanner`, `ScanResult` | `ReadScanTest`, `DecodeQrTest`, `JoinPageTest` | Gerät (echte Kamera, Berechtigungsdialog) | neu |
+| B2 | Code scannen, Kamera erst dann und höchstens einmal je Öffnen automatisch erfragt; fremde, alte, kaputte, abgelaufene Codes | `JoinScreen`, `QrScanner`, `ScanResult` | `ReadScanTest`, `DecodeQrTest`, `JoinPageTest`, `JoinPermissionTest` | Gerät (echte Kamera, Berechtigungsdialog) | neu |
 | B3 | Verbinden mit dem Hotspot, Verschlüsselung, Zeitlimit, Wiederholen, Abbrechen | `GuestSession`, `AndroidGuestWifi` | `WifiAttemptsTest`, `GuestSessionTest`, `AndroidGuestWifiTest` | Gerät (Systemdialog, WPA2/WPA3) | neu |
 | B4 | Anfragen, zugelassen, abgelehnt, verfallen, zurückgezogen, voll, falscher Schlüssel, neuer Code | `GuestSession`, `JoinClient` | `GuestSessionServerTest`, `GuestSessionTest`, `Join*ScreenshotTest` | nein | neu |
 | B5 | Im Space, Entfernen und Ende erkennen, Verlassen | `GuestSession`, `JoinScreen` | `GuestSessionTest`, `GuestSessionServerTest`, `JoinScreenVisibilityTest` | nein | neu |
@@ -92,8 +92,8 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | B7 | Entweder Gastgeber oder Gast | `DeviceRole` | `DeviceRoleTest`, `SpaceServerServiceTest`, `SpaceStarterTest` | nein | neu |
 | B8 | Raster mit Vorschauen und Uploader, Vollbild, Video mit Vorspulen, neue Medien erscheinen von selbst (ADR 0033) | `GuestSpaceScreen`, `GuestSpaceViewModel`, `GuestDataSource`, `GuestMediaCache` | `GuestMediaTest`, `GuestDataSourceTest`, `GuestSessionServerTest`, `GuestSpace*ScreenshotTest` | Gerät (Wiedergabe) | neu |
 | B9 | Hochladen aus der Fotoauswahl mit Fortschritt, Abbrechen, Fortsetzen, verständlichen Fehlern | `GuestTransfers`, `PickedSources` | `GuestSessionServerTest`, `TlsClientTest` | Gerät (Auswahl, 2 GiB) | neu |
-| B10 | Herunterladen nach `Pictures/Emberlight/<Space>`, ohne halbe Dateien und ohne Doppelte; nur innerhalb der angekündigten und erlaubten Größe | `GuestTransfers`, `GuestDownloads` | `GuestSessionServerTest`, `GuestDownloadsTest`, `GuestDownloadBoundsTest`, `GuestMediaTest` | Gerät (Medienspeicher) | neu |
-| B11 | Dienst im Hintergrund mit Meldung und „Verlassen“, nur im Space | `GuestService`, `GuestRuntime` | `GuestServiceTest`, `GuestRuntimeTest` | Gerät (Display aus, Hersteller) | neu |
+| B10 | Herunterladen nach `Pictures/Emberlight/<Space>` (Videos auf Android 10 nach `Movies/Emberlight/<Space>`), ohne halbe Dateien und ohne Doppelte; nur innerhalb der angekündigten und erlaubten Größe | `GuestTransfers`, `GuestDownloads` | `GuestSessionServerTest`, `GuestDownloadsTest`, `GuestDownloadBoundsTest`, `GuestMediaTest` | Gerät (Medienspeicher) | neu |
+| B11 | Dienst im Hintergrund mit Meldung und „Verlassen“, nur im Space; Benachrichtigungen höchstens einmal automatisch erfragt | `GuestService`, `GuestRuntime`, `GuestSpaceScreen` | `GuestServiceTest`, `GuestRuntimeTest`, `JoinPermissionTest` | Gerät (Display aus, Hersteller) | neu |
 | B12 | Zwischenspeicher nur app-intern, verworfen bei Verlassen, Entfernen, Ende | `GuestMediaCache`, `GuestRuntime` | `GuestRuntimeTest` | nein | neu |
 
 ## 4 Entfallen

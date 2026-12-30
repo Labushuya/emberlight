@@ -78,6 +78,7 @@ import io.github.labushuya.emberlight.feature.space.run.Tag
 import io.github.labushuya.emberlight.feature.space.run.UploaderCaption
 import io.github.labushuya.emberlight.feature.space.run.VideoPlayerDetail
 import io.github.labushuya.emberlight.feature.space.run.ZoomableImage
+import io.github.labushuya.emberlight.feature.space.setup.SetupStore
 import io.github.labushuya.emberlight.share.client.GuestContent
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.Transfer
@@ -122,13 +123,15 @@ internal fun GuestSpaceScreen(
     // Für die Meldung des Dienstes mit „Verlassen“. Ohne sie läuft alles, nur ohne sichtbare Meldung.
     val notifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    var asked by rememberSaveable { mutableStateOf(false) }
+    // Von selbst nur einmal überhaupt, dauerhaft gemerkt wie beim Gastgeber: Zurück wäre sonst jedes Mal neu zu drücken.
+    val permissionMemory = remember(context) { SetupStore(context.applicationContext) }
     LaunchedEffect(Unit) {
-        if (!asked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        if (!permissionMemory.wasAsked(Manifest.permission.POST_NOTIFICATIONS) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            asked = true
+            permissionMemory.markAsked(Manifest.permission.POST_NOTIFICATIONS)
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

@@ -153,6 +153,32 @@ class SpaceExporterTest {
     }
 
     @Test
+    fun aSpaceFileThatVanishesDuringTheCopyIsReportedAsMissing() {
+        addMedium(MEDIUM_A, MediaFixtures.jpeg(64), "weg.jpg", "image/jpeg")
+        val exporter =
+            SpaceExporter(
+                database = database,
+                spacesDir = spacesDir,
+                sink = sink,
+                gate = gate,
+                reserveBytes = reserve,
+                // Läuft nach der Prüfung der Quelle und vor dem Kopieren.
+                captureTimeOf = { source, _ ->
+                    source.delete()
+                    null
+                },
+            )
+
+        val outcome = runBlocking { exporter.export(SpaceId(ID), setOf(MEDIUM_A)) } as ExportOutcome.Finished
+
+        assertEquals(
+            listOf(ExportFailure(MEDIUM_A, ExportFailureReason.MISSING_SOURCE)),
+            outcome.summary.failed,
+        )
+        assertEquals(0, sink.pendingCount())
+    }
+
+    @Test
     fun aMissingSpaceFileIsReportedNotCopied() {
         insertMediumRow(MEDIUM_A, sha = "a".repeat(64), name = "fehlt.jpg")
 

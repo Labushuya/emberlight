@@ -144,3 +144,17 @@ Status: umgesetzt in 3.6c, Gerätetest offen (Testkatalog Abschnitt 10, Punkte 1
 **Absicherung.** `SpacePurgeTest`: Eine Teildatei `tmp-*.part` ist beim Start weg, das Titelbild und der Eintrag bleiben (Status, Name, Farbe). Ein `DELETED`-Space ohne Ordner bekommt beim Start keinen Ordner.
 
 **Restrisiko verbleibend.** Die Teildatei bleibt bis zum nächsten Start der App liegen, falls der Absturz vorher geschah. Der Ordner eines gelöschten Space ist in dieser Zeit für Gäste nicht erreichbar, weil der Space keine Vault mehr öffnet und keine Uploads mehr annimmt (3.6c).
+
+## Nachtrag 30.12.2026: Dateien, die während eines Zugriffs verschwinden
+
+Im Gerätetest (Integration 7) stürzte die Gastgeber-App ab, als ein Gast eigene Medien entfernte: Die Medienansicht
+suchte eine Vorschau, die zwischen Prüfung und Auflösen des Pfads gelöscht wurde. Regel seitdem: Im Space-Speicher gilt
+eine Datei oder ein Ordner, der während eines Zugriffs verschwindet, als „nicht vorhanden“. Die Pfadprüfung bleibt
+unverändert (vorhandene Ziele müssen im Space-Ordner liegen, Symlinks werden abgewiesen). Zusätzlich fängt die
+Schnittstelle der Gastgeber-Ansicht (`HostMediaStore`) Lesefehler ab, damit eine einzelne Datei nie den Prozess und
+damit den laufenden Space beendet.
+
+Ergänzung: Auch das Öffnen des Speichers selbst verträgt einen gleichzeitig verschwindenden Space-Ordner (Titelbilder
+werden auf dem Haupt-Thread aufgelöst). Entfernt der Gastgeber ein Medium oder einen Gast und das Löschen der Dateien
+scheitert mit einer `IOException`, protokolliert `SpaceHostActions` nur die Art und meldet „nicht gefunden“, statt die
+App zu beenden. Reste räumt `SpaceVault.recover` beim nächsten Start auf.

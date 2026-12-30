@@ -428,6 +428,7 @@
     <string name="space_export_entry">Save to gallery</string>
     <string name="space_export_title">Save to gallery</string>
     <string name="space_export_hint">The selected media are copied to Pictures/Emberlight/&lt;space&gt;. The copies stay in the gallery after the space is deleted.</string>
+    <string name="space_export_hint_android10">The selected photos are copied to Pictures/Emberlight/&lt;space&gt;, videos to Movies/Emberlight/&lt;space&gt;. The copies stay in the gallery after the space is deleted.</string>
     <string name="space_export_all">All</string>
     <string name="space_export_none">None</string>
     <string name="space_export_summary" tools:ignore="PluralsCandidate">%1$d selected · %2$s</string>

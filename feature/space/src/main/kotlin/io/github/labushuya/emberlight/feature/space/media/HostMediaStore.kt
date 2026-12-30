@@ -1,13 +1,16 @@
 package io.github.labushuya.emberlight.feature.space.media
 
+import android.util.Log
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.SpaceId
+import io.github.labushuya.emberlight.share.space.SpaceVault
 import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.participants.InviteSecretCipher
 import io.github.labushuya.emberlight.share.space.preview.PreviewLookup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,21 +33,13 @@ class HostMediaStore
         suspend fun originalFile(
             spaceId: SpaceId,
             id: MediaId,
-        ): File? =
-            withContext(Dispatchers.IO) {
-                val vault = vaults.vaultOf(spaceId, cipher) ?: return@withContext null
-                vault.contentOf(id)?.path?.toFile()
-            }
+        ): File? = fromSpace(spaceId) { it.contentOf(id)?.path?.toFile() }
 
         /** Vorschau (320 px) für die Kachel. `null`, solange sie nicht bereit ist. */
         suspend fun previewFile(
             spaceId: SpaceId,
             id: MediaId,
-        ): File? =
-            withContext(Dispatchers.IO) {
-                val vault = vaults.vaultOf(spaceId, cipher) ?: return@withContext null
-                (vault.previewOf(id) as? PreviewLookup.Ready)?.path?.toFile()
-            }
+        ): File? = fromSpace(spaceId) { (it.previewOf(id) as? PreviewLookup.Ready)?.path?.toFile() }
 
         /** Datei für die Detailansicht. HEIC/HEIF zeigt die 1600-px-Ansicht, andere Medien das Original. */
         suspend fun detailFile(
@@ -52,12 +47,32 @@ class HostMediaStore
             id: MediaId,
             heic: Boolean,
         ): File? =
-            withContext(Dispatchers.IO) {
-                val vault = vaults.vaultOf(spaceId, cipher) ?: return@withContext null
+            fromSpace(spaceId) {
                 if (heic) {
-                    (vault.viewOf(id) as? PreviewLookup.Ready)?.path?.toFile()
+                    (it.viewOf(id) as? PreviewLookup.Ready)?.path?.toFile()
                 } else {
-                    vault.contentOf(id)?.path?.toFile()
+                    it.contentOf(id)?.path?.toFile()
                 }
             }
+
+        /**
+         * Die Aufrufer sind Ansichten: Eine Ausnahme liefe bis zum Haupt-Thread und beendete den Gastgeber samt Space.
+         * Ein Lesefehler im Space-Speicher gilt deshalb als „nicht vorhanden“ und wird nur mit seiner Art protokolliert.
+         */
+        private suspend fun fromSpace(
+            spaceId: SpaceId,
+            read: suspend (SpaceVault) -> File?,
+        ): File? =
+            withContext(Dispatchers.IO) {
+                try {
+                    vaults.vaultOf(spaceId, cipher)?.let { read(it) }
+                } catch (failure: IOException) {
+                    Log.w(TAG, "Space-Datei nicht lesbar: ${failure.javaClass.simpleName}")
+                    null
+                }
+            }
+
+        private companion object {
+            const val TAG = "EmberlightSpaceMedia"
+        }
     }
