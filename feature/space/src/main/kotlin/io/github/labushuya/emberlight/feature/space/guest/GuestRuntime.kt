@@ -12,11 +12,13 @@ import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.UploadSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -101,6 +103,12 @@ class GuestRuntime internal constructor(
                 .collect { (inSpace, _) -> if (inSpace && !GuestService.running) service.start() }
         }
     }
+
+    /**
+     * Beendet alles, was dem Aufenthalt folgt. Die App braucht das nie. Tests warten auf das Ergebnis, damit nichts in
+     * den nächsten Test desselben Prozesses hineinläuft.
+     */
+    fun shutdown(): Job = scope.coroutineContext.job.also { it.cancel() }
 
     /** Nur was der Nutzer ausgewählt hat. Liefert die Zahl der Dateien, die sich nicht lesen ließen. */
     suspend fun upload(uris: List<Uri>): Int {
