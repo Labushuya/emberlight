@@ -59,6 +59,7 @@ internal object JpegScrubber {
         start: Long,
         limit: Long,
         depth: Int,
+        protectScan: Boolean = true,
     ): Long {
         if (depth > ScrubLimits.MAX_DEPTH) bail(NotRemovableReason.STRUCTURE)
         if (!pass.bytes(start, 2, limit).contentEquals(SOI)) bail(NotRemovableReason.STRUCTURE)
@@ -85,6 +86,7 @@ internal object JpegScrubber {
                 marker == 0xDA -> {
                     val headerEnd = segmentEnd(pass, markerAt, limit)
                     pos = entropyEnd(pass, headerEnd, limit)
+                    if (protectScan) pass.protect(markerAt - 1, pos)
                 }
 
                 else -> {
@@ -354,7 +356,8 @@ internal object JpegScrubber {
         limit: Long,
         depth: Int,
     ) {
-        val afterEoi = scrubImage(pass, start, limit, depth)
+        // Ein Vorschaubild ist nicht geschützt: Es liegt in Metadaten, die als Ganzes geleert werden dürfen.
+        val afterEoi = scrubImage(pass, start, limit, depth, protectScan = false)
         middleGap(pass, afterEoi, limit)
     }
 

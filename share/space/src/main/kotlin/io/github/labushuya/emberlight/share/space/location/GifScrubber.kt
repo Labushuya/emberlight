@@ -36,11 +36,13 @@ internal object GifScrubber {
                 }
 
                 0x2C -> {
+                    val imageStart = p
                     val imagePacked = pass.u8(p + 9, size)
                     p += 10
                     if ((imagePacked and 0x80) != 0) p += colorTableSize(imagePacked)
                     // Mindestcode für LZW, danach die Datenblöcke.
                     p = skipSubBlocks(pass, p + 1, size)
+                    pass.protect(imageStart, p)
                 }
 
                 else -> {

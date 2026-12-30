@@ -45,6 +45,10 @@ internal object HeifScrubber {
             "tmap",
             "unci",
             "jpeg",
+            "j2k1",
+            "mski",
+            "hvt1",
+            "lhe1",
         )
     private val EXIF_ID = ascii("Exif\u0000\u0000")
     private val SIZES = setOf(0, 4, 8)
@@ -77,7 +81,7 @@ internal object HeifScrubber {
             when (box.type) {
                 "ftyp", "mdat", "wide" -> Unit
                 "meta" -> meta(pass, box, depth = 1)
-                "moov" -> BmffScrubber.moov(pass, box, fragmented)
+                "moov" -> BmffScrubber.moov(pass, box, 0, end, fragmented)
                 "free", "skip" -> BmffScrubber.freeBox(pass, box)
                 "uuid" -> BmffScrubber.uuid(pass, box)
                 else -> BmffScrubber.generic(pass, box)
@@ -120,7 +124,11 @@ internal object HeifScrubber {
             val isExif = info.type == EXIF_TYPE
             val isXmp = info.type == MIME_TYPE && info.contentType == XMP_CONTENT_TYPE
             if (!isExif && !isXmp) {
-                if (info.type !in KNOWN_IMAGE_TYPES) unknownItem(pass, location, idat)
+                if (info.type in KNOWN_IMAGE_TYPES) {
+                    protectImage(pass, location, idat)
+                } else {
+                    unknownItem(pass, location, idat)
+                }
                 continue
             }
             if (location.method == METHOD_ITEM) bail(NotRemovableReason.UNSUPPORTED)
@@ -130,6 +138,24 @@ internal object HeifScrubber {
             } else {
                 XmpScrubber.scrubRegion(item, 0, item.store.length)
             }
+        }
+    }
+
+    /** Meldet die Extents eines Bild-Items als geschützt. Ein Item über ein anderes Item hat keine eigenen Bytes. */
+    private fun protectImage(
+        pass: ScrubPass,
+        location: Location,
+        idat: BmffScrubber.Box?,
+    ) {
+        val origin =
+            when (location.method) {
+                METHOD_FILE -> 0L
+                METHOD_IDAT -> idat?.payload ?: return
+                else -> return
+            }
+        for (extent in location.extents) {
+            val start = Math.addExact(origin, Math.addExact(location.baseOffset, extent.offset))
+            pass.protect(start, Math.addExact(start, extent.length))
         }
     }
 

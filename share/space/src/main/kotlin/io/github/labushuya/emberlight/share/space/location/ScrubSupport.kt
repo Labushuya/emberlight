@@ -179,6 +179,23 @@ internal class PlanStore(
     private var plannedBytes = 0L
     private var truncatedTo: Long? = null
 
+    /**
+     * `true`, wenn ein geplanter Schreibbereich oder das Kürzen einen der [ranges] (Start, Ende exklusiv) trifft. Damit
+     * prüft die Bereinigung, dass sie Bild- und Tondaten nicht verändert.
+     */
+    fun touches(ranges: List<Pair<Long, Long>>): Boolean {
+        val cut = truncatedTo
+        return ranges.any { (start, end) ->
+            end > start &&
+                (
+                    (cut != null && end > cut) ||
+                        byStart.subMap(start - maxPlannedLength, true, end, false).values.any { list ->
+                            list.any { it.offset + it.bytes.size > start }
+                        }
+                )
+        }
+    }
+
     /** `true`, wenn etwas zu schreiben oder zu kürzen ist. Ohne Änderung bleibt der Hash des Streams gültig. */
     val hasChanges: Boolean get() = planned.isNotEmpty() || truncatedTo != null
 
@@ -255,14 +272,16 @@ internal class ScrubPass private constructor(
     val store: ByteStore,
     val mutate: Boolean,
     private val state: State,
+    private val root: Boolean,
 ) {
-    constructor(store: ByteStore, mutate: Boolean) : this(store, mutate, State())
+    constructor(store: ByteStore, mutate: Boolean) : this(store, mutate, State(), root = true)
 
     private class State {
         val findings = sortedSetOf<String>()
         var writes = 0
         val counts = HashMap<String, Int>()
         val claimed = ArrayList<Pair<Long, Long>>()
+        val protected = ArrayList<Pair<Long, Long>>()
     }
 
     val findings: SortedSet<String> get() = state.findings
@@ -271,8 +290,22 @@ internal class ScrubPass private constructor(
     /** Bereiche, die ein Walker als eigene Bilder oder Container bereits verarbeitet hat (MPF-Zusatzbilder). */
     val claimed: MutableList<Pair<Long, Long>> get() = state.claimed
 
+    /** Bereiche der Datei mit Bild- oder Tondaten. Kein geplanter Schreibvorgang darf sie treffen. */
+    val protected: List<Pair<Long, Long>> get() = state.protected
+
+    /**
+     * Meldet [start, end) als Bild- oder Tondaten. Gilt nur im Durchlauf über die Datei selbst: In einer Sicht ([view])
+     * wären die Positionen andere.
+     */
+    fun protect(
+        start: Long,
+        end: Long,
+    ) {
+        if (root) state.protected.add(start to end)
+    }
+
     /** Sicht auf einen anderen Speicher mit gemeinsamen Zählern, Funden und Schreibvorgängen. */
-    fun view(other: ByteStore): ScrubPass = ScrubPass(other, mutate, state)
+    fun view(other: ByteStore): ScrubPass = ScrubPass(other, mutate, state, root = false)
 
     /** Zählt Einträge einer Art. Über [ScrubLimits.MAX_ENTRIES] gilt die Struktur als unsicher. */
     fun count(kind: String) {

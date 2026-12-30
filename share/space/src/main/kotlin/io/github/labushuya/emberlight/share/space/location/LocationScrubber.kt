@@ -111,7 +111,10 @@ object LocationScrubber {
         format: DetectedFormat,
         streamedSha256: String,
     ): Verdict {
-        dispatch(ScrubPass(plan, mutate = true), format.mimeType)
+        val pass = ScrubPass(plan, mutate = true)
+        dispatch(pass, format.mimeType)
+        // Allgemeine Sicherung: Bild- und Tondaten bleiben unverändert. Lieber ablehnen als zerstören.
+        if (plan.touches(pass.protected)) return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)
         val check = ScrubPass(plan, mutate = false)
         dispatch(check, format.mimeType)
         if (check.findings.isNotEmpty()) return Verdict.Refused(NotRemovableReason.VERIFICATION_FAILED)

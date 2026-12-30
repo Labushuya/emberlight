@@ -109,6 +109,7 @@ internal object PngScrubber {
                 pass.truncate(chunkEnd, CUT_FINDING)
                 return
             }
+            if (type == "IDAT" || type == "fdAT") pass.protect(p, chunkEnd)
             chunk(pass, type, typeAt, dataStart, dataEnd)
             if (pass.mutate && pass.writes != writesBefore) writeCrc(pass, typeAt, dataEnd)
             p = chunkEnd
