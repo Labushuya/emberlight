@@ -6,6 +6,7 @@ import io.github.labushuya.emberlight.share.space.participants.FakeInviteSecretC
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -547,5 +548,92 @@ class ChunkedUploadsTest {
 
             assertFalse("Angelegt trotz Entfernen: $begin", begin is UploadBegin.Ready)
             assertEquals(emptySet<String>(), files())
+        }
+
+    @Test
+    fun aRunningChunkDoesNotExpireUnderSweepOrForeignBegin() =
+        runBlocking {
+            val vault = vault()
+            val id = vault.begin(image).id
+            vault.send(id, image, 0, 400)
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val running = async { vault.chunked.append(guest, id, 400, 500, held(started, release)) }
+            started.await()
+            now += ChunkedUploads.TTL_MILLIS + 1_000
+
+            vault.chunked.sweep()
+            assertTrue("Vom Aufräumen verworfen", "upload-$id.part" in files())
+            vault.begin(image, other)
+            assertTrue("Von fremdem begin verworfen", "upload-$id.part" in files())
+
+            release.complete(Unit)
+            assertEquals(UploadAppend.Stored(400), running.await())
+            assertEquals(UploadAppend.Stored(900), vault.send(id, image, 400, 900))
+            now += ChunkedUploads.TTL_MILLIS + 1_000
+            vault.chunked.sweep()
+            assertEquals(emptyList<String>(), partialFiles())
+        }
+
+    /**
+     * Hält den laufenden Abschluss beim Buchen an (außerhalb der Sperre der Teilstände), stellt die Uhr um [wait] vor und
+     * lässt das Aufräumen und das `begin` eines anderen Teilnehmers laufen.
+     */
+    private suspend fun SpaceVault.completeWhileTimePasses(
+        id: String,
+        bytes: ByteArray,
+        wait: Long,
+    ) = coroutineScope {
+        val reached = CountDownLatch(1)
+        val carryOn = CountDownLatch(1)
+        onClock = {
+            if (reached.count > 0 && Thread.currentThread().stackTrace.any { it.methodName == "commit" }) {
+                reached.countDown()
+                carryOn.await(10, TimeUnit.SECONDS)
+            }
+        }
+        val completing = async(Dispatchers.Default) { finish(id, bytes) }
+        assertTrue(reached.await(10, TimeUnit.SECONDS))
+        now += wait
+
+        chunked.sweep()
+        assertTrue("Vom Aufräumen verworfen", "upload-$id.part" in files())
+        begin(image, other, "00000000-00000002")
+        assertTrue("Von fremdem begin verworfen", "upload-$id.part" in files())
+
+        carryOn.countDown()
+        val done = completing.await() as UploadComplete.Done
+        assertTrue("${done.result}", done.result is IngestResult.Created)
+        assertFalse("upload-$id.part" in files())
+        assertFalse("upload-$id.meta" in files())
+    }
+
+    @Test
+    fun aRunningCompleteDoesNotExpire() =
+        runBlocking {
+            val vault = vault()
+            val id = vault.begin(image).id
+            vault.send(id, image, 0, 900)
+
+            vault.completeWhileTimePasses(id, image, ChunkedUploads.TTL_MILLIS + 1_000)
+        }
+
+    @Test
+    fun aRunningConsentForAHeldPartialDoesNotExpireAfterTheHoldTime() =
+        runBlocking {
+            val vault = vault()
+            val id = vault.refuse()
+            now += ChunkedUploads.LOCATION_HOLD_MILLIS - 60_000
+
+            vault.completeWhileTimePasses(id, located, ChunkedUploads.LOCATION_HOLD_MILLIS + 1_000)
+        }
+
+    @Test
+    fun aRunningConsentForAHeldPartialDoesNotExpireAfterADay() =
+        runBlocking {
+            val vault = vault()
+            val id = vault.refuse()
+
+            vault.completeWhileTimePasses(id, located, ChunkedUploads.TTL_MILLIS + 1_000)
         }
 }
