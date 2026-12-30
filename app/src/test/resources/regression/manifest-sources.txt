@@ -5,6 +5,7 @@ app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emb
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOAD
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE
+app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_SCAN
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_STATUS
 app/src/devtools/AndroidManifest.xml action android:name=io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS

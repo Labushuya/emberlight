@@ -13,6 +13,7 @@ Stand: 29.12.2026. Baut auf [ADR 0029](0029-tls-fuer-die-gast-app.md), [ADR 0031
 7. **Nachfragen:** bei sichtbarer Gast-Ansicht alle 5 s, sonst alle 10 s. Das ersetzt Nummer 6 aus ADR 0032: So erfährt der Gast das Ende auch bei verdeckter Ansicht, und der Gastgeber sieht, wer noch da ist. Das Verdecken selbst löst nichts aus, Medien werden dabei nur übertragen, wenn der Gast es vorher angestoßen hat.
 8. **Anwesenheit beim Gastgeber:** Ein Gast ohne Anfrage seit 30 s steht in der Teilnehmerliste als „Gerade nicht verbunden“, etwa nach „Verlassen“ ohne Verbindung. Er bleibt Teilnehmer, bis der Gastgeber ihn entfernt.
 9. **Verlängern während der Trennung:** Nach dem zuletzt bekannten Ende sperrt der Zugang das Gastgeben nicht mehr, bleibt aber sieben Tage gemerkt. Ein neuer Scan führt ohne Zulassung zurück, sofern der Gastgeber ihn noch kennt. Ist der Gast getrennt und das bekannte Ende vorbei, meldet er „Der Space ist beendet“.
+10. **Eigene Uploads zurückziehen:** Bei „von dir“ kann der Gast ein Medium aus dem Space entfernen, im Vollbild und in der Mehrfachauswahl, nach Rückfrage. Der Gastgeber lässt das nur für eigene Medien zu (`DELETE /media/{id}`, sonst `403`). Bereits heruntergeladene Kopien bleiben.
 
 ## Berechtigungen und Abhängigkeiten
 

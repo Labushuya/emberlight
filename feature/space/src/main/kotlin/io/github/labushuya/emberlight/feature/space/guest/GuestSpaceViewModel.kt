@@ -48,6 +48,7 @@ data class GuestSpaceUi(
 data class GuestNotice(
     val unreadable: Int = 0,
     val alreadySaved: Int = 0,
+    val notRemoved: Int = 0,
 )
 
 private const val PREVIEW_PENDING = "pending"
@@ -120,12 +121,17 @@ class GuestSpaceViewModel
     ) : ViewModel() {
         private val selection = MutableStateFlow<Set<String>>(emptySet())
         private val mutableNotice = MutableStateFlow<GuestNotice?>(null)
+
+        /** Selbst zurückgezogen: sofort ausgeblendet, nicht erst mit dem nächsten Stand der Liste. */
+        private val removed = MutableStateFlow<Set<String>>(emptySet())
         val notice: StateFlow<GuestNotice?> = mutableNotice.asStateFlow()
 
         val state: StateFlow<GuestSpaceUi> =
             combine(
                 combine(runtime.session.state, runtime.session.info, ::Pair),
-                guestMedia(runtime.session.content, runtime.session.info),
+                guestMedia(runtime.session.content, runtime.session.info).combine(removed) { list, gone ->
+                    list.copy(items = list.items.filterNot { it.id in gone })
+                },
                 selection,
                 runtime.transfers.transfers,
             ) { (session, info), media, selected, transfers ->
@@ -160,6 +166,20 @@ class GuestSpaceViewModel
                 )
             if (saved > 0) mutableNotice.value = GuestNotice(alreadySaved = saved)
             clearSelection()
+        }
+
+        /** Zieht die eigenen unter [ids] zurück. Die Ansicht hat vorher nachgefragt. */
+        fun remove(ids: Set<String>) {
+            val items =
+                state.value.media.items
+                    .filter { it.id in ids && it.mine }
+            clearSelection()
+            if (items.isEmpty()) return
+            viewModelScope.launch {
+                val gone = runtime.remove(items)
+                removed.update { it + gone }
+                if (gone.size < items.size) mutableNotice.value = GuestNotice(notRemoved = items.size - gone.size)
+            }
         }
 
         fun noticeShown() {

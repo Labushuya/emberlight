@@ -42,6 +42,7 @@
                 <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DIAG" />
                 <action android:name="io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD" />
                 <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN" />
             </intent-filter>
         </receiver>
     </application>

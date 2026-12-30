@@ -16,6 +16,8 @@ import io.github.labushuya.emberlight.share.client.GuestVault
 import io.github.labushuya.emberlight.share.client.GuestWifi
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.PinnedGuestLinks
+import io.github.labushuya.emberlight.share.client.SpaceApiException
+import io.github.labushuya.emberlight.share.client.SpaceClient
 import io.github.labushuya.emberlight.share.client.Transfer
 import io.github.labushuya.emberlight.share.client.TransferProblem
 import io.github.labushuya.emberlight.share.client.TransferStatus
@@ -566,6 +568,39 @@ class GuestSessionServerTest {
             assertEquals(bytes.size - 100_000L, stream.length)
             assertEquals(sha256(bytes.copyOfRange(100_000, bytes.size)), sha256(stream.input.readBytes()))
         }
+    }
+
+    @Test
+    fun theGuestWithdrawsOwnMediaButNeverForeignOnes() {
+        admitted()
+        val own = uploaded(mp4(20_000), "meins.mp4")
+        // Ein zweiter Gast lädt selbst hoch.
+        val other =
+            runBlocking {
+                val joined = vault.admit("Ben") as JoinOutcome.Joined
+                access.live.replace(vault.credentials())
+                SpaceClient(
+                    { url -> url.openConnection(Proxy.NO_PROXY) },
+                    "127.0.0.1",
+                    tlsPort,
+                    identity.fingerprint,
+                    joined.token,
+                ).use { client ->
+                    val bytes = mp4(30_000)
+                    client.upload("seins.mp4", bytes.size.toLong(), "0000000c-0000000c") { ByteArrayInputStream(bytes) }
+                }
+            }
+        val content = content()
+
+        val refused = assertThrows(SpaceApiException::class.java) { runBlocking { content.remove(other.id) } }
+        assertEquals(403, refused.status)
+        runBlocking {
+            content.remove(own.id)
+            // Ein zweites Mal ist kein Fehler, es ist schon weg.
+            content.remove(own.id)
+        }
+
+        assertEquals(listOf(other.id), runBlocking { content.media().items.map { it.id } })
     }
 
     @Test

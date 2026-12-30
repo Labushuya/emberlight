@@ -110,6 +110,11 @@ class DebugGuestReceiverTest {
     }
 
     @Test
+    fun removingOutsideASpaceSaysSo() {
+        assertEquals("nicht-im-space", ordered(DebugGuestReceiver.ACTION_REMOVE_OWN))
+    }
+
+    @Test
     fun aHostUploadWithoutARunningSpaceSaysSo() {
         assertEquals("aus", ordered(DebugGuestReceiver.ACTION_HOST_UPLOAD))
     }

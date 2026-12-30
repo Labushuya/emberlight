@@ -73,6 +73,26 @@ class GuestRuntimeTest {
     }
 
     @Test
+    fun onlyOwnMediaAreWithdrawnAndAFailureIsNotCountedAsGone() {
+        harness.runtime
+        harness.join()
+        val items = listOf(mediaItem("mine", mine = true), mediaItem("theirs"))
+        var gone: Set<String>? = null
+
+        harness.scope.launch { gone = harness.runtime.remove(items) }
+        harness.idle()
+
+        assertEquals(setOf("mine"), gone)
+        assertEquals(listOf("mine"), harness.links.content.removed)
+
+        harness.links.content.lost = true
+        harness.scope.launch { gone = harness.runtime.remove(items) }
+        harness.idle()
+
+        assertEquals(emptySet<String>(), gone)
+    }
+
+    @Test
     fun aLostConnectionKeepsTheCache() {
         harness.runtime
         harness.join()

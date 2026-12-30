@@ -55,6 +55,7 @@ internal class FakeContent : GuestContent {
     var transfers = 0
     var bytes = byteArrayOf(1, 2, 3, 4, 5)
     var lost = false
+    val removed = mutableListOf<String>()
 
     private fun check() {
         if (lost) throw IOException("weg")
@@ -114,6 +115,12 @@ internal class FakeContent : GuestContent {
     }
 
     override suspend fun cancelUpload(uploadId: String) = Unit
+
+    override suspend fun remove(id: String) {
+        check()
+        removed += id
+        items = items.filterNot { it.id == id }
+    }
 }
 
 internal class FakeGuestWifi : GuestWifi {

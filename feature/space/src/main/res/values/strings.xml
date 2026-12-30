@@ -554,6 +554,20 @@
     <string name="space_guest_download_count">Download %d</string>
     <string name="space_guest_from_me">from you</string>
     <string name="space_guest_image_mine">Image from you</string>
+    <string name="space_guest_remove">Remove from space</string>
+    <string name="space_guest_remove_count">Remove %d</string>
+    <plurals name="space_guest_remove_title">
+        <item quantity="one">Remove from the space?</item>
+        <item quantity="other">Remove %d files from the space?</item>
+    </plurals>
+    <plurals name="space_guest_remove_text">
+        <item quantity="one">The file disappears for the host and the other guests. Anyone who has already downloaded it keeps it.</item>
+        <item quantity="other">The files disappear for the host and the other guests. Anyone who has already downloaded them keeps them.</item>
+    </plurals>
+    <plurals name="space_guest_remove_failed">
+        <item quantity="one">%d file could not be removed. Check the connection and try again.</item>
+        <item quantity="other">%d files could not be removed. Check the connection and try again.</item>
+    </plurals>
     <string name="space_guest_leave_text">Running transfers are cancelled. To come back you need the code and a new approval.</string>
     <plurals name="space_guest_remaining_days">
         <item quantity="one">%d day left</item>

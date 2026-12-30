@@ -558,6 +558,20 @@
     <string name="space_guest_download_count">%d herunterladen</string>
     <string name="space_guest_from_me">von dir</string>
     <string name="space_guest_image_mine">Bild von dir</string>
+    <string name="space_guest_remove">Aus dem Space entfernen</string>
+    <string name="space_guest_remove_count">%d entfernen</string>
+    <plurals name="space_guest_remove_title">
+        <item quantity="one">Aus dem Space entfernen?</item>
+        <item quantity="other">%d Dateien aus dem Space entfernen?</item>
+    </plurals>
+    <plurals name="space_guest_remove_text">
+        <item quantity="one">Die Datei verschwindet beim Gastgeber und bei den anderen Gästen. Wer sie schon heruntergeladen hat, behält sie.</item>
+        <item quantity="other">Die Dateien verschwinden beim Gastgeber und bei den anderen Gästen. Wer sie schon heruntergeladen hat, behält sie.</item>
+    </plurals>
+    <plurals name="space_guest_remove_failed">
+        <item quantity="one">%d Datei ließ sich nicht entfernen. Prüfe die Verbindung und versuch es noch einmal.</item>
+        <item quantity="other">%d Dateien ließen sich nicht entfernen. Prüfe die Verbindung und versuch es noch einmal.</item>
+    </plurals>
     <string name="space_guest_leave_text">Laufende Übertragungen brechen ab. Um zurückzukommen, brauchst du den Code und eine neue Zulassung.</string>
     <plurals name="space_guest_remaining_days">
         <item quantity="one">Noch %d Tag</item>
