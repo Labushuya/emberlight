@@ -45,7 +45,10 @@ object ContentInspector {
             put("heix", "image/heic" to MediaKind.IMAGE)
             put("mif1", "image/heif" to MediaKind.IMAGE)
             put("avif", "image/avif" to MediaKind.IMAGE)
-            listOf("isom", "iso2", "mp41", "mp42", "avc1").forEach { put(it, "video/mp4" to MediaKind.VIDEO) }
+            // XAVC (Sony), MSNV (Sony/PSP), nvr1 (Dashcams), M4V (Apple); iso5 und iso6 sind meist fragmentiert.
+            listOf("isom", "iso2", "iso5", "iso6", "mp41", "mp42", "avc1", "XAVC", "MSNV", "nvr1", "M4V ").forEach {
+                put(it, "video/mp4" to MediaKind.VIDEO)
+            }
             put("qt  ", "video/quicktime" to MediaKind.VIDEO)
             listOf("3gp4", "3gp5", "3gp6", "3gp7", "3ge6", "3ge7", "3gg6", "3gr6", "3gs6").forEach {
                 put(it, "video/3gpp" to MediaKind.VIDEO)
