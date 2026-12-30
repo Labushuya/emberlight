@@ -88,7 +88,7 @@ internal interface ByteStore {
         bytes: ByteArray,
     )
 
-    /** Kürzt auf [newLength] Bytes. Speicherpuffer unterstützen das nicht. */
+    /** Kürzt auf [newLength] Bytes. Nicht jeder Speicher unterstützt das. */
     fun truncate(newLength: Long): Unit =
         throw UnsupportedOperationException("Kürzen ist für diesen Speicher nicht vorgesehen.")
 }
@@ -163,6 +163,11 @@ internal class MemoryStore(
         bytes: ByteArray,
     ) {
         bytes.copyInto(data, offset.toInt())
+    }
+
+    /** Ein Puffer behält seine Länge: Ein Anhang hinter dem Dateiende wird mit Nullen geleert. */
+    override fun truncate(newLength: Long) {
+        data.fill(0, newLength.toInt())
     }
 
     fun bytes(): ByteArray = data

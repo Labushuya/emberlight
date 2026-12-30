@@ -126,10 +126,17 @@ class ExtendedXmpScrubTest {
     }
 
     @Test
-    fun aBase64ImageWithGpsInsideTheExtendedXmpIsRefused() {
+    fun aBase64ImageWithGpsInsideTheExtendedXmpIsCleanedInPlace() {
         val inner = jpeg(LocationFixtures.app1Exif(exifTiff().bytes))
         val data = xmp("<d:image>${Base64.getEncoder().encodeToString(inner)}</d:image>")
+        val original = jpeg(*split(data, 100).toTypedArray())
 
-        refused(jpeg(*split(data, 100).toTypedArray()), NotRemovableReason.EXTENDED_XMP)
+        val out = clean(original)
+
+        assertEquals(original.size, out.size)
+        val value = latin1(extendedOf(out)).substringAfter("<d:image>").substringBefore("</d:image>")
+        val image = Base64.getDecoder().decode(value)
+        assertEquals(inner.size, image.size)
+        assertTrue(StrictLocationProbe.findings(MemoryStore(image), scanTiff = true).isEmpty())
     }
 }

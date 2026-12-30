@@ -205,9 +205,9 @@ internal object JpegScrubber {
         when {
             pass.startsWith(payload, end, XMP_ID) -> {
                 val start = payload + XMP_ID.size
-                if (ExtendedXmp.hasEmbeddedLocation(pass.bytes(start, end - start, end))) {
-                    bail(NotRemovableReason.EXTENDED_XMP)
-                }
+                val packet = pass.bytes(start, end - start, end)
+                EmbeddedData.scrub(pass, packet)
+                pass.overwrite(start, packet, "xmp_location")
                 XmpScrubber.scrubRegion(pass, start, end)
             }
 
