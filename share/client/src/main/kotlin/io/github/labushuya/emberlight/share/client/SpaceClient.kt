@@ -89,7 +89,7 @@ class SpaceClient(
 
     /** Meldet den Gast ab. Der Token ist danach ungültig, die Uploads bleiben. */
     suspend fun leave() {
-        transport.exchange("/api/v1/me", "DELETE") { it.expect(204) }
+        transport.request("/api/v1/me", "DELETE") { it.expect(204) }
     }
 
     override suspend fun media(
