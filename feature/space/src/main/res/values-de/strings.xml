@@ -378,6 +378,8 @@
     <string name="space_media_video_failed">Dieses Video lässt sich nicht abspielen.</string>
     <string name="space_media_video_play">Abspielen</string>
     <string name="space_media_video_replay">Erneut abspielen</string>
+    <string name="space_media_video_seek">Position im Video</string>
+    <string name="space_media_video_position">%1$s von %2$s</string>
     <string name="space_media_video_pause">Pause</string>
     <string name="space_retention_channel_name">Aufbewahrung</string>
     <string name="space_retention_notice_title">Aufbewahrung von „%1$s“</string>
