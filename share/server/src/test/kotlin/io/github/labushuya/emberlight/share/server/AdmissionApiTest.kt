@@ -513,6 +513,8 @@ class AdmissionApiTest {
                 buildList {
                     add("Host" to "127.0.0.1:$tlsPort")
                     if (json != null) add("Content-Type" to "application/json")
+                    // Wie der Client der App: `POST` und `PUT` haben immer eine Länge, sonst lehnt die Front ab (ADR 0013).
+                    if (json == null && (method == "POST" || method == "PUT")) add("Content-Length" to "0")
                     bearer?.let { token -> add("Authorization" to "Bearer $token") }
                 }
             it.soTimeout = TIMEOUT_MS.toInt()
