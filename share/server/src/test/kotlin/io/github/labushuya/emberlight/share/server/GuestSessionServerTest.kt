@@ -67,6 +67,8 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.Proxy
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -668,22 +670,31 @@ class GuestSessionServerTest {
     @Test
     fun removalDuringAnUploadAndADownloadEndsBoth() {
         admitted()
-        val item = uploaded(mp4(8 * MIB))
-        val remove = AtomicBoolean(false)
-        val removeOnce = {
-            if (remove.compareAndSet(false, true)) {
-                runBlocking { access.removeGuest(guests().single().id, deleteUploads = false) }
+        // Weit größer als alles, was die Sockets zwischen Gastgeber und Gast puffern: Solange der Gast nicht liest,
+        // kann der Gastgeber nicht fertig sein.
+        val item = uploaded(mp4(32 * MIB))
+        val downloadHeld = CountDownLatch(1)
+        val removed = CountDownLatch(1)
+        // Der Download hält mitten im Lauf an, bis das Entfernen durch ist.
+        val target =
+            MemoryTarget(atByte = MIB) {
+                downloadHeld.countDown()
+                check(removed.await(20, TimeUnit.SECONDS)) { "Nicht entfernt." }
             }
+        // Entfernt wird mitten im Upload und erst, wenn der Download angehalten ist.
+        val remove = {
+            check(downloadHeld.await(20, TimeUnit.SECONDS)) { "Der Download läuft nicht." }
+            runBlocking { access.removeGuest(guests().single().id, deleteUploads = false) }
+            removed.countDown()
         }
-        val target = MemoryTarget(atByte = MIB) { removeOnce() }
 
         onTransfers {
-            upload(listOf(source(mp4(12 * MIB), atByte = 5 * MIB) { removeOnce() }))
+            upload(listOf(source(mp4(12 * MIB), atByte = 5 * MIB) { remove() }))
             download(listOf(item to target))
         }
 
         // Ob eine Übertragung selbst oder die Nachfrage das Entfernen zuerst sieht, ist offen.
-        runBlocking { withTimeout(20_000) { while (!remove.get()) delay(20) } }
+        assertTrue(removed.await(30, TimeUnit.SECONDS))
         onSession { setVisible(true) }
         awaitEnd(GuestEnd.REMOVED)
         val list = awaitTransfers { all -> all.none { it.status == TransferStatus.RUNNING } }
