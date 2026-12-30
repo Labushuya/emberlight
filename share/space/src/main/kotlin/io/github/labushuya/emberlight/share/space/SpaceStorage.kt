@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.share.space
 
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -39,10 +40,21 @@ class SpaceStorage internal constructor(
     private val realRoot: Path
 
     init {
-        Files.createDirectories(directory)
+        try {
+            Files.createDirectories(directory)
+        } catch (raced: FileAlreadyExistsException) {
+            // createDirectories meldet das auch, wenn der Ordner zwischen Anlegen und Nachsehen wieder verschwand.
+            if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) throw raced
+        }
         rejectSymlinks(directory)
         beforeRealPath(directory)
-        realRoot = directory.toRealPath()
+        realRoot =
+            try {
+                directory.toRealPath()
+            } catch (gone: NoSuchFileException) {
+                // Der Space wird gerade gelöscht. Seine Dateien gelten damit als nicht vorhanden.
+                base.toRealPath().resolve(spaceId.value)
+            }
     }
 
     /** Neuer Temp-Name im Space-Verzeichnis. Die Datei liegt noch nicht vor. */

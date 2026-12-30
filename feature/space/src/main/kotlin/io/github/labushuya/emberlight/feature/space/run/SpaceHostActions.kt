@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.run
 
+import android.util.Log
 import io.github.labushuya.emberlight.share.server.ActiveSpaces
 import io.github.labushuya.emberlight.share.server.AdmitResult
 import io.github.labushuya.emberlight.share.server.PendingJoin
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,6 +40,15 @@ class SpaceHostActions
         private val inviteCipher: InviteSecretCipher,
         keys: HostKeySource,
     ) {
+        /**
+         * Die Aufrufer sind Ansichten: Eine Ausnahme liefe bis zum Haupt-Thread und beendete den Gastgeber samt Space.
+         * Ein Dateifehler beim Entfernen wird nur mit seiner Art protokolliert, die Anzeige lädt neu.
+         */
+        private fun reportFileFailure(failure: IOException) {
+            Log.w(TAG, "Entfernen unvollständig: ${failure.javaClass.simpleName}")
+            changes.value += 1
+        }
+
         private val changes = MutableStateFlow(0)
         private val hostInvite = HostInvite(keys)
 
@@ -107,9 +118,14 @@ class SpaceHostActions
         ): RemoveOutcome {
             val running = runningFor(spaceId)
             val outcome =
-                running?.removeGuest(participant, deleteUploads)
-                    ?: vaultFor(spaceId)?.removeParticipant(participant, deleteUploads)
-                    ?: RemoveOutcome.NotFound
+                try {
+                    running?.removeGuest(participant, deleteUploads)
+                        ?: vaultFor(spaceId)?.removeParticipant(participant, deleteUploads)
+                        ?: RemoveOutcome.NotFound
+                } catch (failure: IOException) {
+                    reportFileFailure(failure)
+                    RemoveOutcome.NotFound
+                }
             // Nur eine tatsächliche Entfernung ändert den Bestand. Abgelehnte Versuche laden die Anzeige nicht neu.
             if (outcome == RemoveOutcome.Removed) changes.value += 1
             return outcome
@@ -135,7 +151,12 @@ class SpaceHostActions
             val vault = vaultFor(spaceId) ?: return DeleteOutcome.NotFound
             val host = vault.participants().firstOrNull { it.role == Role.HOST } ?: return DeleteOutcome.NotFound
             val principal = Principal(host.id, Role.HOST)
-            return runningFor(spaceId)?.deleteMedia(principal, media) ?: vault.delete(principal, media)
+            return try {
+                runningFor(spaceId)?.deleteMedia(principal, media) ?: vault.delete(principal, media)
+            } catch (failure: IOException) {
+                reportFileFailure(failure)
+                DeleteOutcome.NotFound
+            }
         }
 
         private fun runningFor(spaceId: SpaceId) = ActiveSpaces.current()?.takeIf { it.spaceId == spaceId }
@@ -143,4 +164,8 @@ class SpaceHostActions
         /** Vault des Space, auch ohne laufenden Server. `null`, wenn der Space nicht gespeichert ist. */
         private suspend fun vaultFor(spaceId: SpaceId): SpaceVault? =
             runningFor(spaceId)?.vault ?: vaults.vaultOf(spaceId, inviteCipher)
+
+        private companion object {
+            const val TAG = "EmberlightSpaceHost"
+        }
     }

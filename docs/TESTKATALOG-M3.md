@@ -293,7 +293,7 @@ Die Übernahme kopiert die gespeicherte Space-Datei nach `Pictures/Emberlight/<S
 - [ ] **R7.2 Videos auf Android 10.** Handlung: Auf Android 10 als Gast ein MP4 und ein MOV herunterladen, als Gastgeber ein Video „In Galerie übernehmen“. Erwartet: Alle gelingen und liegen unter `Movies/Emberlight/<Space>`.
 - [ ] **R7.3 Kamera-Frage.** Handlung: Den Scanner öffnen, die Kamera-Frage mit Zurück schließen; außerdem einen Beitritt abbrechen. Erwartet: Keine zweite Frage von selbst, ein Hinweis mit „Kamera erlauben“ und „Einstellungen öffnen“.
 - [ ] **R7.4 Benachrichtigungs-Frage.** Handlung: Ab Android 13 als Gast beitreten, die Frage mit Zurück schließen, die Ansicht verlassen und erneut öffnen, App neu starten. Erwartet: Keine weitere Frage von selbst, Beitritt und Übertragungen laufen.
-- [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
+- [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceStorageCoversTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `SpaceHostActionsTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
 
 ## 12 Über & Lizenzen (vorgezogen aus 3.7, umgesetzt, Gerätetests offen)
 

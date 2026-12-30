@@ -153,3 +153,8 @@ eine Datei oder ein Ordner, der während eines Zugriffs verschwindet, als „nic
 unverändert (vorhandene Ziele müssen im Space-Ordner liegen, Symlinks werden abgewiesen). Zusätzlich fängt die
 Schnittstelle der Gastgeber-Ansicht (`HostMediaStore`) Lesefehler ab, damit eine einzelne Datei nie den Prozess und
 damit den laufenden Space beendet.
+
+Ergänzung: Auch das Öffnen des Speichers selbst verträgt einen gleichzeitig verschwindenden Space-Ordner (Titelbilder
+werden auf dem Haupt-Thread aufgelöst). Entfernt der Gastgeber ein Medium oder einen Gast und das Löschen der Dateien
+scheitert mit einer `IOException`, protokolliert `SpaceHostActions` nur die Art und meldet „nicht gefunden“, statt die
+App zu beenden. Reste räumt `SpaceVault.recover` beim nächsten Start auf.
