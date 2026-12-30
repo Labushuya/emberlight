@@ -16,6 +16,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.guest.GuestHarness
 import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceScreen
@@ -61,6 +65,12 @@ class JoinPermissionTest {
             }
         }
 
+    /** Eigener Lebenszyklus: Die Frage pausiert die Ansicht, die Antwort holt sie zurück. */
+    private val screen =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+
     @After
     fun tearDown() {
         harness.close()
@@ -68,7 +78,11 @@ class JoinPermissionTest {
     }
 
     private fun deny() {
-        composeRule.runOnUiThread { registry.dispatchResult(asked.last().first, false) }
+        composeRule.runOnUiThread {
+            screen.lifecycle.currentState = Lifecycle.State.STARTED
+            registry.dispatchResult(asked.last().first, false)
+            screen.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
         composeRule.waitForIdle()
     }
 
@@ -79,9 +93,11 @@ class JoinPermissionTest {
             object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = registry
             }
+        composeRule.runOnUiThread { screen.lifecycle.currentState = Lifecycle.State.RESUMED }
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalActivityResultRegistryOwner provides owner,
+                LocalLifecycleOwner provides screen,
             ) { EmberlightTheme(content = content) }
         }
     }

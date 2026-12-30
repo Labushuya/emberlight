@@ -208,11 +208,14 @@ private fun CameraStep(
             granted = it
             onAnswer(it)
         }
+    // Der Effekt überlebt Neuzeichnungen. Er muss den heutigen Stand lesen, nicht den vom ersten Aufbau.
+    val askedNow by rememberUpdatedState(asked)
+    val markAsked by rememberUpdatedState(onAsked)
     // Nach der Rückkehr aus den Einstellungen neu prüfen.
     LifecycleResumeEffect(Unit) {
         granted = cameraGranted(context)
-        if (!granted && !asked) {
-            onAsked()
+        if (!granted && !askedNow) {
+            markAsked()
             permission.launch(Manifest.permission.CAMERA)
         }
         onPauseOrDispose {}
