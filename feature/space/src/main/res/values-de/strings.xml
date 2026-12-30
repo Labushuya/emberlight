@@ -335,7 +335,7 @@
     <string name="space_participant_remove_uploads">Auch alle Uploads von %1$s löschen</string>
     <string name="space_participant_remove_confirm">Entfernen</string>
     <string name="space_running_media_uploader_removed">%1$s (entfernt)</string>
-    <string name="space_running_end_notice">Gäste mit offener Seite sehen den Hinweis sofort. Wer die Seite gerade nicht offen hat, sieht beim nächsten Versuch nur, dass der Space nicht mehr erreichbar ist.</string>
+    <string name="space_running_end_notice">Verbundene Gäste erfahren es in emberlight nach wenigen Sekunden. Wer gerade nicht verbunden ist, sieht nur, dass die Verbindung fehlt.</string>
     <string name="space_upload_add">Fotos oder Videos hinzufügen</string>
     <string name="space_upload_cancel">Upload abbrechen</string>
     <string name="space_upload_storage_warning">Der Speicher des Space ist fast voll.</string>
