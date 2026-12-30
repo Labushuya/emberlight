@@ -63,6 +63,7 @@ import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.run.ExtendProblem
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
+import io.github.labushuya.emberlight.share.space.run.StartProblem
 
 /**
  * Gastgeber-Ansicht des laufenden Space. Die Hülle lädt den Zustand, der Inhalt zeigt ihn ([SpaceRunningContent]). Das
@@ -281,6 +282,8 @@ internal fun SpaceRunningContent(
         }
         val running = record.status == SpaceStatus.ACTIVE
         val starting = (state.runState as? RunState.Starting)?.spaceId == record.id
+        // Der Start ist ausgelöst, der Dienst hat ihn noch nicht übernommen: weder beenden noch abbrechen.
+        val handover = state.startPending && state.runState is RunState.Idle && !state.startQueued
         Column(Modifier.fillMaxSize()) {
             // Wartende Gäste stehen fest oben, auch wenn die Ansicht darunter gescrollt ist (ADR 0031).
             if (state.requests.isNotEmpty() && state.runState is RunState.Running) {
@@ -325,17 +328,26 @@ internal fun SpaceRunningContent(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // Ein gescheiterter Start des Hotspots lässt den Entwurf zurück. Der Gastgeber versucht es selbst erneut.
+                // Ein gescheiterter oder abgebrochener Start lässt den Entwurf zurück. Von hier startet man erneut.
                 if (record.status == SpaceStatus.DRAFT) {
-                    state.hotspotFailure?.let { failure ->
+                    val failure = state.hotspotFailure
+                    if (failure != null) {
                         HotspotFailedCard(failure = failure, onRetry = onStartAgain)
-                        failureTextRes(state.resumeFailure)?.let {
-                            Text(
-                                text = stringResource(it),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                    } else if (!starting) {
+                        Button(
+                            onClick = onStartAgain,
+                            enabled = !state.startPending,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.space_detail_start))
                         }
+                    }
+                    failureTextRes(state.resumeFailure)?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     return@Column
                 }
@@ -460,7 +472,7 @@ internal fun SpaceRunningContent(
                     ) {
                         Text(stringResource(R.string.space_running_cancel_queued))
                     }
-                } else if (running && !starting) {
+                } else if (running && !starting && !handover) {
                     OutlinedButton(
                         onClick = onEnd,
                         modifier = Modifier.fillMaxWidth(),
@@ -585,12 +597,30 @@ private fun InterruptedCard(
     }
 }
 
-/** Text zum Scheitern des Fortsetzens. Die Texte stehen in `strings.xml`, dieselben wie beim Start. */
+/** Text zum Scheitern von Start oder Fortsetzen, dieselben Texte wie in der Einrichtung. */
 private fun failureTextRes(failure: StartOutcome?): Int? =
     when (failure) {
-        StartOutcome.ServiceRefused -> R.string.space_setup_error_service
-        StartOutcome.GuestActive -> R.string.space_setup_error_guest
-        else -> null
+        null, StartOutcome.Started -> {
+            null
+        }
+
+        StartOutcome.ServiceRefused -> {
+            R.string.space_setup_error_service
+        }
+
+        StartOutcome.GuestActive -> {
+            R.string.space_setup_error_guest
+        }
+
+        is StartOutcome.Refused -> {
+            when (failure.problem) {
+                StartProblem.ANOTHER_ACTIVE -> R.string.space_setup_error_another_active
+                StartProblem.STORAGE_ABOVE_FREE -> R.string.space_setup_error_storage
+                StartProblem.END_IN_PAST -> R.string.space_setup_error_end_past
+                StartProblem.NOT_A_DRAFT -> R.string.space_setup_error_not_draft
+                StartProblem.NOT_FOUND -> R.string.space_setup_error_not_found
+            }
+        }
     }
 
 @Composable
@@ -611,7 +641,8 @@ private fun statusLine(
             stringResource(R.string.space_running_status_queued)
         }
 
-        state.runState is RunState.Starting -> {
+        state.runState is RunState.Starting ||
+            (state.startPending && record.status == SpaceStatus.ACTIVE && state.runState is RunState.Idle) -> {
             stringResource(R.string.space_running_status_starting_hotspot)
         }
 

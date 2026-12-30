@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.TestViewModels
+import io.github.labushuya.emberlight.share.server.DeviceRole
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -21,6 +22,7 @@ import io.github.labushuya.emberlight.share.space.run.ExtendProblem
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
+import io.github.labushuya.emberlight.share.space.run.StartProblem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,6 +162,72 @@ class SpaceRunningViewModelTest {
         }
 
     @Test
+    fun startingADraftTwiceSendsOneStartAndNeverShowsItAsInterrupted() =
+        runBlocking {
+            seed(SpaceStatus.DRAFT, expiresAt = null)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.startAgain()
+            vm.startAgain()
+            val started = nextStartedService { it.action == SpaceServerService.ACTION_START }
+            awaitState { it.record?.status == SpaceStatus.ACTIVE }
+
+            assertFalse(started.getBooleanExtra(SpaceServerService.EXTRA_RESUME, false))
+            // Der Dienst läuft im Test nicht: Der Start bleibt ausgelöst.
+            assertTrue(latest.startPending)
+            assertFalse(latest.interrupted)
+            assertNull(latest.resumeFailure)
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+
+            // Setzt der Betrieb den Space zurück auf Entwurf, ist der Start erledigt und der Knopf wieder frei.
+            runs.abortStart(id)
+            awaitState { !it.startPending && it.record?.status == SpaceStatus.DRAFT }
+        }
+
+    /** Startsperre gegen Doppeltippen und „entweder Gastgeber oder Gast“ wirken zusammen. */
+    @Test
+    fun asAGuestADraftDoesNotStartAndAfterLeavingExactlyOneStartGoesOut() =
+        runBlocking {
+            seed(SpaceStatus.DRAFT, expiresAt = null)
+            val vm = viewModel()
+            awaitState { it.loaded }
+            assertTrue(DeviceRole.claimGuest { false })
+            try {
+                vm.startAgain()
+                vm.startAgain()
+                awaitState { it.resumeFailure == StartOutcome.GuestActive && !it.startPending }
+
+                assertEquals(SpaceStatus.DRAFT, latest.record?.status)
+                assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+            } finally {
+                DeviceRole.releaseGuest()
+            }
+
+            vm.startAgain()
+            vm.startAgain()
+            nextStartedService { it.action == SpaceServerService.ACTION_START }
+            awaitState { it.record?.status == SpaceStatus.ACTIVE }
+
+            assertNull(latest.resumeFailure)
+            assertNull(Shadows.shadowOf(context).nextStartedService)
+        }
+
+    @Test
+    fun aRefusedStartOfADraftReportsTheReasonAndCanBeRepeated() =
+        runBlocking {
+            seed(SpaceStatus.DRAFT, expiresAt = null, lifetimeUntil = NOW - MINUTE)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.startAgain()
+            awaitState { it.resumeFailure != null && !it.startPending }
+
+            assertEquals(StartOutcome.Refused(StartProblem.END_IN_PAST), latest.resumeFailure)
+            assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+        }
+
+    @Test
     fun aPauseIsShownUntilTheHostAcknowledgesIt() =
         runBlocking {
             seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
@@ -246,6 +314,7 @@ class SpaceRunningViewModelTest {
     private suspend fun seed(
         status: SpaceStatus,
         expiresAt: Long?,
+        lifetimeUntil: Long = expiresAt ?: (NOW + HOUR),
     ) {
         database.spaces().upsert(
             SpaceEntity(
@@ -254,7 +323,7 @@ class SpaceRunningViewModelTest {
                 colorIndex = 0,
                 coverSha256 = null,
                 lifetimePreset = null,
-                lifetimeUntil = expiresAt ?: (NOW + HOUR),
+                lifetimeUntil = lifetimeUntil,
                 retentionDays = 7,
                 storageLimitBytes = GIB,
                 status = status.name,
