@@ -107,7 +107,10 @@ data class GuestTiming(
      * dass der Gast da ist. Medien werden dabei nicht übertragen.
      */
     val backgroundHeartbeatMillis: Long = 10_000,
-    /** Pausen vor den Versuchen der Rückkehr ab Android 11. Android 10 bekommt nur die erste. */
+    /**
+     * Pausen vor den Versuchen der Rückkehr ab Android 11. Android 10 bekommt nur die erste. Die erste entfällt, wenn
+     * das WLAN aus war und wieder an ist.
+     */
     val reconnectPausesMillis: List<Long> = listOf(1_000, 5_000, 15_000, 30_000),
     /**
      * Danach, ab Android 11 und nur für zugelassene Gäste: lange Pausen, zusammen 33 Minuten. Erst dann gibt die
@@ -331,13 +334,19 @@ class GuestSession(
         val quick = if (silent) all else all.take(1)
         while (true) {
             showReconnecting(target)
+            // War das WLAN aus, folgt der erste Versuch ohne Pause, sobald es wieder an ist. Das Warten darauf gibt
+            // vorher ab: Der Dienst hat seine Sperren dann schon gelöst.
+            val wifiWasOff = !wifi.enabled.value
             wifi.enabled.first { it }
             showReconnecting(target)
             val pauses = quick + if (silent && admitted) timing.patientPausesMillis else emptyList()
             for ((index, pause) in pauses.withIndex()) {
                 val patient = index >= quick.size
                 origin = "auto"
-                if (patient) waitPatiently(target, pause) else delay(pause)
+                when {
+                    patient -> waitPatiently(target, pause)
+                    index > 0 || !wifiWasOff -> delay(pause)
+                }
                 if (!wifi.enabled.value) break
                 foreground.first { it }
                 // Nach der Uhr vorbei: [fail] sagt das, weitere lange Pausen lohnen nicht.

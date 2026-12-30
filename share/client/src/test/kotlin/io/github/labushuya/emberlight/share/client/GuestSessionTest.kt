@@ -567,6 +567,27 @@ class GuestSessionTest {
         }
 
     @Test
+    fun whenWifiComesBackTheFirstAttemptFollowsWithoutAPause() =
+        runTest {
+            joined()
+            wifi.enabled.value = false
+            wifi.lose()
+            runCurrent()
+
+            wifi.enabled.value = true
+            runCurrent()
+
+            assertEquals(2, wifi.requests.size)
+            // Die weiteren Versuche behalten ihre Pausen.
+            wifi.refuse()
+            runCurrent()
+            pass(4_999)
+            assertEquals(2, wifi.requests.size)
+            pass(1)
+            assertEquals(3, wifi.requests.size)
+        }
+
+    @Test
     fun aRequestIsOnlyMadeInTheForeground() =
         runTest {
             val session = joined()

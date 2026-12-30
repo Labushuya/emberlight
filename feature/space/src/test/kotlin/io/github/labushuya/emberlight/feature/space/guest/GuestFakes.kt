@@ -121,6 +121,9 @@ internal class FakeGuestWifi : GuestWifi {
     override val enabled = MutableStateFlow(true)
     var emit: (WifiEvent) -> Unit = {}
 
+    /** Läuft bei jeder Anfrage, bevor sie beantwortet wird. */
+    var onRequest: () -> Unit = {}
+
     override fun request(
         ssid: String,
         passphrase: String,
@@ -129,6 +132,7 @@ internal class FakeGuestWifi : GuestWifi {
         onEvent: (WifiEvent) -> Unit,
     ): AutoCloseable {
         emit = onEvent
+        onRequest()
         onEvent(WifiEvent.Available(BoundNetwork { throw IOException("Kein echtes Netz.") }))
         return AutoCloseable {}
     }
