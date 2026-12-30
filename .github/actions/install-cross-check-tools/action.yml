@@ -1,5 +1,5 @@
-# Installiert die Werkzeuge für die Standort-Gegenprobe (ADR 0015) auf dem Runner: ExifTool, ffmpeg, heif-enc (HEIC mit
-# dem x265-Plugin) und avifenc (AVIF). Der Test in share:space (ExternalToolCrossCheckTest) bricht ohne sie ab, weil
+# Installiert die Werkzeuge für die Standort-Gegenprobe (ADR 0015) auf dem Runner: ExifTool, ffmpeg, heif-enc und
+# heif-convert (HEIC: x265 zum Kodieren, libde265 zum Dekodieren) und avifenc bzw. avifdec (AVIF). Der Test in share:space (ExternalToolCrossCheckTest) bricht ohne sie ab, weil
 # CI=true gesetzt ist. Verwendet von ci.yml und vom Test-Job in release.yml. Nur dort, nie auf dem Rechner der Entwicklung.
 # Paketnamen geprüft für ubuntu-latest (noble, 24.04): libheif-examples 1.17.6, libheif-plugin-x265 1.17.6, libavif-bin 1.0.4.
 # Diese Action braucht einen vorherigen Checkout des Repositorys (lokaler Pfad).
@@ -16,13 +16,13 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/apt-debs
-        key: apt-gegenprobe-noble-v1
+        key: apt-gegenprobe-noble-v2
 
     - name: Werkzeuge installieren
       shell: bash
       run: |
         set -euo pipefail
-        pkgs=(libimage-exiftool-perl ffmpeg libheif-examples libheif-plugin-x265 libavif-bin)
+        pkgs=(libimage-exiftool-perl ffmpeg libheif-examples libheif-plugin-x265 libheif-plugin-libde265 libavif-bin)
 
         # Gecachte .deb-Dateien ins apt-Archiv legen. apt prüft sie gegen den Index und lädt nur die fehlenden nach.
         if compgen -G "$HOME/apt-debs/*.deb" > /dev/null; then

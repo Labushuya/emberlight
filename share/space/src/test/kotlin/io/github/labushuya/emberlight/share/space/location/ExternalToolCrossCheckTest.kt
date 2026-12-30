@@ -189,7 +189,10 @@ class ExternalToolCrossCheckTest {
             media = { file ->
                 val tail = File(folder.root, "${file.name}-tail.mp4")
                 tail.writeBytes(file.readBytes().copyOfRange(photo.size, file.length().toInt()))
-                frameHashes(file) + streamHashes(tail)
+                // Das Foto allein dekodieren, damit ffmpeg nichts aus dem Anhang meldet.
+                val still = File(folder.root, "${file.name}-still.jpg")
+                still.writeBytes(file.readBytes().copyOfRange(0, photo.size))
+                frameHashes(still) + streamHashes(tail)
             },
         )
     }
