@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +18,7 @@ import io.github.labushuya.emberlight.share.client.GuestMembership
 import io.github.labushuya.emberlight.share.client.GuestRole
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestTrace
+import io.github.labushuya.emberlight.share.client.GuestTraceSwitch
 import io.github.labushuya.emberlight.share.client.GuestVault
 import io.github.labushuya.emberlight.share.client.GuestWifi
 import io.github.labushuya.emberlight.share.client.PinnedGuestLinks
@@ -30,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.security.GeneralSecurityException
 import java.security.ProviderException
+import java.util.Optional
 import javax.inject.Singleton
 
 /** Die Ablage des Zugangs für die Sitzung. Scheitert der Keystore, bleibt der Zugang nur im Speicher. */
@@ -93,6 +96,14 @@ private class ForegroundWatcher(
     override fun onActivityDestroyed(activity: Activity) = Unit
 }
 
+/** Ob aufgezeichnet wird, entscheidet der Build: Nur `src/devtools` stellt den Schalter bereit. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class GuestTraceModule {
+    @BindsOptionalOf
+    abstract fun traceSwitch(): GuestTraceSwitch
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object GuestModule {
@@ -109,23 +120,24 @@ object GuestModule {
     ): GuestAccessStore = GuestAccessStore.of(context)
 
     /**
-     * Zeitpunkte der WLAN-Anfragen für den Gerätetest, gelesen nur vom Debug-Einstieg. Neben jedem Eintrag: ob der
+     * Zeitpunkte der WLAN-Anfragen für den Gerätetest, aufgezeichnet nur mit dem Debug-Einstieg. Neben jedem Eintrag: ob der
      * Vordergrunddienst läuft und wie viele WLAN-Netze das Gerät gerade hält. Keine Namen und Adressen.
      */
     @Provides
     @Singleton
     fun provideGuestTrace(
         @ApplicationContext context: Context,
+        switch: Optional<GuestTraceSwitch>,
     ): GuestTrace {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        return GuestTrace {
+        return GuestTrace(recording = switch.isPresent, surroundings = {
             @Suppress("DEPRECATION")
             val wifiNetworks =
                 connectivity.allNetworks.count {
                     connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
                 }
             "dienst=${if (GuestService.running) "an" else "aus"} wlan-netze=$wifiNetworks"
-        }
+        })
     }
 
     /** Eine Sitzung je Prozess. Sie überlebt den Wechsel des Bildschirms, etwa in die Galerie. */

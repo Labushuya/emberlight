@@ -729,6 +729,17 @@ class GuestSessionTest {
         }
 
     @Test
+    fun withoutTheDebugSwitchNothingIsRecordedOrAsked() {
+        var asked = 0
+        val trace = GuestTrace(surroundings = { "${asked++}" }, recording = false)
+
+        trace.record("anfrage")
+
+        assertTrue(trace.entries().isEmpty())
+        assertEquals(0, asked)
+    }
+
+    @Test
     fun androidTenGetsOneDialogAndNoChain() =
         runTest {
             val session = joined(sdk = 29)

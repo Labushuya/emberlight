@@ -80,6 +80,15 @@ class DebugGuestReceiverTest {
     }
 
     @Test
+    fun theDebugBuildRecordsTheWifiRequests() {
+        val trace = EntryPointAccessors.fromApplication(context, DebugGuestEntry::class.java).trace()
+
+        trace.record("probe")
+
+        assertTrue(trace.entries().any { it.text.startsWith("probe") })
+    }
+
+    @Test
     fun transfersAnswersWithAnEmptyListAndNotWithNothing() {
         assertEquals("", ordered(DebugGuestReceiver.ACTION_TRANSFERS))
     }
