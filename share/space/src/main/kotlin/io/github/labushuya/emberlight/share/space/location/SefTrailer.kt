@@ -39,7 +39,11 @@ internal object SefTrailer {
         if (size - from < HEAD + TAIL || !pass.bytes(size - 4, 4, size).contentEquals(ascii("SEFT"))) return null
         val length = pass.u32(size - TAIL, size, big = false)
         val directory = size - TAIL - length
-        if (length < HEAD || directory < from || !pass.bytes(directory, 4, size).contentEquals(ascii("SEFH"))) return null
+        if (length < HEAD || directory < from ||
+            !pass.bytes(directory, 4, size).contentEquals(ascii("SEFH"))
+        ) {
+            return null
+        }
         val count = pass.u32(directory + 8, size, big = false)
         if (count < 1 || count > MAX_BLOCKS || length != HEAD + ENTRY * count) return null
         val blocks = ArrayList<Block>(count.toInt())

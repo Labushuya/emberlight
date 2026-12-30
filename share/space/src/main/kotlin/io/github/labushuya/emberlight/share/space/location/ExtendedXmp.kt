@@ -121,7 +121,7 @@ internal object ExtendedXmp {
                     run.append(c)
                 }
 
-                c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '=' && run.isEmpty() -> {
+                c == ' ' || c == '\t' || c == '\r' || c == '\n' || (c == '=' && run.isEmpty()) -> {
                     Unit
                 }
 

@@ -77,11 +77,13 @@ class MotionPhotoScrubTest {
         val still = photo()
         val shifted = still + sef(time, mcc, motion, offsetShift = 7)
         val hugeCount = still + sef(time, mcc, motion, count = 0xFFFF_FFFFL)
-        val overlapping = still + sef(time, mcc, motion).also { trailer ->
-            // Zweiter Eintrag zeigt auf denselben Block wie der erste.
-            val directory = latin1(trailer).lastIndexOf("SEFH")
-            trailer.copyInto(trailer, directory + 24, directory + 12, directory + 24)
-        }
+        val overlapping =
+            still +
+                sef(time, mcc, motion).also { trailer ->
+                    // Zweiter Eintrag zeigt auf denselben Block wie der erste.
+                    val directory = latin1(trailer).lastIndexOf("SEFH")
+                    trailer.copyInto(trailer, directory + 24, directory + 12, directory + 24)
+                }
         val noVideo = still + sef(time, Block(0x0A30, "MotionPhoto_Data", ascii("kein Video hier")))
 
         for (original in listOf(shifted, hugeCount, overlapping, noVideo)) {
@@ -94,7 +96,8 @@ class MotionPhotoScrubTest {
 
     private fun xmp(videoLength: Int): ByteArray =
         app1Xmp(
-            """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""" +
+            """<x:xmpmeta xmlns:x="adobe:ns:meta/">""" +
+                """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""" +
                 """<rdf:Description xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" """ +
                 """GCamera:MotionPhoto="1" GCamera:MicroVideo="1" GCamera:MicroVideoOffset="$videoLength" """ +
                 """xmlns:Container="http://ns.google.com/photos/1.0/container/" """ +

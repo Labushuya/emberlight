@@ -21,7 +21,8 @@ import java.util.Base64
 class ExtendedXmpScrubTest {
     private fun xmp(body: String): ByteArray =
         ascii(
-            """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""" +
+            """<x:xmpmeta xmlns:x="adobe:ns:meta/">""" +
+                """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">""" +
                 """<rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" """ +
                 """xmlns:d="urn:d">$body</rdf:Description></rdf:RDF></x:xmpmeta>""",
         )
@@ -37,7 +38,12 @@ class ExtendedXmpScrubTest {
     ): ByteArray =
         segment(
             0xE1,
-            concat(ascii("http://ns.adobe.com/xmp/extension/\u0000$guid"), be32(total.toLong()), be32(offset.toLong()), data),
+            concat(
+                ascii("http://ns.adobe.com/xmp/extension/\u0000$guid"),
+                be32(total.toLong()),
+                be32(offset.toLong()),
+                data,
+            ),
         )
 
     private fun main(guid: String): ByteArray =
