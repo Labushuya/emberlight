@@ -1,6 +1,7 @@
 package io.github.labushuya.emberlight.share.space
 
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures
 import io.github.labushuya.emberlight.share.space.participants.FakeInviteSecretCipher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +172,59 @@ class ChunkedUploadsTest {
 
             assertEquals(emptySet<String>(), files())
             assertEquals(UploadAppend.NotFound, vault.send(id, image, 0, 400))
+        }
+
+    /** PNG mit Koordinaten in einem Textfeld: Die Prüfkette lehnt es wegen des Standorts ab. */
+    private val located =
+        LocationFixtures.png(
+            LocationFixtures.pngChunk("tEXt", LocationFixtures.ascii("Comment\u0000+48.8566+002.3522/")),
+        )
+
+    private suspend fun SpaceVault.refuse(): String {
+        val id = begin(located).id
+        send(id, located, 0, located.size)
+        val result = (chunked.complete(guest, id, crc(located), keepLocation = false) as UploadComplete.Done).result
+        assertTrue("$result", (result as IngestResult.Rejected).reason is RejectReason.LocationNotRemovable)
+        return id
+    }
+
+    private fun partialFiles(): List<String> = files().filter { it.startsWith("upload-") }
+
+    @Test
+    fun aPartialRefusedForItsLocationIsHeldOnlyShortly() =
+        runBlocking {
+            val vault = vault()
+            vault.refuse()
+
+            now += ChunkedUploads.LOCATION_HOLD_MILLIS - 60_000
+            vault.chunked.sweep()
+            assertEquals(2, partialFiles().size)
+
+            now += 120_000
+            vault.chunked.sweep()
+            assertEquals(emptyList<String>(), partialFiles())
+        }
+
+    @Test
+    fun consentWithinTheHoldTimeNeedsNoSecondTransfer() =
+        runBlocking {
+            val vault = vault()
+            val id = vault.refuse()
+            now += ChunkedUploads.LOCATION_HOLD_MILLIS - 60_000
+
+            assertEquals(located.size.toLong(), vault.begin(located).offset)
+            assertTrue((vault.finish(id, located) as UploadComplete.Done).result is IngestResult.Created)
+        }
+
+    @Test
+    fun removingTheGuestDropsTheRefusedPartialAtOnce() =
+        runBlocking {
+            val vault = vault()
+            vault.refuse()
+
+            vault.removeParticipant(guest.participantId, deleteUploads = false)
+
+            assertEquals(emptyList<String>(), partialFiles())
         }
 
     @Test

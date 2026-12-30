@@ -89,7 +89,8 @@ internal class Reservation(
 /**
  * Senden in Stücken mit Fortsetzen (ADR 0026). Je Upload liegen im Space-Ordner `upload-<id>.part` (Bytes, die Länge ist
  * der Stand) und `upload-<id>.meta` (Besitzer, Name, angekündigte Größe, Wiedererkennung). Beide überleben einen
- * Neustart der App. Ein Teilstand gehört genau einem Teilnehmer, für alle anderen gibt es ihn nicht. Die fertige Datei
+ * Neustart der App. Lehnt die Prüfung eine Datei wegen des Standorts ab, bleibt der Teilstand nur
+ * [LOCATION_HOLD_MILLIS] liegen, für die Einwilligung ohne zweites Senden. Ein Teilstand gehört genau einem Teilnehmer, für alle anderen gibt es ihn nicht. Die fertige Datei
  * durchläuft dieselben Prüfungen wie beim Upload in einem Stück.
  */
 class ChunkedUploads internal constructor(
@@ -243,6 +244,8 @@ class ChunkedUploads internal constructor(
             val partial = withContext(Dispatchers.IO) { owned(uploader, id) } ?: return UploadComplete.NotFound
             if (partial.written != partial.size) return UploadComplete.Incomplete(partial.written)
             val temp = part(id)
+            // Während der Prüfkette verfällt der Teilstand nicht, auch nicht nach der kurzen Haltezeit.
+            withContext(Dispatchers.IO) { touch(temp, nowMillis()) }
             // Vor der Prüfkette, die die Datei beim Bereinigen ändern darf: Ohne Platz bleibt der Teilstand unberührt.
             val fits = withReservation(temp) { vault.fitsSpace(partial.size, it) }
             if (!fits) return UploadComplete.Done(IngestResult.Rejected(RejectReason.StorageFull))
@@ -256,6 +259,10 @@ class ChunkedUploads internal constructor(
                 result is IngestResult.Rejected &&
                     (result.reason is RejectReason.LocationNotRemovable || result.reason == RejectReason.StorageFull)
             if (!keep) withContext(Dispatchers.IO) { delete(id) }
+            if (result is IngestResult.Rejected && result.reason is RejectReason.LocationNotRemovable) {
+                // Der Teilstand enthält den Standort: kürzer halten. Der Verfall zählt ab der letzten Änderung.
+                withContext(Dispatchers.IO) { touch(temp, nowMillis() - (TTL_MILLIS - LOCATION_HOLD_MILLIS)) }
+            }
             if (result is IngestResult.Created) {
                 gate.withLock {
                     finished[id] = uploader.participantId.value to result.record
@@ -277,6 +284,14 @@ class ChunkedUploads internal constructor(
             val partial = owned(uploader, id) ?: return@withContext false
             delete(partial.id)
             true
+        }
+
+    /** Löscht verfallene und unbrauchbare Teilstände. Läuft regelmäßig, solange der Server läuft. */
+    suspend fun sweep() =
+        gate.withLock {
+            withContext(Dispatchers.IO) {
+                storage.partialIds().filter { it !in busy && read(it) == null }.forEach { delete(it) }
+            }
         }
 
     /** Verwirft alle Teilstände eines Teilnehmers (Abmelden, Entfernen). */
@@ -385,6 +400,13 @@ class ChunkedUploads internal constructor(
         }
     }
 
+    private fun touch(
+        path: Path,
+        millis: Long,
+    ) {
+        if (Files.exists(path)) Files.setLastModifiedTime(path, FileTime.fromMillis(millis))
+    }
+
     private fun create(
         id: String,
         owner: String,
@@ -465,6 +487,9 @@ class ChunkedUploads internal constructor(
 
         /** Verfall nach der letzten Änderung. */
         const val TTL_MILLIS = 24L * 60 * 60 * 1000
+
+        /** Haltezeit eines wegen des Standorts abgelehnten Teilstands. */
+        const val LOCATION_HOLD_MILLIS = 15L * 60 * 1000
 
         const val MAX_OPEN_PER_PARTICIPANT = 8
 
