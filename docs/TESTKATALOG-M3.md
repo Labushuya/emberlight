@@ -592,3 +592,18 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **25.10 Laden und Spulen zugleich.** A lädt ein großes Video herunter und spielt und spult währenddessen ein anderes. Erwartet: Beides läuft weiter; ein kurzes `503` unterbricht die Wiedergabe nicht sichtbar.
 - [ ] **25.11 Entfernen während Upload.** G entfernt A kurz vor dem Ende eines Uploads. Erwartet: Das Medium erscheint nicht im Space.
 - [ ] **25.12 Sperrbildschirm.** Sperrbildschirm so eingestellt, dass vertrauliche Inhalte verborgen sind: Meldungen von Gast und Gastgeber zeigen keinen Space-Namen.
+
+## 26 Grenze für den Anfragekopf (ADR 0013, Nachtrag 30.12.2026)
+
+### 26a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **26.1 Regeln des Lesers.** `RequestGateTest`: jede Grenze knapp darunter und darüber, auch in Einzelbytes, mehrere Anfragen je Verbindung.
+- [ ] **26.2 Gegenprobe gegen CIO.** `RequestGateCioTest`: CIO sieht dieselben Anfragen mit denselben Körperlängen.
+- [ ] **26.3 Durch die echte Front.** `RequestLimitSocketTest`, `TlsFrontTest`: riesiger Kopf wird abgelehnt, auch als zweite Anfrage; langsame Köpfe enden; andere werden weiter bedient.
+- [ ] **26.4 Echter Client.** `ClientWireTest`, `TlsClientTest`, `AdmissionApiTest`, `GuestSessionServerTest`.
+
+### 26b Gerätetests (offen)
+
+- [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet.
+- [ ] **26.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
+- [ ] **26.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.

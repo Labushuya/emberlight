@@ -117,6 +117,8 @@ internal class Transport(
         connection.connectTimeout = connectTimeoutMillis
         connection.readTimeout = readTimeoutMillis
         connection.requestMethod = method
+        // Fest statt der Kennung des Geräts: Der Gastgeber nimmt nur ASCII an (ADR 0013), und das Modell geht ihn nichts an.
+        connection.setRequestProperty("User-Agent", "emberlight")
         token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
         return connection
     }

@@ -39,6 +39,11 @@ internal data class TlsFrontLimits(
     val maxHandshakesPerAddress: Int = 8,
     /** So lange darf in keiner Richtung ein Byte fließen. Trifft auch Gäste, die eine Antwort nicht abholen. */
     val idleTimeoutMillis: Long = 60_000,
+    /**
+     * Ab dem ersten Byte eines Anfragekopfs bis zu seinem Ende. Die Front hält den Kopf zurück, bis er vollständig ist;
+     * ruhende Verbindungen zwischen zwei Anfragen zählt die Frist nicht. Gleich lang wie der Leerlauf von CIO.
+     */
+    val headTimeoutMillis: Long = 15_000,
     /** Nachlauf, nachdem der innere Server geschlossen hat. So lange liest die Front den Rest des Gasts weg. */
     val lingerMillis: Long = 2_000,
     /** Höchstens so viel wird noch weggelesen, wenn der innere Server nichts mehr annimmt. */
@@ -47,7 +52,7 @@ internal data class TlsFrontLimits(
 
 /**
  * Nimmt TLS an der Adresse des Hotspots an und reicht die Bytes an den inneren Server auf [innerPort] (Loopback) weiter.
- * CIO selbst kann kein TLS (ADR 0023).
+ * CIO selbst kann kein TLS (ADR 0023). Vom Gast zum Server geht nur, was [RequestGate] durchlässt (ADR 0013).
  *
  * Der innere Port ist für andere Apps desselben Handys erreichbar. Deshalb merkt sich die Front je eigener Verbindung deren
  * Quellport und den echten Absender ([senderOf]). Der Server weist jede Anfrage ohne Eintrag ab. Eingetragen wird erst
@@ -110,7 +115,8 @@ internal class TlsFront(
             throw failure
         }
         this.port = server.localPort
-        val period = (minOf(limits.handshakeTimeoutMillis, limits.idleTimeoutMillis) / 4).coerceIn(10, 1_000)
+        val shortest = minOf(limits.handshakeTimeoutMillis, limits.idleTimeoutMillis, limits.headTimeoutMillis)
+        val period = (shortest / 4).coerceIn(10, 1_000)
         watchdog.scheduleWithFixedDelay(::expire, period, period, TimeUnit.MILLISECONDS)
         workers.execute(::acceptLoop)
     }
@@ -185,7 +191,13 @@ internal class TlsFront(
         val now = System.nanoTime()
         connections.forEach { connection ->
             val limit = if (connection.handshaking) limits.handshakeTimeoutMillis else limits.idleTimeoutMillis
-            if (now - connection.lastProgress > TimeUnit.MILLISECONDS.toNanos(limit)) connection.abort()
+            val head = connection.headSince
+            val headLimit = TimeUnit.MILLISECONDS.toNanos(limits.headTimeoutMillis)
+            if (now - connection.lastProgress > TimeUnit.MILLISECONDS.toNanos(limit) ||
+                (head != null && now - head > headLimit)
+            ) {
+                connection.abort()
+            }
         }
     }
 
@@ -199,6 +211,14 @@ internal class TlsFront(
         /** Während des Handshakes der Beginn, danach das letzte übertragene Byte. */
         @Volatile
         var lastProgress = System.nanoTime()
+
+        /** Beginn des Kopfs, der gerade eintrifft, sonst `null`. */
+        @Volatile
+        var headSince: Long? = null
+
+        /** Gesetzt vom Thread zum Server, beantwortet vom Thread zum Gast, der allein in die TLS-Verbindung schreibt. */
+        @Volatile
+        private var refusal: RequestGate.Refusal? = null
 
         private val inner = Socket()
         private val upstreamDone = CountDownLatch(1)
@@ -244,21 +264,41 @@ internal class TlsFront(
             try {
                 val input = tls.inputStream
                 var output: OutputStream? = inner.getOutputStream()
+                val gate = RequestGate()
+                val sink = RequestGate.Sink { bytes, offset, length -> output?.write(bytes, offset, length) }
                 val buffer = ByteArray(BUFFER_BYTES)
                 var discarded = 0L
                 while (discarded <= limits.lingerMaxBytes) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     lastProgress = System.nanoTime()
-                    if (output == null) discarded += count
+                    if (output == null) {
+                        discarded += count
+                        continue
+                    }
+                    val before = gate.requests
                     try {
-                        output?.write(buffer, 0, count)
+                        gate.feed(buffer, 0, count, sink)
                     } catch (innerClosed: IOException) {
                         // Der Server nimmt nichts mehr an (frühe Ablehnung). Weiterlesen, damit die Antwort ankommt.
                         output = null
                     }
+                    headSince =
+                        when {
+                            output == null || !gate.headPending -> null
+                            gate.requests != before -> lastProgress
+                            else -> headSince ?: lastProgress
+                        }
+                    if (gate.refusal != null) {
+                        // Der Server sieht das Ende der Anfragen und schließt. Danach antwortet die Front.
+                        refusal = gate.refusal
+                        output = null
+                        inner.shutdownOutput()
+                    }
                 }
-                inner.shutdownOutput()
+                headSince = null
+                // Nach einer Ablehnung ist die Richtung schon zu, ein zweites Schließen wäre ein Fehler.
+                if (refusal == null) inner.shutdownOutput()
             } catch (ignored: IOException) {
                 // Abgerissene Verbindung: Der Server soll den unvollständigen Körper sofort sehen.
                 closeQuietly(inner)
@@ -283,6 +323,7 @@ internal class TlsFront(
                 // Auch ein Reset nach der Antwort: Was ankam, ist geschrieben. Der Nachlauf folgt.
             }
             try {
+                refusal?.let { output.write(answer(it)) }
                 output.flush()
                 tls.shutdownOutput()
             } catch (ignored: IOException) {
@@ -351,6 +392,13 @@ internal class TlsFront(
         private const val CONNECT_TIMEOUT_MS = 2_000
         private const val STOP_TIMEOUT_MS = 2_000L
         private const val ACCEPT_RETRY_MS = 100L
+
+        /** Feste Antwort auf einen abgelehnten Kopf, ohne Inhalte der Anfrage. */
+        private fun answer(refusal: RequestGate.Refusal): ByteArray =
+            (
+                "HTTP/1.1 ${refusal.status} ${refusal.reason}\r\n" +
+                    "Content-Length: 0\r\nConnection: close\r\n\r\n"
+            ).toByteArray(Charsets.US_ASCII)
 
         private fun closeQuietly(closeable: Closeable?) {
             try {
