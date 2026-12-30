@@ -1,18 +1,30 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
+import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.client.GuestContent
 import io.github.labushuya.emberlight.share.client.SpaceInfo
 import io.github.labushuya.emberlight.share.client.UploadLimits
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.OutputStream
 
-/** Wann die Medienliste geladen wird. */
+/** Wann die Medienliste geladen wird und wie viel dabei gleichzeitig läuft. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class GuestMediaTest {
     private val content = FakeContent()
     private val connection = MutableStateFlow<FakeContent?>(content)
@@ -55,4 +67,34 @@ class GuestMediaTest {
             assertEquals(3, content.lists)
             watching.cancel()
         }
+
+    @Test
+    fun theCacheAsksTheHostForAtMostThreePicturesAtOnce() {
+        var running = 0
+        var most = 0
+        val release = CompletableDeferred<Unit>()
+        val slow =
+            object : GuestContent by content {
+                override suspend fun preview(
+                    id: String,
+                    sink: OutputStream,
+                ) {
+                    synchronized(release) { most = maxOf(most, ++running) }
+                    release.await()
+                    synchronized(release) { running-- }
+                    sink.write(1)
+                }
+            }
+        val cache = GuestMediaCache(ApplicationProvider.getApplicationContext())
+
+        runBlocking {
+            val asked = List(10) { async(Dispatchers.Default) { cache.preview(slow, "bild$it") } }
+            delay(500)
+            release.complete(Unit)
+            assertEquals(10, asked.awaitAll().filterNotNull().size)
+        }
+
+        assertEquals(3, most)
+        cache.clear()
+    }
 }

@@ -90,6 +90,7 @@ class GuestSessionServerTest {
     private lateinit var access: SpaceAccess
     private lateinit var server: KtorLocalServer
     private var tlsPort = 0
+    private var gates = ServerGates()
     private var now = 0L
     private val closure = FlagClosure()
 
@@ -178,10 +179,18 @@ class GuestSessionServerTest {
                 spacesDir,
                 spaceId,
                 // Der Test zum vollen Space braucht ein kleines Limit.
-                if (testName.methodName.startsWith("aFullStorage")) {
-                    SpaceLimits(minDeviceReserveBytes = 0, storageLimitBytes = 6L * MIB)
-                } else {
-                    SpaceLimits(minDeviceReserveBytes = 0)
+                when {
+                    testName.methodName.startsWith("aFullStorage") -> {
+                        SpaceLimits(minDeviceReserveBytes = 0, storageLimitBytes = 6L * MIB)
+                    }
+
+                    testName.methodName.startsWith("aTooLarge") -> {
+                        SpaceLimits(minDeviceReserveBytes = 0, videoMaxBytes = 100_000)
+                    }
+
+                    else -> {
+                        SpaceLimits(minDeviceReserveBytes = 0)
+                    }
                 },
                 StorageProbe { Long.MAX_VALUE / 4 },
                 InviteSecretCipherFake(),
@@ -220,7 +229,7 @@ class GuestSessionServerTest {
 
     private fun startServer() {
         runBlocking {
-            val gates = ServerGates()
+            gates = ServerGates()
             server =
                 KtorLocalServer(
                     routes = spaceRoutes(access, gates),
@@ -698,6 +707,82 @@ class GuestSessionServerTest {
 
         val list = awaitTransfers { all -> all.size == 1 && all.none { it.active } }
         assertEquals(TransferProblem.UNSUPPORTED, list.single().problem)
+    }
+
+    // Fälle, die früher nur die Tests der Gäste-Seite geprüft haben (ADR 0034), jetzt mit dem Client der App.
+
+    private fun finished(count: Int = 1) = awaitTransfers { all -> all.size == count && all.none { it.active } }
+
+    @Test
+    fun theSameFileAgainIsReportedAsAlreadyInTheSpace() {
+        admitted()
+        val bytes = mp4(200_000)
+        onTransfers { upload(listOf(source(bytes))) }
+        finished()
+
+        onTransfers { upload(listOf(source(bytes, "kopie.mp4"))) }
+
+        val second = finished(2).last()
+        assertEquals(TransferStatus.DONE, second.status)
+        assertTrue(second.duplicate)
+        assertEquals(1, runBlocking { content().media().items.size })
+    }
+
+    @Test
+    fun aTooLargeFileSaysSoAndIsNotStored() {
+        admitted()
+
+        onTransfers { upload(listOf(source(mp4(200_000)))) }
+
+        assertEquals(TransferProblem.TOO_LARGE, finished().single().problem)
+        assertTrue(runBlocking { content().media().items }.isEmpty())
+    }
+
+    @Test
+    fun aLocationThatCannotBeRemovedIsSentOnlyAfterConsent() {
+        admitted()
+        onTransfers { upload(listOf(source(MediaFixtures.unremovableHeic(), "foto.heic"))) }
+        val refused = finished().single()
+        assertEquals(TransferProblem.LOCATION, refused.problem)
+        assertTrue(runBlocking { content().media().items }.isEmpty())
+
+        onTransfers { retry(refused.id, keepLocation = true) }
+
+        awaitTransfers { it.single().status == TransferStatus.DONE }
+        assertTrue(
+            runBlocking {
+                content()
+                    .media()
+                    .items
+                    .single()
+                    .locationKept
+            },
+        )
+    }
+
+    @Test
+    fun anUploadWaitsWhileTheHostIsBusyAndThenArrives() {
+        admitted()
+        val id = guests().single().id
+        repeat(ServerGates.UPLOADS_PER_PARTICIPANT) { assertTrue(gates.tryEnterUpload(id)) }
+
+        onTransfers { upload(listOf(source(mp4(200_000)))) }
+        runBlocking { delay(200) }
+        repeat(ServerGates.UPLOADS_PER_PARTICIPANT) { gates.leaveUpload(id) }
+
+        assertEquals(TransferStatus.DONE, finished().single().status)
+    }
+
+    @Test
+    fun aSpaceThatEndsDuringAnUploadIsReportedAndNothingIsStored() {
+        admitted()
+
+        onTransfers {
+            upload(listOf(source(mp4(12 * MIB), atByte = 6 * MIB) { closure.markClosed() }))
+        }
+
+        awaitEnd(GuestEnd.SPACE_ENDED)
+        assertTrue(runBlocking { vault.list(null, 10) }.items.isEmpty())
     }
 
     @Test
