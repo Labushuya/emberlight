@@ -3,6 +3,8 @@ package io.github.labushuya.emberlight.share.space.location
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.app1Exif
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.ascii
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.concat
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures.iim
+import io.github.labushuya.emberlight.share.space.location.LocationFixtures.irb
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.jpeg
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.le16
 import io.github.labushuya.emberlight.share.space.location.LocationFixtures.le32
@@ -14,7 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Vorschaubild-Füllbytes und defekter Next-IFD-Zeiger. */
+/** Vorschaubild-Füllbytes, defekter Next-IFD-Zeiger und Metadaten-Blöcke innerhalb von TIFF. */
 class ExifExtrasScrubTest {
     private fun entry(
         tag: Int,
@@ -80,5 +82,49 @@ class ExifExtrasScrubTest {
         }
         val firstIfdOutside = concat(ascii("II"), le16(42), le32(0x7000_0000))
         refused(jpeg(app1Exif(firstIfdOutside)), NotRemovableReason.STRUCTURE)
+    }
+
+    // ---------- F: XMP, IPTC, Photoshop im TIFF ----------
+
+    private val xmp =
+        ascii(
+            """<a xmlns:drone="http://www.dji.com/drone-dji/1.0/" drone:AbsoluteAltitude="+512.3" keep="ja"/>""",
+        )
+
+    @Test
+    fun xmpInsideTiffIsScrubbed() {
+        val out = clean(jpeg(app1Exif(tiff(Triple(0x02BC, 1, xmp)))))
+
+        assertFalse(latin1(out).contains("512.3"))
+        assertTrue(latin1(out).contains("""keep="ja""""))
+    }
+
+    @Test
+    fun iptcPlaceNamesInsideTiffAreScrubbed() {
+        val data = iim(2, 90, "Berlinstadt") + iim(2, 25, "Schlagwort")
+        val iptc = data + ByteArray((4 - data.size % 4) % 4)
+
+        val out = clean(jpeg(app1Exif(tiff(Triple(0x83BB, 4, iptc)))))
+
+        assertFalse(latin1(out).contains("Berlinstadt"))
+        assertTrue(latin1(out).contains("Schlagwort"))
+    }
+
+    @Test
+    fun photoshopResourcesInsideTiffAreScrubbed() {
+        val block = irb(0x0404, iim(2, 101, "Deutschland")) + ByteArray(6)
+
+        val out = clean(jpeg(app1Exif(tiff(Triple(0x8649, 1, block)))))
+
+        assertFalse(latin1(out).contains("Deutschland"))
+    }
+
+    @Test
+    fun unreadableXmpInsideTiffIsEmptiedInsteadOfRefused() {
+        val broken = ascii("""<a><b drone:AbsoluteAltitude="+512.3">""")
+
+        val out = clean(jpeg(app1Exif(tiff(Triple(0x02BC, 1, broken)))))
+
+        assertFalse(latin1(out).contains("512.3"))
     }
 }

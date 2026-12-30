@@ -257,7 +257,7 @@ internal object JpegScrubber {
     }
 
     /** Photoshop-Ressourcen (8BIM): IPTC-IIM (0x0404), XMP (0x0424), Exif (0x0422/0x0423), übrige werden genullt. */
-    private fun irb(
+    internal fun irb(
         pass: ScrubPass,
         first: Long,
         end: Long,
@@ -266,7 +266,11 @@ internal object JpegScrubber {
         var p = first
         while (p < end) {
             pass.count("irb_resources")
-            if (pass.bytes(p, 4, end).toString(Charsets.ISO_8859_1) != "8BIM") bail(NotRemovableReason.STRUCTURE)
+            if (pass.bytes(p, minOf(4L, end - p), end).toString(Charsets.ISO_8859_1) != "8BIM") {
+                // Auffüllung am Ende ist erlaubt, wie bei IPTC.
+                if (allZero(pass, p, end)) return
+                bail(NotRemovableReason.STRUCTURE)
+            }
             val id = pass.u16(p + 4, end, big = true)
             val nameLength = pass.u8(p + 6, end)
             // Pascal-Name: Längenbyte plus Text, insgesamt auf gerade Länge gepolstert.
@@ -301,7 +305,7 @@ internal object JpegScrubber {
     }
 
     /** IPTC-IIM-Datensätze. Ortsfelder des Records 2 werden mit 0x20 überschrieben, Längen bleiben gleich. */
-    private fun iptc(
+    internal fun iptc(
         pass: ScrubPass,
         first: Long,
         end: Long,
