@@ -66,14 +66,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
+import io.github.labushuya.emberlight.feature.space.run.FullscreenDialog
 import io.github.labushuya.emberlight.feature.space.run.MediaPreview
 import io.github.labushuya.emberlight.feature.space.run.Tag
 import io.github.labushuya.emberlight.feature.space.run.UploaderCaption
@@ -565,44 +564,42 @@ private fun GuestMediaDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.space_media_close)) }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (item.isVideo) {
-                        VideoPlayerDetail(key = item.id) {
-                            val source = ProgressiveMediaSource.Factory(GuestDataSource.Factory(content))
-                            setMediaSource(
-                                source.createMediaSource(
-                                    androidx.media3.common.MediaItem
-                                        .fromUri(guestMediaUri(item.id)),
-                                ),
-                            )
-                        }
-                    } else {
-                        GuestPhoto(item, original)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(uploaderText(item), color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text =
-                        formatDate(item.createdAt) + " · " + Formatter.formatShortFileSize(context, item.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        onDownload()
-                        onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.space_guest_download)) }
+    FullscreenDialog(onDismiss = onDismiss) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.space_media_close)) }
             }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (item.isVideo) {
+                    VideoPlayerDetail(key = item.id) {
+                        val source = ProgressiveMediaSource.Factory(GuestDataSource.Factory(content))
+                        setMediaSource(
+                            source.createMediaSource(
+                                androidx.media3.common.MediaItem
+                                    .fromUri(guestMediaUri(item.id)),
+                            ),
+                        )
+                    }
+                } else {
+                    GuestPhoto(item, original)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(uploaderText(item), color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                text =
+                    formatDate(item.createdAt) + " · " + Formatter.formatShortFileSize(context, item.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    onDownload()
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.space_guest_download)) }
         }
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,8 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
@@ -358,17 +355,15 @@ internal fun HostMediaDetail(
         detail = currentLoad()
         loaded = true
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            HostMediaDetailBody(
-                item = item,
-                detail = detail,
-                loaded = loaded,
-                editable = editable,
-                onRemoveRequest = { confirming = true },
-                onClose = onDismiss,
-            )
-        }
+    FullscreenDialog(onDismiss = onDismiss) {
+        HostMediaDetailBody(
+            item = item,
+            detail = detail,
+            loaded = loaded,
+            editable = editable,
+            onRemoveRequest = { confirming = true },
+            onClose = onDismiss,
+        )
     }
     if (confirming) {
         AlertDialog(
