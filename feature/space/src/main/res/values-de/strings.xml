@@ -602,6 +602,7 @@
     <string name="space_guest_problem_location">Der Standort lässt sich nicht aus der Datei entfernen. Sie wurde nicht geteilt.</string>
     <string name="space_guest_problem_source">Die Datei lässt sich nicht lesen. Wähle sie neu aus.</string>
     <string name="space_guest_problem_write">Speichern nicht möglich. Ist auf deinem Handy genug Platz?</string>
+    <string name="space_guest_problem_size">Die Datei ist größer als angekündigt oder erlaubt. Sie wurde nicht gespeichert.</string>
     <string name="space_guest_problem_gone">Das gibt es im Space nicht mehr.</string>
     <string name="space_guest_problem_failed">Die Übertragung ist fehlgeschlagen.</string>
     <plurals name="space_guest_unreadable">

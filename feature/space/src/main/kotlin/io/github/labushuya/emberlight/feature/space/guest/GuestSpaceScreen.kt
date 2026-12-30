@@ -606,6 +606,7 @@ private fun problemText(problem: TransferProblem): Int =
         TransferProblem.LOCATION -> R.string.space_guest_problem_location
         TransferProblem.SOURCE_UNREADABLE -> R.string.space_guest_problem_source
         TransferProblem.LOCAL_WRITE -> R.string.space_guest_problem_write
+        TransferProblem.SIZE_MISMATCH -> R.string.space_guest_problem_size
         TransferProblem.GONE -> R.string.space_guest_problem_gone
         TransferProblem.ENDED -> R.string.space_join_end_space
         TransferProblem.FAILED -> R.string.space_guest_problem_failed

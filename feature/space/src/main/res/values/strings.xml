@@ -598,6 +598,7 @@
     <string name="space_guest_problem_location">The location cannot be removed from the file. It was not shared.</string>
     <string name="space_guest_problem_source">The file cannot be read. Select it again.</string>
     <string name="space_guest_problem_write">Cannot save. Is there enough space on your phone?</string>
+    <string name="space_guest_problem_size">The file is larger than announced or allowed. It was not saved.</string>
     <string name="space_guest_problem_gone">This is no longer in the space.</string>
     <string name="space_guest_problem_failed">The transfer failed.</string>
     <plurals name="space_guest_unreadable">

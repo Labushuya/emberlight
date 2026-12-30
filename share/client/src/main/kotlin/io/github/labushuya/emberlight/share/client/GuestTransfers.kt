@@ -40,6 +40,9 @@ enum class TransferProblem {
     /** Die Kopie ließ sich nicht in die Galerie schreiben. */
     LOCAL_WRITE,
 
+    /** Der Download ist größer als angekündigt oder erlaubt. */
+    SIZE_MISMATCH,
+
     /** Das Medium gibt es nicht mehr. */
     GONE,
     ENDED,
@@ -308,6 +311,8 @@ class GuestTransfers(
                 return fail(id, TransferProblem.SOURCE_UNREADABLE)
             } catch (local: LocalWriteFailed) {
                 return fail(id, TransferProblem.LOCAL_WRITE)
+            } catch (oversized: ResponseTooLargeException) {
+                return fail(id, TransferProblem.SIZE_MISMATCH)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (short: IllegalStateException) {
@@ -374,6 +379,8 @@ class GuestTransfers(
     ) {
         val media = checkNotNull(work.media)
         val target = checkNotNull(work.target)
+        // Vor dem Anlegen der Kopie: Eine unmögliche Größe belegt keinen Platz.
+        if (!MediaBounds.allows(media)) return fail(id, TransferProblem.SIZE_MISMATCH)
         val output =
             work.output ?: run {
                 val opened =
@@ -393,7 +400,8 @@ class GuestTransfers(
         // Nach einer Unterbrechung geht es ab dem weiter, was schon in der Kopie steht.
         while (output.count < media.size) {
             val before = output.count
-            client.download(media.id, output, offset = before)
+            // Höchstens die gemeldete Größe. Ein neuer Strom je Versuch zählt nur den Rest.
+            client.download(media.id, BoundedOutputStream(output, media.size - before), offset = before)
             if (output.count == before) throw IOException("Keine weiteren Daten.")
         }
         if (output.count != media.size) return fail(id, TransferProblem.FAILED)

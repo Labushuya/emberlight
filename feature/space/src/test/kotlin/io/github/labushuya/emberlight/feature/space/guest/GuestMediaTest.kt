@@ -97,4 +97,36 @@ class GuestMediaTest {
         assertEquals(3, most)
         cache.clear()
     }
+
+    @Test
+    fun theCacheKeepsNothingThatIsLargerThanAllowedOrAnnounced() {
+        val flood =
+            object : GuestContent by content {
+                override suspend fun preview(
+                    id: String,
+                    sink: OutputStream,
+                ) = repeat(8) { sink.write(ByteArray(1 shl 20)) }
+
+                override suspend fun download(
+                    id: String,
+                    sink: OutputStream,
+                    offset: Long,
+                    length: Long?,
+                ): Long {
+                    sink.write(ByteArray(4))
+                    return 4
+                }
+            }
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cache = GuestMediaCache(context)
+
+        runBlocking {
+            assertEquals(null, cache.preview(flood, "bild"))
+            // Die Attrappe meldet 3 Bytes.
+            assertEquals(null, cache.original(flood, mediaItem("bild")))
+        }
+
+        assertEquals(emptyList<String>(), GuestMediaCache.directoryOf(context).list()?.toList())
+        cache.clear()
+    }
 }
