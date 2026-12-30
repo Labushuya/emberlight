@@ -514,3 +514,9 @@ vom 22.10.2026.
   und Leerzeichen, Steuer- und Bidi-Zeichen werden entfernt, reservierte Windows-Namen bekommen einen Unterstrich. Ältere
   Einträge in der Datenbank bleiben unverändert und werden beim Ausliefern korrigiert.
 - **Weiter offen.** CIO begrenzt weder die Zahl der Verbindungen noch die Dauer einer langsam gesendeten Kopfzeile.
+
+## Nachtrag 30.12.2026: Gesamtgröße des Anfragekopfs, Abschluss nach Entfernen
+
+- **Kopfgröße bleibt Restrisiko.** Eine Grenze in der TLS-Front wurde geprüft und nicht umgesetzt. Damit sie auch auf wiederverwendeten Verbindungen gilt, müsste die Front Anfang und Ende jeder Anfrage selbst bestimmen, also `Content-Length` und `chunked` genau so lesen wie CIO. Weicht sie ab, trennt sie gültige Übertragungen oder die Grenze greift nicht.
+- **Vorschlag** für ein eigenes Paket: ein strenger Leser als reine Klasse (nur CRLF, höchstens ein `Content-Length`, `chunked` in der einfachen Form), Kopf höchstens 32 KiB, mit Gegenprobe gegen CIO und allen Socket-Tests. Alternativ die Engine-Frage neu bewerten (Netty, `maxHeaderSize`).
+- **Upload und Entfernen:** Der Abschluss eines Uploads prüft unter dem Commit-Lock, ob der Teilnehmer noch aktiv ist.
