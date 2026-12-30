@@ -553,6 +553,7 @@
     <string name="space_guest_download">Herunterladen</string>
     <string name="space_guest_download_count">%d herunterladen</string>
     <string name="space_guest_from_me">von dir</string>
+    <string name="space_guest_image_mine">Bild von dir</string>
     <string name="space_guest_leave_text">Laufende Übertragungen brechen ab. Um zurückzukommen, brauchst du den Code und eine neue Zulassung.</string>
     <plurals name="space_guest_remaining_days">
         <item quantity="one">Noch %d Tag</item>

@@ -413,7 +413,11 @@ internal fun HostMediaDetailBody(
                 }
 
                 detail != null -> {
-                    ZoomableImage(detail.file, description = detailUploader(item))
+                    ZoomableImage(
+                        detail.file,
+                        contentDescription =
+                            stringResource(R.string.space_media_detail_image, detailUploader(item)),
+                    )
                 }
 
                 loaded -> {
@@ -478,7 +482,7 @@ internal fun MediaRemoveText() {
 @Composable
 internal fun ZoomableImage(
     file: File,
-    description: String,
+    contentDescription: String,
 ) {
     val context = LocalPlatformContext.current
     var scale by remember { mutableFloatStateOf(1f) }
@@ -486,7 +490,7 @@ internal fun ZoomableImage(
     val request = remember(context, file) { previewRequest(context, file, DETAIL_PIXELS) }
     SubcomposeAsyncImage(
         model = request,
-        contentDescription = stringResource(R.string.space_media_detail_image, description),
+        contentDescription = contentDescription,
         contentScale = ContentScale.Fit,
         modifier =
             Modifier

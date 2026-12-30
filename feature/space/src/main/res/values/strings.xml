@@ -549,6 +549,7 @@
     <string name="space_guest_download">Download</string>
     <string name="space_guest_download_count">Download %d</string>
     <string name="space_guest_from_me">from you</string>
+    <string name="space_guest_image_mine">Image from you</string>
     <string name="space_guest_leave_text">Running transfers are cancelled. To come back you need the code and a new approval.</string>
     <plurals name="space_guest_remaining_days">
         <item quantity="one">%d day left</item>

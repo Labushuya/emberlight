@@ -404,6 +404,21 @@ private fun GuestTile(
     }
 }
 
+/** Beschreibung des Fotos im Vollbild. Die Zeile darunter („von dir“) taugt dafür nicht: „Bild von von dir“. */
+@Composable
+internal fun guestImageDescription(item: MediaItem): String {
+    if (item.mine) return stringResource(R.string.space_guest_image_mine)
+    val name = item.uploader?.takeIf { it.isNotBlank() }
+    return stringResource(
+        R.string.space_media_detail_image,
+        when {
+            name == null -> stringResource(R.string.space_running_media_unknown)
+            item.uploaderRemoved -> stringResource(R.string.space_running_media_uploader_removed, name)
+            else -> name
+        },
+    )
+}
+
 @Composable
 private fun uploaderText(item: MediaItem): String {
     val name = item.uploader?.takeIf { it.isNotBlank() }
@@ -606,7 +621,7 @@ private fun GuestPhoto(
     val current = file
     when {
         current != null -> {
-            ZoomableImage(current, description = uploaderText(item))
+            ZoomableImage(current, contentDescription = guestImageDescription(item))
         }
 
         loaded -> {
