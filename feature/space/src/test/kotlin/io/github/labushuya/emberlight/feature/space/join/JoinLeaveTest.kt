@@ -43,6 +43,14 @@ class JoinLeaveTest {
         composeRule.waitForIdle()
     }
 
+    private fun waitFor(done: () -> Boolean) {
+        var rounds = 0
+        while (!done() && rounds++ < 100) {
+            Thread.sleep(20)
+            pass()
+        }
+    }
+
     private fun finishedAfter(leave: (JoinViewModel) -> Unit): Int {
         val context = harness.context
         val opened = SpacesDatabase.open(context, folder.newFolder("spaces")).also { database = it }
@@ -69,10 +77,11 @@ class JoinLeaveTest {
         }
         composeRule.runOnUiThread { harness.session.join(TEST_TARGET, "Anna") }
         pass(12)
-        var rounds = 0
-        while (harness.session.state.value !is GuestState.Joined && rounds++ < 100) pass()
+        // Die Seite wartet auf die Datenbank (eigener Thread), erst dann steht sie.
+        waitFor { viewModel.page.value is JoinPage.Session }
         assertEquals(GuestState.Joined("Grillabend"), harness.session.state.value)
         composeRule.runOnUiThread { leave(viewModel) }
+        waitFor { finished > 0 }
         pass(2)
         return finished
     }
