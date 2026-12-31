@@ -87,7 +87,8 @@ class SpaceAccess internal constructor(
 
     /**
      * Entfernt einen Gast. Der Token ist sofort ungültig, laufende Uploads brechen ab. Danach spiegelt die Prüfung die
-     * Datenbank. Der Gastgeber ist nicht entfernbar.
+     * Datenbank. Der Gastgeber ist nicht entfernbar. Scheitert das Löschen seiner Dateien, steigt die Revision trotzdem:
+     * Sein Zugang ist dann schon entzogen.
      */
     suspend fun removeGuest(
         id: ParticipantId,
@@ -98,10 +99,12 @@ class SpaceAccess internal constructor(
         live.revoke(id)
         uploads.cancelOf(id)
         joinRequests.forget(id)
-        val outcome = vault.removeParticipant(id, deleteUploads)
-        live.replace(vault.credentials())
-        bumpRevision()
-        return outcome
+        return try {
+            vault.removeParticipant(id, deleteUploads)
+        } finally {
+            bumpRevision()
+            live.replace(vault.credentials())
+        }
     }
 
     /**
