@@ -295,6 +295,13 @@ Die Übernahme kopiert die gespeicherte Space-Datei nach `Pictures/Emberlight/<S
 - [ ] **R7.4 Benachrichtigungs-Frage.** Handlung: Ab Android 13 als Gast beitreten, die Frage mit Zurück schließen, die Ansicht verlassen und erneut öffnen, App neu starten. Erwartet: Keine weitere Frage von selbst, Beitritt und Übertragungen laufen.
 - [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceStorageCoversTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `SpaceHostActionsTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
 
+## Nachtrag Gerätetest Runde 7-3 (31.12.2026)
+
+- [ ] **R8.1 Keine Meldung ohne Anfrage.** Handlung: Beim Gastgeber mindestens drei andere Meldungen der App stehen lassen (Space läuft, Hinweise), dann einen Gast anfragen lassen und zulassen. Erwartet: Danach meldet `DEBUG_NOTIFICATIONS` keinen Eintrag `space_join_requests`, auch nicht nach Ende des Space.
+- [ ] **R8.2 Meldung nach Prozess-Ende.** Handlung: Während eine Anfrage wartet, den App-Prozess vom System beenden lassen (kein „Stopp erzwingen“, das räumt selbst), dann die App öffnen. Erwartet: Keine Meldung zur Anfrage.
+- [ ] **R8.3 Neuer Entwurf sichtbar.** Handlung: Bei einer Liste, die länger als der Bildschirm ist, einen Space anlegen (einmal von oben, einmal nach unten gescrollt, einmal „Als Vorlage für neuen Space“). Erwartet: Der neue Eintrag ist nach dem Speichern sichtbar. Ohne neuen Eintrag (Detail öffnen und zurück) bleibt die Position.
+- [ ] **R8.4 [Entwickler] Prüfungen.** `SpaceServerServiceTest`, `JoinApiTest` (share:server, Dateifehler beim Entfernen), `SpacesListNewEntryTest` (feature:space), `StaleJoinNoticeTest` (app). Erwartet: Alle grün.
+
 ## 12 Über & Lizenzen (vorgezogen aus 3.7, umgesetzt, Gerätetests offen)
 
 - [ ] **12.1 Seite erreichbar.** Handlung: In der Galerie das Überlaufmenü (drei Punkte oben rechts) öffnen und „Über & Lizenzen“ wählen. Erwartet: Die Seite öffnet sich, die Galerie bleibt in der Leiste markiert. Mit „Zurück“ kommt man in die Galerie. *(umgesetzt, ADR 0020)*
