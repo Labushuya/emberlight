@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.OptIn as AndroidOptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,6 +87,7 @@ import io.github.labushuya.emberlight.share.client.TransferKind
 import io.github.labushuya.emberlight.share.client.TransferProblem
 import io.github.labushuya.emberlight.share.client.TransferStatus
 import java.io.File
+import androidx.annotation.OptIn as AndroidOptIn
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val MINUTES_PER_HOUR = 60L

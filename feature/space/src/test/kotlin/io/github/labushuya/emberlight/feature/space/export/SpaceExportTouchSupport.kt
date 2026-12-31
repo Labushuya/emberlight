@@ -15,6 +15,8 @@ import io.github.labushuya.emberlight.feature.space.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /**
  * Touch-Tests der Auswahl auf breiten Displays und dem aufgeklappten Faltdisplay (Paket 3.7). Die Knöpfe werden mit
@@ -51,6 +53,8 @@ abstract class SpaceExportTouchSupport {
         show(SpaceExportFixtures.selected())
         composeRule.onNodeWithText(context.getString(R.string.space_export_all)).performTouchInput { click() }
         composeRule.onNodeWithText(context.getString(R.string.space_export_none)).performTouchInput { click() }
+        // „Übernehmen“ nimmt erst kurz nach dem Erscheinen an.
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule.onNodeWithText(context.getString(R.string.space_export_start)).performTouchInput { click() }
         assertEquals(listOf("all", "none", "start"), calls)
     }
@@ -58,6 +62,8 @@ abstract class SpaceExportTouchSupport {
     @Test
     fun startStaysReachableWithManyItems() {
         show(SpaceExportFixtures.many(count = 60))
+        // „Übernehmen“ nimmt erst kurz nach dem Erscheinen an.
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule.onNodeWithText(context.getString(R.string.space_export_start)).performTouchInput { click() }
         assertEquals(listOf("start"), calls)
     }
