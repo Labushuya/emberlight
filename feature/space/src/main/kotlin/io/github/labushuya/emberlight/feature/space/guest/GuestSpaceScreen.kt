@@ -70,6 +70,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.rememberTapGuard
@@ -213,6 +214,7 @@ internal fun GuestSpaceScreen(
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_join_leave_title)) },
             text = { Text(stringResource(R.string.space_guest_leave_text)) },
             confirmButton = {
@@ -239,6 +241,7 @@ internal fun RemoveConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(pluralStringResource(R.plurals.space_guest_remove_title, count, count)) },
         text = { Text(pluralStringResource(R.plurals.space_guest_remove_text, count)) },
         confirmButton = {

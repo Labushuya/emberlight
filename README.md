@@ -36,7 +36,7 @@ Spaces in detail (current source, not released yet):
 - Create a space: name, cover image, colour, lifetime, retention after the end, storage limit
 - Guests join through the QR code in emberlight, with a display name; the host admits each one
 - Upload photos and videos (progress per file), view them and download them
-- Location data is removed on upload. If it cannot be removed safely, the app asks per file
+- Location data is removed on the host’s device before the file appears in the space. If it cannot be removed safely, the app asks per file. With consent, nothing is removed
 - Check the remaining time and extend it (up to 30 days from the start)
 - Host controls: remove participants and uploads, renew the invitation
 - Retention after the end with reminders, then automatic deletion
@@ -71,7 +71,7 @@ To be honest: guests see the pictures and can save and pass on anything they see
 1. **Create a space** on the host's phone: name, lifetime, storage limit.
 2. **Start the space.** The phone opens its own hotspot without internet, starts a server on it and shows the QR code.
 3. **Guests scan the QR code** in emberlight under Spaces, "Join a space", and enter a display name. The host admits them.
-4. **Guests share.** Photos and videos are uploaded and location data is removed. Everyone sees the shared view and can download.
+4. **Guests share.** Photos and videos are sent to the host’s device. Location data is removed there before the file appears in the space (with consent, nothing is removed). Everyone sees the shared view and can download.
 5. **End.** The space closes at the set time. After the retention period the media are deleted.
 
 ```mermaid
@@ -107,13 +107,13 @@ flowchart LR
 - Each guest has their own access key. The host's phone stores only the SHA-256 hash of each key.
 - Wrong invitation attempts are rate limited.
 - The app recognises uploaded files by their content, not by their file extension.
-- Location data (GPS and place names) is removed on upload. Details and limits: [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
+- Location data is removed on the host’s device before the file appears in the space. With consent, nothing is removed. Details and limits (such as place names in keywords and file names): [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 
 **Limits, please read:**
 
 - Whoever photographs the QR code knows the hotspot password and can ask to be admitted. The name in the request is chosen by the sender: admit only people you can see.
 - The host trusts their own device. Guests can save and pass on pictures they see.
-- Location data cannot be removed safely for every file format. In that case the app refuses the upload or asks per file. Known residual risks are described in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
+- Location data cannot be removed safely for every file format. In that case the file does not enter the space, or only with consent, but it is already on the host’s device. Known residual risks are described in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 - The statements above describe the design and tests of this project. They are not a guarantee.
 
 ## Status and outlook

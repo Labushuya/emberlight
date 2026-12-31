@@ -646,12 +646,24 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
 - [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.
 
+## Nachtrag Gerätetest Runde 12 (31.12.2026)
+
+- [ ] **R12.1 Doppeltipp auf „Space starten“.** Handlung: In der Einrichtung mit offenen Empfehlungen zweimal schnell „Space starten“ tippen, mehrmals wiederholen. Erwartet: Die Rückfrage „Trotzdem starten?“ bleibt offen. Zurück und „Abbrechen“ schließen sie.
+- [ ] **R12.2 Tipp neben eine Rückfrage.** Handlung: Rückfragen mit „Abbrechen“ (Beenden, Löschen, Entfernen, Zurückziehen, Verlassen, Verlängern) öffnen und neben den Dialog tippen. Erwartet: Der Dialog bleibt offen. Zurück und „Abbrechen“ schließen ihn.
+- [ ] **R12.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.
+
 ## Nachtrag Upload-Liste nach dem Entfernen (31.12.2026)
 
 - [ ] **R13.1 Zurückgezogener Upload.** Handlung: Ein Gast lädt ein Testbild hoch und zieht es nach „Im Space“ über die Oberfläche zurück. Erwartet: Der Eintrag verschwindet auch aus seiner Upload-Liste.
 - [ ] **R13.2 Vom Gastgeber entfernt.** Handlung: Ein Gast lädt ein Testbild hoch, der Gastgeber entfernt es. Erwartet: Beim Gast verschwinden Medium und Upload-Eintrag, ohne dass er etwas antippt.
 - [ ] **R13.3 Verbindung weg.** Handlung: Nach einem Upload beim Gast das WLAN aus und wieder an. Erwartet: Der Eintrag „Im Space“ bleibt. Entfernt der Gastgeber das Medium währenddessen, verschwindet der Eintrag nach der Rückkehr.
 - [ ] **R13.4 [Entwickler] Prüfungen.** `GuestUploadListTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 14 (31.12.2026)
+
+- [ ] **R14.1 Tipp neben die Standort-Rückfrage.** Handlung: Als Gastgeber zwei Dateien hochladen, deren Standort sich nicht entfernen lässt, neben die Rückfrage tippen. Erwartet: Der Dialog bleibt offen, keine Datei wird übersprungen. Zurück und „Nicht hochladen“ überspringen die Datei.
+- [ ] **R14.2 Meldung beim Gast.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt. Erwartet: Die Meldung sagt, dass sie nicht im Space ist und die Kopie beim Gastgeber gelöscht wird, wenn sie nicht mit Standort gesendet wird. „Mit Standort senden“ ist in der Liste erreichbar.
+- [ ] **R14.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.
 
 ## Nachtrag Beitritt: Suchzeit und Verschlüsselung (31.12.2026)
 

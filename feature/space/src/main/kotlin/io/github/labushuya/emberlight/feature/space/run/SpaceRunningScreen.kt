@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.formatGib
@@ -223,6 +224,7 @@ internal fun SpaceRunningScreen(
     if (showEndDialog) {
         AlertDialog(
             onDismissRequest = { showEndDialog = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_running_end_title)) },
             text = { EndDialogText() },
             confirmButton = {

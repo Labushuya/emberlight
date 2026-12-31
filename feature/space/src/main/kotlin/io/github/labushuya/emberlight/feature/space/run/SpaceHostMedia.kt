@@ -51,6 +51,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.media.DetailMedia
@@ -368,6 +369,7 @@ internal fun HostMediaDetail(
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_media_remove_title)) },
             text = { MediaRemoveText() },
             confirmButton = {

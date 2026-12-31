@@ -60,6 +60,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.run.StartOutcome
 import io.github.labushuya.emberlight.share.space.run.StartProblem
@@ -194,6 +195,7 @@ internal fun SpaceSetupScreen(
     if (rationaleFor == SetupPermissions.LOCAL_NETWORK) {
         AlertDialog(
             onDismissRequest = { rationaleFor = null },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_setup_rationale_title)) },
             text = { Text(stringResource(R.string.space_setup_rationale_text)) },
             confirmButton = {
@@ -213,6 +215,7 @@ internal fun SpaceSetupScreen(
     if (askAnyway) {
         AlertDialog(
             onDismissRequest = { askAnyway = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_setup_start_anyway_title)) },
             text = { Text(stringResource(R.string.space_setup_start_anyway_text)) },
             confirmButton = {

@@ -601,7 +601,7 @@
     <string name="space_guest_problem_host_full">Dem Handy des Gastgebers fehlt Speicher.</string>
     <string name="space_guest_problem_large">Die Datei ist zu groß. Fotos bis 50 MB, Videos bis 2 GB.</string>
     <string name="space_guest_problem_unsupported">Dieses Format wird nicht unterstützt.</string>
-    <string name="space_guest_problem_location">Der Standort lässt sich nicht aus der Datei entfernen. Sie wurde nicht geteilt.</string>
+    <string name="space_guest_problem_location">Der Standort lässt sich nicht aus der Datei entfernen. Sie ist nicht im Space. Die Kopie beim Gastgeber wird gelöscht, wenn du sie nicht mit Standort sendest.</string>
     <string name="space_guest_problem_source">Die Datei lässt sich nicht lesen. Wähle sie neu aus.</string>
     <string name="space_guest_problem_write">Speichern nicht möglich. Ist auf deinem Handy genug Platz?</string>
     <string name="space_guest_problem_size">Die Datei ist größer als angekündigt oder erlaubt. Sie wurde nicht gespeichert.</string>
