@@ -645,3 +645,21 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **R9.3 Doppeltipp bei Anfragen.** Handlung: Zwei Gäste fragen an, der Gastgeber tippt zweimal schnell „Zulassen“ (ebenso „Ablehnen“). Erwartet: genau eine Antwort, die zweite Anfrage wartet weiter.
 - [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
 - [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.
+
+## Nachtrag Upload-Liste nach dem Entfernen (31.12.2026)
+
+- [ ] **R13.1 Zurückgezogener Upload.** Handlung: Ein Gast lädt ein Testbild hoch und zieht es nach „Im Space“ über die Oberfläche zurück. Erwartet: Der Eintrag verschwindet auch aus seiner Upload-Liste.
+- [ ] **R13.2 Vom Gastgeber entfernt.** Handlung: Ein Gast lädt ein Testbild hoch, der Gastgeber entfernt es. Erwartet: Beim Gast verschwinden Medium und Upload-Eintrag, ohne dass er etwas antippt.
+- [ ] **R13.3 Verbindung weg.** Handlung: Nach einem Upload beim Gast das WLAN aus und wieder an. Erwartet: Der Eintrag „Im Space“ bleibt. Entfernt der Gastgeber das Medium währenddessen, verschwindet der Eintrag nach der Rückkehr.
+- [ ] **R13.4 [Entwickler] Prüfungen.** `GuestUploadListTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Beitritt: Suchzeit und Verschlüsselung (31.12.2026)
+
+Ersetzt in 22b, Fall 2, den Satz zu „Erneut versuchen“ (ADR 0032, Nachtrag 31.12.2026).
+
+- [ ] **R15.1 Zweite Suche im Android-Fenster.** Handlung: Gast auf Android 10 tritt bei. Meldet Android, dass nichts gefunden wurde, im Fenster die Suche erneut starten und beim Erscheinen des Netzes verbinden. Erwartet: Der Beitritt gelingt, die App bricht nicht vor 120 s ab.
+- [ ] **R15.2 Zeitablauf.** Handlung: Beitritt, ohne im Fenster zu verbinden, Suche dort jeweils neu starten. Erwartet: Nach 120 s meldet die App den Fehlschlag mit „Erneut versuchen“.
+- [ ] **R15.3 Abbrechen.** Handlung: Während der Suche abbrechen, einmal im Android-Fenster, einmal in der App (soweit das Fenster sie freigibt). Erwartet: Sofort zurück, keine zweite Anfrage.
+- [ ] **R15.4 Reihenfolge der Verschlüsselung.** Handlung: Gast auf Android 10 an Gastgeber mit WPA2/WPA3-Übergang, die erste und zweite Anfrage ablaufen lassen, je „Erneut versuchen“. Erwartet (`adb`, Debug-Verlauf `anfrage … wpa=`): 3, 3, 2.
+- [ ] **R15.5 Hinweistext.** Handlung: Vorschau und Suche auf einem kleinen Display, auch mit großer Schrift. Erwartet: Text vollständig lesbar, „Beitreten“ bzw. „Abbrechen“ durch Scrollen erreichbar.
+- [ ] **R15.6 [Entwickler] Prüfungen.** `GuestSessionTest`, `WifiAttemptsTest` (share:client), `JoinPreview*ScreenshotTest` (feature:space). Erwartet: Alle grün.

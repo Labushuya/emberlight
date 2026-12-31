@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
+import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
 import io.github.labushuya.emberlight.share.client.GuestTarget
 import io.github.labushuya.emberlight.share.client.WifiSecurity
@@ -18,7 +19,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Namensfeld nach der Regel des Gastgebers und „Erneut versuchen“ während der langen Pausen. */
+/**
+ * Namensfeld nach der Regel des Gastgebers, „Erneut versuchen“ während der langen Pausen und der Hinweis auf den neuen
+ * QR-Code, wenn das Netz nicht zustande kommt.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "de-w412dp-h915dp")
 class JoinContentTest {
@@ -63,4 +67,26 @@ class JoinContentTest {
 
         assertEquals(1, retries)
     }
+
+    @Test
+    fun aRefusedNetworkPointsToTheNewCodeInGerman() {
+        showRefused()
+
+        composeRule.onNodeWithText("scanne den neuen QR-Code", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w412dp-h915dp")
+    fun aRefusedNetworkPointsToTheNewCodeInEnglish() {
+        showRefused()
+
+        composeRule.onNodeWithText("scan the new QR code", substring = true).assertExists()
+    }
+
+    private fun showRefused() =
+        show(
+            JoinPage.Session(
+                GuestState.Failed("Grillabend", GuestProblem.WIFI_REFUSED, admitted = false, canRetry = true),
+            ),
+        )
 }

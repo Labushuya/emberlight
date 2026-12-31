@@ -507,8 +507,8 @@
     <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
     <string name="space_join_name_reserved">This name belongs to the host. Please choose another one.</string>
     <string name="space_join_action">Join</string>
-    <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
-    <string name="space_join_dialog_again">If nothing happens, tap again.</string>
+    <string name="space_join_dialog_hint">The search can take up to half a minute. Tap “Connect” as soon as the network appears. If nothing is found, start the search again in the Android window.</string>
+    <string name="space_join_dialog_again">If nothing happens after tapping “Connect”, tap it again.</string>
     <string name="space_join_local_network_denied">Without the local network permission, emberlight cannot reach the host.</string>
     <string name="space_join_connecting">Connecting to “%1$s” …</string>
     <string name="space_join_waiting">Wait for the host to let you in.</string>
@@ -522,7 +522,7 @@
     <string name="space_join_lost_wifi_off">Connection lost. Turn on Wi-Fi.</string>
     <string name="space_join_lost_waiting">Connection lost. emberlight keeps trying from time to time.</string>
     <string name="space_join_problem_wifi_off">Wi-Fi is off. Turn it on and try again.</string>
-    <string name="space_join_problem_refused">No connection to the host’s network. Are you nearby?</string>
+    <string name="space_join_problem_refused">No connection to the host’s network. Are you nearby? If the hotspot was restarted, scan the new QR code.</string>
     <string name="space_join_problem_unreachable">Connected, but the host does not answer.</string>
     <string name="space_join_problem_lost">No connection. Tap “Try again”. If that does not work and the host has restarted the hotspot, scan their code again.</string>
     <string name="space_join_problem_scan_again">Not connected. Scan the host’s code to come back.</string>

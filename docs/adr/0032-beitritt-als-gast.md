@@ -39,3 +39,22 @@ Der Vordergrund hing am letzten Start- oder Stopp-Aufruf. Startet eine neue Acti
 zweite Instanz), blieb der Gast auf „Hintergrund“ und kam nach WLAN-Verlust nicht zurück. Maßgeblich ist jetzt, ob
 mindestens eine Activity gestartet ist; ein Konfigurationswechsel zählt nicht als Verlassen. `MainActivity` ist außerdem
 `singleTop`: Ein erneuter Start legt keine zweite Instanz über die vorhandene. Teilen-Intents nimmt die App nicht an.
+
+## Nachtrag 31.12.2026: Suchzeit und Reihenfolge der Verschlüsselung
+
+Gemessen mit Gast auf Android 10 (Note 20) und Gastgeber auf Android 14: Das Netz erscheint im Systemdialog meist nach
+rund 16 s, vereinzelt erst nach 30 s oder später. Android beendet seine Suche nach rund 30 s und bietet im Dialog eine
+neue an (AOSP, Android 10 bis 16). Mit 60 s brach die App oft mitten in der zweiten Suche ab, und der Dialog meldete
+eine abgebrochene Anfrage.
+
+Damit gilt, abweichend von Nummer 4:
+
+- **Zwei Zeitlimits.** Beitritt und „Erneut versuchen“ warten 120 s (`wifiTimeoutMillis`), jede Anfrage der Rückkehr
+  nach einem Verbindungsverlust weiter 60 s (`returnTimeoutMillis`). „Abbrechen“ wirkt jederzeit sofort.
+- **Übergang (WPA2/WPA3), Gast mit WPA3:** Der erste erneute Versuch behält die Art, erst der nächste nimmt die andere,
+  dann von vorn (Android 10: WPA3, WPA3, WPA2; ab 11: WPA2, WPA2, WPA3). Vorher führte ein reiner Zeitablauf sofort zur
+  anderen Art, mit der das Netz im Test nie gefunden wurde (eine Beobachtung).
+- **Unbekannt:** unverändert abwechselnd. Unbekannt meldet immer ein Gastgeber auf Android 10, ab 11 nur ein Verfahren,
+  das weder WPA2, WPA3 noch der Übergang ist. Die gemessene Einladung (Gastgeber Android 14) trug den Übergang.
+- **Hinweistext:** nennt die Suchdauer, „Verbinden“, sobald das Netz erscheint, und die neue Suche im Android-Fenster,
+  ohne die Beschriftung des Knopfes, die je Hersteller und Sprache abweicht.

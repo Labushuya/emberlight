@@ -124,7 +124,7 @@ class GuestRuntime internal constructor(
 
     /**
      * Zieht die eigenen unter [items] aus dem Space zurück, fremde bleiben unangetastet. Liefert die Kennungen, die
-     * danach nicht mehr im Space sind.
+     * danach nicht mehr im Space sind. Deren Uploads verlassen die Liste.
      */
     suspend fun remove(items: List<MediaItem>): Set<String> {
         val content = session.content.value ?: return emptySet()
@@ -139,7 +139,7 @@ class GuestRuntime internal constructor(
                 } catch (invalid: IllegalArgumentException) {
                     null
                 }
-            }
+            }.also { transfers.forgetUploads(it) }
     }
 
     /** Liefert die Zahl der Medien, die schon in der Galerie liegen und nicht noch einmal geladen werden. */

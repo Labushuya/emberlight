@@ -47,18 +47,21 @@ interface GuestWifi {
 private const val LAST_SDK_WPA3_FIRST = 29
 
 /**
- * Reihenfolge der Versuche, `true` steht für WPA3. Meldet der Gastgeber den Übergang, nimmt Android 10 zuerst WPA3
- * (gemessen), neuere Geräte zuerst WPA2. Leer heißt: Dieses Gerät kann das Netz nicht.
+ * Reihenfolge der Versuche, `true` steht für WPA3. Jeder Fehlschlag mit erneutem Versuch rückt eine Stelle weiter, nach
+ * dem Ende beginnt die Liste von vorn. Meldet der Gastgeber den Übergang, nimmt Android 10 zuerst WPA3 (gemessen),
+ * neuere Geräte zuerst WPA2. Der erste erneute Versuch behält die Art: Meist ist nur die Zeit abgelaufen (gemessen).
+ * Ist die Art unbekannt, wechselt sie jedes Mal. Leer heißt: Dieses Gerät kann das Netz nicht.
  */
 fun wifiAttempts(
     security: WifiSecurity,
     sdk: Int,
     wpa3Supported: Boolean,
 ): List<Boolean> {
+    val wpa3First = sdk <= LAST_SDK_WPA3_FIRST
     val order =
         when (security) {
             WifiSecurity.WPA3 -> listOf(true)
-            WifiSecurity.TRANSITION -> if (sdk <= LAST_SDK_WPA3_FIRST) listOf(true, false) else listOf(false, true)
+            WifiSecurity.TRANSITION -> listOf(wpa3First, wpa3First, !wpa3First)
             WifiSecurity.WPA2 -> listOf(false)
             WifiSecurity.UNKNOWN -> listOf(false, true)
         }
