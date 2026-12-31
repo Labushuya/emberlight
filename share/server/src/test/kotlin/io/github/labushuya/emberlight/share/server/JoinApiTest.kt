@@ -44,6 +44,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.io.IOException
 
 /**
  * Beitritt mit Zulassung, `/me` und Entfernen über die Ktor-Testumgebung mit echter Datenbank (ADR 0018, ADR 0031). Die
@@ -387,6 +388,26 @@ class JoinApiTest {
             runBlocking { access.removeGuest(guestId(guest), deleteUploads = true) }
 
             assertEquals(0, json(client.api("GET", "/api/v1/media", hostToken)).getValue("items").jsonArray.size)
+        }
+
+    @Test
+    fun aFileErrorWhileRemovingStillRaisesTheRevision() =
+        testApplication {
+            install()
+            val guest = client.joinOk("Anna")
+            val token = guest.getValue("token").jsonPrimitive.content
+            assertEquals(HttpStatusCode.Created, client.upload(token).status)
+            // Ein nicht leerer Ordner an der Stelle der Mediendatei lässt das Löschen mit einer IOException scheitern.
+            val stored = spacesDir.walk().single { it.isFile && it.name.matches(Regex("[0-9a-f]{64}")) }
+            assertTrue(stored.renameTo(File(folder.root, "beiseite")))
+            assertTrue(File(stored, "rest").apply { parentFile?.mkdirs() }.createNewFile())
+            val before = access.revision
+
+            val failure = runCatching { access.removeGuest(guestId(guest), deleteUploads = true) }.exceptionOrNull()
+
+            assertTrue(failure.toString(), failure is IOException)
+            assertTrue("Revision ${access.revision} statt über $before", access.revision > before)
+            assertEquals(HttpStatusCode.Unauthorized, client.api("GET", "/api/v1/me", token).status)
         }
 
     @Test
