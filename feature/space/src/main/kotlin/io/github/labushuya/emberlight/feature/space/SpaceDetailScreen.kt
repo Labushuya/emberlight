@@ -434,6 +434,7 @@ internal fun SpaceDetailContent(
         if (confirmRemove) {
             AlertDialog(
                 onDismissRequest = { confirmRemove = false },
+                properties = ConfirmDialogProperties,
                 title = { Text(stringResource(R.string.space_list_remove_title)) },
                 text = { Text(stringResource(R.string.space_list_remove_text, settings.name)) },
                 confirmButton = {
@@ -458,6 +459,7 @@ internal fun SpaceDetailContent(
         if (confirmDelete) {
             AlertDialog(
                 onDismissRequest = { confirmDelete = false },
+                properties = ConfirmDialogProperties,
                 title = { Text(stringResource(R.string.space_delete_title)) },
                 text = { Text(stringResource(R.string.space_delete_text, settings.name)) },
                 confirmButton = {

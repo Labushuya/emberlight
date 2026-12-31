@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.UntilPickers
 import io.github.labushuya.emberlight.share.space.run.ExtendProblem
@@ -56,6 +57,7 @@ internal fun ExtendDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(stringResource(R.string.space_extend_title)) },
         text = {
             ExtendDialogContent(

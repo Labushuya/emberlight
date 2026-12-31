@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
@@ -157,6 +158,7 @@ internal fun RemoveParticipantDialog(
     var newInvite by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(stringResource(R.string.space_participant_remove_title, participant.displayName)) },
         text = {
             RemoveParticipantText(
@@ -229,6 +231,7 @@ internal fun RotateInviteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(stringResource(R.string.space_invite_rotate_title)) },
         text = { RotateInviteText() },
         confirmButton = {
