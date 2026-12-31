@@ -30,11 +30,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
@@ -54,6 +58,10 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
 import io.github.labushuya.emberlight.feature.space.rememberTapGuard
+import io.github.labushuya.emberlight.feature.space.setup.AndroidSetupEnvironment
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
+import io.github.labushuya.emberlight.feature.space.setup.SetupChecks
+import io.github.labushuya.emberlight.feature.space.setup.SetupStore
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
@@ -91,6 +99,17 @@ internal fun SpaceRunningScreen(
     var removing by remember { mutableStateOf<ParticipantInfo?>(null) }
     var rotating by rememberSaveable { mutableStateOf(false) }
     var openMediaId by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    // Nur Berechtigung und Standort zählen hier, die Nachfrage-Angabe spielt dafür keine Rolle.
+    val setup = remember(context) { AndroidSetupEnvironment(context, SetupStore(context)) { false } }
+    var returns by remember { mutableIntStateOf(0) }
+    val missingForHotspot =
+        remember(returns, state.hotspotFailure, state.runState) { SetupChecks.missingForHotspot(setup) }
+    // Zurück aus der Einrichtung: neu prüfen. Fehlt nichts mehr, verschwindet die Meldung. Gestartet wird nichts.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        returns++
+        viewModel.recheckHotspotSetup(setup)
+    }
     // Ein Tippen auf „Beenden“ in der Benachrichtigung öffnet nur die Bestätigung, nie das Ende selbst.
     LaunchedEffect(confirmEnd) {
         if (confirmEnd) showEndDialog = true
@@ -153,6 +172,7 @@ internal fun SpaceRunningScreen(
             onStartAgain = viewModel::startAgain,
             onAdmit = viewModel::admit,
             onReject = viewModel::reject,
+            missingForHotspot = missingForHotspot,
             modifier = Modifier.padding(padding),
         )
     }
@@ -270,6 +290,7 @@ internal fun SpaceRunningContent(
     onStartAgain: () -> Unit = {},
     onAdmit: (PendingJoin) -> Unit = {},
     onReject: (PendingJoin) -> Unit = {},
+    missingForHotspot: Set<CheckKind> = emptySet(),
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -340,7 +361,7 @@ internal fun SpaceRunningContent(
                 if (record.status == SpaceStatus.DRAFT) {
                     val failure = state.hotspotFailure
                     if (failure != null) {
-                        HotspotFailedCard(failure = failure, onRetry = onStartAgain)
+                        HotspotFailedCard(failure = failure, onRetry = onStartAgain, missing = missingForHotspot)
                     } else if (!starting) {
                         // Nach „Start abbrechen“ steht hier wieder „Space starten“.
                         Button(
@@ -362,7 +383,7 @@ internal fun SpaceRunningContent(
                 }
 
                 if (state.interrupted) {
-                    state.hotspotFailure?.let { HotspotFailureText(it) }
+                    state.hotspotFailure?.let { HotspotFailureText(it, missingForHotspot) }
                     InterruptedCard(
                         failure = state.resumeFailure,
                         onResume = onResume,
@@ -383,6 +404,7 @@ internal fun SpaceRunningContent(
                         failure = paused.hotspotFailure,
                         onRestart = onRestartHotspot,
                         onSetup = onSetup.takeIf { paused.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                        missing = missingForHotspot,
                     )
                     Spacer(Modifier.height(16.dp))
                 }

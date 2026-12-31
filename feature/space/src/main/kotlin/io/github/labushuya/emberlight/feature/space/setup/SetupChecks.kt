@@ -127,6 +127,10 @@ object SetupChecks {
             add(SetupItem(CheckKind.CHARGER, CheckStatus.INFO, required = false))
         }
 
+    /** Was für den Hotspot fehlt: Berechtigung, bis API 32 auch der eingeschaltete Standort. Leer, wenn alles da ist. */
+    fun missingForHotspot(env: SetupEnvironment): Set<CheckKind> =
+        hotspotItems(env).filter { it.status != CheckStatus.MET }.map { it.kind }.toSet()
+
     private fun hotspotItems(env: SetupEnvironment): List<SetupItem> =
         buildList {
             val permission = SetupPermissions.hotspot(env.sdkInt).first()

@@ -472,6 +472,61 @@ class SpaceRunnerTest {
         }
 
     @Test
+    fun onlyANewHotspotRenewsTheInvitationAndAlwaysBeforeTheServerListens() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            assertTrue("Der erste Start hat noch nichts gezeigt.", env.host.renewals.isEmpty())
+
+            env.loseHotspot()
+            runCurrent()
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+
+            assertTrue(env.state.value is RunState.Running)
+            assertEquals(listOf(false), env.host.renewals)
+        }
+
+    @Test
+    fun resumingAnInterruptedSpaceRenewsTheInvitationBeforeTheServerListens() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Start(spaceId, port = 0, resume = true))
+            runCurrent()
+
+            assertTrue(env.state.value is RunState.Running)
+            assertEquals(listOf(false), env.host.renewals)
+        }
+
+    @Test
+    fun aRestartThatCannotRenewTheInvitationStaysPaused() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+            env.loseHotspot()
+            runCurrent()
+            env.host.renewFailure = IllegalStateException("Schlüssel nicht nutzbar.")
+
+            env.submit(RunCommand.RestartHotspot)
+            runCurrent()
+
+            assertTrue(env.state.value is RunState.Paused)
+            assertEquals(RunEvent.ResumeFailed, env.host.events.last())
+            assertEquals(
+                ServerState.Stopped,
+                env.servers
+                    .single()
+                    .state.value,
+            )
+        }
+
+    @Test
     fun aResumeThatCannotBindKeepsTheSpacePausedAndReportsIt() =
         runTest {
             val env = Env(this)
@@ -1671,10 +1726,24 @@ class SpaceRunnerTest {
             closure: SpaceClosure,
         ): OpenedServer {
             if (cancelOpen) throw CancellationException("Dienst beendet.")
-            return OpenedServer(env.newServer(), release = { released++ }, inviteRenewed = env.inviteRenewed)
+            val server = env.newServer()
+            return OpenedServer(
+                server,
+                release = { released++ },
+                inviteRenewed = env.inviteRenewed,
+                renewInvite = {
+                    renewFailure?.let { throw it }
+                    // Festgehalten wird, ob der Server beim Erneuern schon lief.
+                    renewals += server.state.value is ServerState.Running
+                },
+            )
         }
 
         var cancelOpen = false
+
+        /** Je Erneuerung der Einladung: `true`, wenn der Server dabei schon Anfragen annahm. */
+        val renewals = mutableListOf<Boolean>()
+        var renewFailure: Exception? = null
         var released = 0
 
         val hotspot = MutableStateFlow<HotspotState>(HotspotState.Off)

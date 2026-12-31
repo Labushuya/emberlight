@@ -4,8 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.labushuya.emberlight.feature.space.setup.SetupChecks
+import io.github.labushuya.emberlight.feature.space.setup.SetupEnvironment
 import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.AdmitResult
+import io.github.labushuya.emberlight.share.server.HotspotStartFailure
 import io.github.labushuya.emberlight.share.server.PendingJoin
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
@@ -31,7 +34,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -126,6 +128,16 @@ class SpaceRunningViewModel
         private val resumeFailure = MutableStateFlow<StartOutcome?>(null)
         private val requestsFull = MutableStateFlow(false)
         private val startPending = MutableStateFlow(false)
+        private val settled = MutableStateFlow(SettledPermission(null, null))
+
+        /**
+         * Die Fehlschläge wegen fehlender Berechtigung, die beim Zurückkehren erledigt waren. Verglichen wird das Objekt: Ein
+         * neuer Fehlschlag zeigt seine Meldung wieder. Bewusst ohne `equals`.
+         */
+        private class SettledPermission(
+            val start: HotspotStartFailure?,
+            val run: RunState?,
+        )
 
         /**
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
@@ -147,9 +159,12 @@ class SpaceRunningViewModel
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun observeSpace(id: SpaceId): Flow<SpaceRunningUiState> {
             val server =
-                combine(SpaceServerService.runState, SpaceServerService.startQueued) { run, queued ->
-                    run to
-                        queued
+                combine(SpaceServerService.runState, SpaceServerService.startQueued, settled) { run, queued, done ->
+                    val stale =
+                        run === done.run &&
+                            run is RunState.Paused &&
+                            run.hotspotFailure == HotspotFailure.PERMISSION_DENIED
+                    (if (stale) run.copy(hotspotFailure = null) else run) to queued
                 }
             val base =
                 combine(
@@ -171,7 +186,12 @@ class SpaceRunningViewModel
                     )
                 }
             val failures =
-                SpaceServerService.hotspotFailure.map { failure -> failure?.takeIf { it.spaceId == id }?.failure }
+                combine(SpaceServerService.hotspotFailure, settled) { failure, done ->
+                    failure
+                        ?.takeUnless { it === done.start && it.failure == HotspotFailure.PERMISSION_DENIED }
+                        ?.takeIf { it.spaceId == id }
+                        ?.failure
+                }
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
             val session =
@@ -341,6 +361,16 @@ class SpaceRunningViewModel
 
         fun restartHotspot() {
             controller.restartHotspot()
+        }
+
+        /**
+         * Die Ansicht ist wieder da, etwa aus der Einrichtung: Fehlt für den Hotspot nichts mehr, ist die Meldung dazu
+         * erledigt. Gestartet wird dadurch nichts.
+         */
+        fun recheckHotspotSetup(env: SetupEnvironment) {
+            if (SetupChecks.missingForHotspot(env).isNotEmpty()) return
+            settled.value =
+                SettledPermission(SpaceServerService.hotspotFailure.value, SpaceServerService.runState.value)
         }
 
         /** Der Hinweis zur Pause ist gesehen. */

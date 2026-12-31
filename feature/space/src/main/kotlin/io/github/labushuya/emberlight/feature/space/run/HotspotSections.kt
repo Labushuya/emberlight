@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
 import io.github.labushuya.emberlight.share.network.HotspotFailure
 
 /** Die Einladung im eigenen Hotspot: genau ein QR-Code. Nach einem Neustart des Hotspots ist es ein neuer. */
@@ -53,9 +54,12 @@ internal fun HotspotInviteSection(
 }
 
 @Composable
-internal fun HotspotFailureText(failure: HotspotFailure) {
+internal fun HotspotFailureText(
+    failure: HotspotFailure,
+    missing: Set<CheckKind> = emptySet(),
+) {
     Text(
-        text = stringResource(failureRes(failure)),
+        text = stringResource(failureRes(failure, missing)),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(bottom = 8.dp),
@@ -66,10 +70,11 @@ internal fun HotspotFailureText(failure: HotspotFailure) {
 internal fun HotspotFailedCard(
     failure: HotspotFailure,
     onRetry: () -> Unit,
+    missing: Set<CheckKind> = emptySet(),
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_failed_title)) {
         Text(
-            text = stringResource(failureRes(failure)),
+            text = stringResource(failureRes(failure, missing)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
@@ -83,6 +88,7 @@ internal fun HotspotLostCard(
     failure: HotspotFailure?,
     onRestart: () -> Unit,
     onSetup: (() -> Unit)? = null,
+    missing: Set<CheckKind> = emptySet(),
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_lost_title)) {
         Text(
@@ -93,7 +99,7 @@ internal fun HotspotLostCard(
         failure?.let {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(failureRes(it)),
+                text = stringResource(failureRes(it, missing)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -128,7 +134,11 @@ private fun HotspotCard(
     }
 }
 
-private fun failureRes(failure: HotspotFailure): Int =
+/** [missing] nennt bei fehlender Berechtigung, was wirklich fehlt ([SetupChecks.missingForHotspot]). */
+private fun failureRes(
+    failure: HotspotFailure,
+    missing: Set<CheckKind>,
+): Int =
     when (failure) {
         HotspotFailure.NO_CHANNEL -> R.string.space_hotspot_error_no_channel
 
@@ -136,7 +146,7 @@ private fun failureRes(failure: HotspotFailure): Int =
 
         HotspotFailure.TETHERING_DISALLOWED -> R.string.space_hotspot_error_disallowed
 
-        HotspotFailure.PERMISSION_DENIED -> R.string.space_hotspot_error_permission
+        HotspotFailure.PERMISSION_DENIED -> permissionRes(missing)
 
         HotspotFailure.ALREADY_ACTIVE -> R.string.space_hotspot_error_already_active
 
@@ -147,3 +157,18 @@ private fun failureRes(failure: HotspotFailure): Int =
         HotspotFailure.GENERIC,
         -> R.string.space_hotspot_error_generic
     }
+
+private fun permissionRes(missing: Set<CheckKind>): Int {
+    val permission = CheckKind.HOTSPOT_PERMISSION in missing
+    val location = CheckKind.LOCATION_SERVICE in missing
+    return when {
+        permission && !location -> R.string.space_hotspot_error_needs_permission
+
+        location && !permission -> R.string.space_hotspot_error_needs_location
+
+        permission -> R.string.space_hotspot_error_needs_both
+
+        // Nichts Fehlendes erkennbar, Android hat den Start trotzdem abgelehnt.
+        else -> R.string.space_hotspot_error_permission
+    }
+}

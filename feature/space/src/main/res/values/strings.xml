@@ -472,6 +472,9 @@
     <string name="space_hotspot_error_incompatible">Another mode interferes, usually the phone’s regular hotspot (internet tethering). Turn it off and try again.</string>
     <string name="space_hotspot_error_disallowed">This phone does not allow its own hotspot, so spaces do not work on it.</string>
     <string name="space_hotspot_error_permission">The permission or location is missing. Check both in setup.</string>
+    <string name="space_hotspot_error_needs_permission">You haven’t allowed the hotspot permission yet. Allow it in setup.</string>
+    <string name="space_hotspot_error_needs_location">Your location is turned off. Turn it on in setup.</string>
+    <string name="space_hotspot_error_needs_both">You haven’t allowed the hotspot permission and your location is off. Check both in setup.</string>
     <string name="space_hotspot_error_already_active">A hotspot request is still pending. Try again in a moment.</string>
     <string name="space_hotspot_error_unsupported">Spaces do not work on this phone: it cannot open its own hotspot.</string>
     <string name="space_hotspot_error_generic">The hotspot could not be started. Check that Wi-Fi is turned on, turn off the phone’s regular hotspot and try again.</string>

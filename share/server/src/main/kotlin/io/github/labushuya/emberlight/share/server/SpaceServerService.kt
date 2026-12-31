@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -249,6 +250,7 @@ class SpaceServerService : Service() {
                     ActiveSpaces.clear(setup.spaceId)
                 },
                 inviteRenewed = runtime.access.inviteRenewed,
+                renewInvite = { runtime.access.rotateInvite() },
             )
         }
 
@@ -815,6 +817,12 @@ class SpaceServerService : Service() {
 
         /** Der letzte gescheiterte Hotspot-Start, bis zum nächsten Start. Die Oberfläche bietet dann Auswege an. */
         val hotspotFailure: StateFlow<HotspotStartFailure?> = hotspotFailureFlow.asStateFlow()
+
+        /** Setzt den Fehlschlag ohne Dienst, für Tests anderer Module. */
+        @VisibleForTesting
+        fun reportHotspotFailureForTest(failure: HotspotStartFailure?) {
+            hotspotFailureFlow.value = failure
+        }
 
         /** Test-Nähte. Produktion nutzt die Standardwerte. */
         internal var serverFactory: (SpaceRuntime, ServerSetup, SpaceClosure) -> LocalServer =

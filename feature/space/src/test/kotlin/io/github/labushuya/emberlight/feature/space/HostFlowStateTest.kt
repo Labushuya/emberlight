@@ -1,6 +1,9 @@
 package io.github.labushuya.emberlight.feature.space
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningContent
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningUiState
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
 import io.github.labushuya.emberlight.share.network.HotspotAddress
 import io.github.labushuya.emberlight.share.network.HotspotCredentials
 import io.github.labushuya.emberlight.share.network.HotspotEncryption
@@ -166,6 +170,30 @@ class HostFlowStateTest {
     }
 
     @Test
+    fun theMessageNamesOnlyWhatIsMissing() {
+        var missing by mutableStateOf(setOf(CheckKind.HOTSPOT_PERMISSION))
+        composeRule.setContent {
+            EmberlightTheme {
+                Running(
+                    SpaceRunningUiState(
+                        record = record,
+                        loaded = true,
+                        hotspotFailure = HotspotFailure.PERMISSION_DENIED,
+                    ),
+                    missing = missing,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("You haven’t allowed the hotspot permission yet. Allow it in setup.").assertExists()
+        missing = setOf(CheckKind.LOCATION_SERVICE)
+        composeRule.onNodeWithText("Your location is turned off. Turn it on in setup.").assertExists()
+        assertAbsent("permission")
+        missing = setOf(CheckKind.HOTSPOT_PERMISSION, CheckKind.LOCATION_SERVICE)
+        composeRule.onNodeWithText("and your location is off", substring = true).assertExists()
+    }
+
+    @Test
     fun listAndDetailFollowTheRunningServer() {
         fun live(state: RunState) = LiveRun(state).stateOf(record)
         val running =
@@ -206,6 +234,7 @@ class HostFlowStateTest {
         onCancelStart: () -> Unit = {},
         onRestartHotspot: () -> Unit = {},
         onSetup: () -> Unit = {},
+        missing: Set<CheckKind> = emptySet(),
     ) {
         SpaceRunningContent(
             state = state,
@@ -222,6 +251,7 @@ class HostFlowStateTest {
             onMediaOpen = {},
             onExtend = {},
             onRestartHotspot = onRestartHotspot,
+            missingForHotspot = missing,
         )
     }
 

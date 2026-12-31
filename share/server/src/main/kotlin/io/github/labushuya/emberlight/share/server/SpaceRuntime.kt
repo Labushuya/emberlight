@@ -69,7 +69,8 @@ internal class SpaceRuntime private constructor(
         /**
          * Öffnet den Space, registriert die Teilnehmer und stellt Gastgeber und Einladung bereit. Die Vault kommt aus
          * [SpaceVaults.shared]: Wiederaufnahme und Vorschau-Worker laufen dort einmal pro Prozess, nicht bei jedem Start
-         * (Paket 3.5c). Die Einladung bleibt über Pausen im selben Prozess gleich (ADR 0013, Netz).
+         * (Paket 3.5c). Beim Fortsetzen und beim Neustart des Hotspots erneuert der Betrieb die Einladung
+         * ([OpenedServer.renewInvite]).
          */
         suspend fun open(
             context: Context,

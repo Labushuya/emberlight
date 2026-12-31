@@ -117,3 +117,7 @@ Entschieden: Ein `200` für einen fremden Space ist eindeutig. Die Sitzung wird 
 - **Medien des Gastgebers** kennzeichnet die Liste nach der Rolle (`fromHost`), nicht nach dem Namen. Die Gast-App zeigt „vom Gastgeber“. Ältere Gastgeber nennen das Feld nicht.
 - **Restrisiko:** Verwechselbare Buchstaben anderer Schriften (etwa kyrillisch neben lateinisch) erkennt die Prüfung nicht. Die Zulassung durch den Gastgeber und die Kennzeichnung nach Rolle bleiben der Maßstab.
 - **Gehäufte Ablehnungen:** Ab drei Ablehnungen innerhalb von fünf Minuten bietet die Anfragekarte „Einladung erneuern“ an.
+
+## Nachtrag 31.12.2026: Einladung und neuer Hotspot
+
+„Fortsetzen“ und „Hotspot neu starten“ erneuern die Einladung ([ADR 0028](0028-nur-eigenes-netz.md), Nachtrag 31.12.2026).

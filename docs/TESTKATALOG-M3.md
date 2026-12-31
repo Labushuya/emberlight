@@ -675,3 +675,13 @@ Ersetzt in 22b, Fall 2, den Satz zu „Erneut versuchen“ (ADR 0032, Nachtrag 3
 - [ ] **R15.4 Reihenfolge der Verschlüsselung.** Handlung: Gast auf Android 10 an Gastgeber mit WPA2/WPA3-Übergang, die erste und zweite Anfrage ablaufen lassen, je „Erneut versuchen“. Erwartet (`adb`, Debug-Verlauf `anfrage … wpa=`): 3, 3, 2.
 - [ ] **R15.5 Hinweistext.** Handlung: Vorschau und Suche auf einem kleinen Display, auch mit großer Schrift. Erwartet: Text vollständig lesbar, „Beitreten“ bzw. „Abbrechen“ durch Scrollen erreichbar.
 - [ ] **R15.6 [Entwickler] Prüfungen.** `GuestSessionTest`, `WifiAttemptsTest` (share:client), `JoinPreview*ScreenshotTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 17 (31.12.2026)
+
+- [ ] **R17.1 Alte Einladung nach Fortsetzen.** Handlung: Gast A zulassen, QR-Code bzw. Einladung festhalten, Gastgeber-Prozess beenden, „Fortsetzen“. Mit der alten Einladung anfragen (Debug-Client). Erwartet: 403 `invite_invalid`, beim Gastgeber erscheint keine Anfrage.
+- [ ] **R17.2 Alte Einladung nach Hotspot-Neustart.** Handlung: WLAN bzw. Hotspot so ausschalten, dass der Space pausiert, „Hotspot neu starten“, alte Einladung wie in R17.1. Erwartet: 403.
+- [ ] **R17.3 Zugelassener Gast.** Handlung: Nach R17.1 und R17.2 scannt Gast A den neuen QR-Code. Erwartet: ohne neue Zulassung wieder `drin`. Ein vorher entfernter Gast kommt nur über eine neue Anfrage.
+- [ ] **R17.4 Kurzer WLAN-Verlust.** Handlung: Beim Gast WLAN 30 s aus und wieder an, Hotspot läuft weiter. Erwartet: automatisch zurück, der QR-Code beim Gastgeber ist unverändert.
+- [ ] **R17.5 Berechtigung fehlt.** Handlung: Die Hotspot-Berechtigung entziehen, „Fortsetzen“. Erwartet: Die Meldung nennt nur die Berechtigung. „Einrichtung öffnen“, erteilen, zurück: Die Meldung ist weg, der Space läuft nicht, „Fortsetzen“ startet ihn.
+- [ ] **R17.6 Standort aus (bis Android 12).** Handlung: Wie R17.5 mit ausgeschaltetem Standort, auch über die Schnelleinstellungen statt über die Einrichtung einschalten. Erwartet: Die Meldung nennt nur den Standort und verschwindet nach der Rückkehr. Meldet Android hier etwas anderes als eine fehlende Berechtigung, den Wortlaut notieren.
+- [ ] **R17.7 [Entwickler] Prüfungen.** `SpaceRunnerTest`, `SpaceServerServiceTest`, `GuestSessionServerTest`, `AdmissionApiTest` (share:server), `SpaceRunningViewModelTest`, `HostFlowStateTest`, `HotspotSetupChecksTest` (feature:space). Erwartet: Alle grün.

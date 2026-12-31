@@ -381,9 +381,13 @@ class AdmissionApiTest {
             val anna = admitted("Anna")
             val ben = asking("Ben")
 
+            val old = access.inviteSecret
             access.rotateInvite()
 
             assertEquals(JoinResult.Withdrawn, ben.await())
+            val refused = runCatching { joinClient().join(old, "Cleo") }.exceptionOrNull() as SpaceApiException
+            assertEquals(403, refused.status)
+            assertEquals("invite_invalid", refused.code)
             assertEquals("Anna", client(anna.token).me().displayName)
         }
 
