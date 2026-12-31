@@ -588,6 +588,7 @@
     <string name="space_guest_photo_failed">Das Foto lässt sich gerade nicht laden.</string>
     <string name="space_guest_waiting_upload">Wartet auf das Senden</string>
     <string name="space_guest_waiting_download">Wartet auf das Herunterladen</string>
+    <string name="space_guest_preparing">Wird vorbereitet</string>
     <string name="space_guest_uploading">Sendet: %1$s von %2$s</string>
     <string name="space_guest_downloading">Lädt: %1$s von %2$s</string>
     <string name="space_guest_uploaded">Im Space</string>
@@ -602,6 +603,7 @@
     <string name="space_guest_problem_large">Die Datei ist zu groß. Fotos bis 50 MB, Videos bis 2 GB.</string>
     <string name="space_guest_problem_unsupported">Dieses Format wird nicht unterstützt.</string>
     <string name="space_guest_problem_location">Der Standort lässt sich nicht aus der Datei entfernen. Sie ist nicht im Space. Die Kopie beim Gastgeber wird gelöscht, wenn du sie nicht mit Standort sendest.</string>
+    <string name="space_guest_problem_location_unsent">Der Standort lässt sich nicht aus der Datei entfernen. Sie wurde nicht gesendet.</string>
     <string name="space_guest_problem_source">Die Datei lässt sich nicht lesen. Wähle sie neu aus.</string>
     <string name="space_guest_problem_write">Speichern nicht möglich. Ist auf deinem Handy genug Platz?</string>
     <string name="space_guest_problem_size">Die Datei ist größer als angekündigt oder erlaubt. Sie wurde nicht gespeichert.</string>

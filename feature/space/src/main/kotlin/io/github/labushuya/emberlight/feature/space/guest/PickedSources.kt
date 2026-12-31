@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -8,12 +9,13 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.zip.CRC32
 
-private const val HEAD_BYTES = 64 * 1024
+internal const val HEAD_BYTES = 64 * 1024
 private const val FALLBACK_NAME = "medium"
 
 /**
  * Macht aus einer ausgewählten Datei eine Quelle für den Upload. Gelesen wird nur, was der Nutzer ausgewählt hat. Die
- * Wiedererkennung besteht aus Name, Größe und dem Anfang der Datei. `null`, wenn die Datei nicht lesbar ist.
+ * Wiedererkennung besteht aus Name, Größe und dem Anfang der Datei. Vor dem Senden entfernt die Quelle den Standort
+ * ([UploadPreparation]). `null`, wenn die Datei nicht lesbar ist.
  */
 internal fun uploadSourceOf(
     context: Context,
@@ -21,7 +23,8 @@ internal fun uploadSourceOf(
 ): UploadSource? {
     val resolver = context.contentResolver
     return try {
-        var name = FALLBACK_NAME
+        // Ohne Anbieter (Debug-Einstieg) nennt nur die Adresse den Namen.
+        var name = uri.lastPathSegment?.takeIf { uri.scheme == ContentResolver.SCHEME_FILE } ?: FALLBACK_NAME
         var size = -1L
         resolver
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
@@ -53,7 +56,13 @@ internal fun uploadSourceOf(
             }
         }
         if (size <= 0) return null
-        UploadSource(name, size, fingerprintOf("$name/$size".toByteArray(), head.copyOf(filled))) {
+        val preparation = UploadPreparation(context, uri, name, size)
+        UploadSource(
+            name,
+            size,
+            fingerprintOf("$name/$size".toByteArray(), head.copyOf(filled)),
+            preparation::prepare,
+        ) {
             resolver.openInputStream(uri) ?: throw FileNotFoundException()
         }
     } catch (unreadable: IOException) {

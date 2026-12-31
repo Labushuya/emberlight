@@ -537,7 +537,7 @@ private fun TransferRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
         )
-        if (transfer.status == TransferStatus.RUNNING && transfer.total > 0) {
+        if (transfer.status == TransferStatus.RUNNING && !transfer.preparing && transfer.total > 0) {
             LinearProgressIndicator(
                 progress = { (transfer.done.toFloat() / transfer.total).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -553,7 +553,12 @@ private fun TransferRow(
                 ) { Text(stringResource(R.string.space_cancel)) }
             }
             if (transfer.status == TransferStatus.FAILED) {
-                val location = upload && transfer.problem == TransferProblem.LOCATION
+                val location =
+                    upload &&
+                        (
+                            transfer.problem == TransferProblem.LOCATION ||
+                                transfer.problem == TransferProblem.LOCATION_UNSENT
+                        )
                 TextButton(onClick = { actions.onRetry(transfer.id, location) }) {
                     Text(
                         stringResource(
@@ -578,6 +583,7 @@ private fun transferStatusText(transfer: Transfer): String {
         }
 
         TransferStatus.RUNNING -> {
+            if (transfer.preparing) return stringResource(R.string.space_guest_preparing)
             stringResource(
                 if (upload) R.string.space_guest_uploading else R.string.space_guest_downloading,
                 Formatter.formatShortFileSize(context, transfer.done),
@@ -612,6 +618,7 @@ private fun problemText(problem: TransferProblem): Int =
         TransferProblem.TOO_LARGE -> R.string.space_guest_problem_large
         TransferProblem.UNSUPPORTED -> R.string.space_guest_problem_unsupported
         TransferProblem.LOCATION -> R.string.space_guest_problem_location
+        TransferProblem.LOCATION_UNSENT -> R.string.space_guest_problem_location_unsent
         TransferProblem.SOURCE_UNREADABLE -> R.string.space_guest_problem_source
         TransferProblem.LOCAL_WRITE -> R.string.space_guest_problem_write
         TransferProblem.SIZE_MISMATCH -> R.string.space_guest_problem_size

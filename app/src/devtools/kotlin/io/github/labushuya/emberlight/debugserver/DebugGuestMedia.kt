@@ -14,7 +14,6 @@ import io.github.labushuya.emberlight.feature.space.guest.GuestRuntime
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadPort
 import io.github.labushuya.emberlight.feature.space.upload.PickedUploadOutcome
 import io.github.labushuya.emberlight.share.client.MediaItem
-import io.github.labushuya.emberlight.share.client.UploadSource
 import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.SpaceId
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +23,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.zip.CRC32
 import kotlin.random.Random
 
 /** Alle erzeugten Testmedien beginnen so. Nur sie lädt der Debug-Einstieg herunter. */
@@ -62,9 +60,8 @@ internal class DebugGuestMedia(
             } else {
                 create(kind, kib) ?: return "unbekannte-art"
             }
-        val crc = CRC32().apply { update(file.name.toByteArray()) }.value
-        val fingerprint = "%08x-%08x".format(crc, file.length() and 0xffffffffL)
-        runtime.transfers.upload(listOf(UploadSource(file.name, file.length(), fingerprint) { file.inputStream() }))
+        // Derselbe Weg wie nach der Auswahl in der App, samt Entfernen des Standorts.
+        if (runtime.upload(listOf(Uri.fromFile(file))) > 0) return "unlesbar"
         return "gestartet ${file.name} ${file.length()}"
     }
 
