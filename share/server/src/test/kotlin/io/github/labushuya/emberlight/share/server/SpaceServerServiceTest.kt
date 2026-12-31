@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -136,6 +137,27 @@ class SpaceServerServiceTest {
 
             requests.discardOpen()
             awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) == null }
+        }
+
+    /**
+     * Ohne eigene Gruppe bündelt das System ab vier Meldungen selbst. Die Sammelmeldung erbt den Kanal der auslösenden
+     * Meldung und bliebe nach dem Zulassen im Anfragen-Kanal stehen.
+     */
+    @Test
+    fun theJoinNoticeHasItsOwnGroupSoTheSystemNeverBundlesIt() =
+        runBlocking {
+            Shadows
+                .shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+            val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+
+            checkNotNull(ActiveSpaces.current()).joinRequests.open("10.0.0.2", "Anna")
+            awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) != null }
+
+            assertNotNull(notifications.getNotification(JOIN_NOTIFICATION_ID).group)
         }
 
     @Test
