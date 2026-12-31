@@ -125,7 +125,9 @@ class SpaceSetupViewModelTest {
         val vm = viewModel(id)
         store.markDenied(SetupPermissions.NOTIFICATIONS)
 
-        vm.refresh(FakeEnvironment(sdkInt = 37, targetSdk = 37, localNetworkGranted = true, notificationsGranted = true))
+        vm.refresh(
+            FakeEnvironment(sdkInt = 37, targetSdk = 37, localNetworkGranted = true, notificationsGranted = true),
+        )
 
         assertFalse(store.wasDenied(SetupPermissions.NOTIFICATIONS))
     }
