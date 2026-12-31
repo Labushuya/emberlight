@@ -98,8 +98,13 @@ sealed interface GuestState {
 
 /** Zeiten der Sitzung. Tests verkürzen sie. */
 data class GuestTiming(
-    /** Zeitlimit der WLAN-Anfrage, mindestens 60 s: Manche Geräte zeigen das Netz erst nach 25 s. */
-    val wifiTimeoutMillis: Int = 60_000,
+    /**
+     * Zeitlimit der WLAN-Anfrage, die der Nutzer auslöst (Beitritt, „Erneut versuchen“). Android sucht je Anlauf rund
+     * 30 s und bietet dann einen neuen an, manche Geräte zeigen das Netz erst im zweiten (gemessen).
+     */
+    val wifiTimeoutMillis: Int = 120_000,
+    /** Zeitlimit je Anfrage der Rückkehr nach einem Verbindungsverlust. */
+    val returnTimeoutMillis: Int = 60_000,
     /** Abstand der Nachfrage, solange die Gast-Ansicht offen ist. */
     val heartbeatMillis: Long = 5_000,
     /**
@@ -217,7 +222,8 @@ class GuestSession(
     }
 
     /**
-     * Neuer Versuch auf Knopfdruck. Nach einem Fehlschlag des WLANs beim Beitritt mit der anderen Verschlüsselung.
+     * Neuer Versuch auf Knopfdruck. Nach einem Fehlschlag des WLANs beim Beitritt mit der nächsten Art aus
+     * [wifiAttempts].
      * Während einer langen Pause der Rückkehr beginnt der nächste Versuch sofort, auf demselben Weg wie von selbst.
      */
     fun retry() {
@@ -301,7 +307,7 @@ class GuestSession(
             fail(target, GuestProblem.WIFI_OFF)
             return
         }
-        var outcome = connect(target, kinds)
+        var outcome = connect(target, kinds, timing.wifiTimeoutMillis)
         // Geht das Netz während des Verlassens verloren, gibt es keine Rückkehr: Sie stellte sonst eine neue Anfrage.
         while (outcome == Outcome.LOST && !screen.value.leaving) outcome = reconnect(target, kinds)
         when (outcome) {
@@ -352,7 +358,7 @@ class GuestSession(
                 // Nach der Uhr vorbei: [fail] sagt das, weitere lange Pausen lohnen nicht.
                 if (patient && endedByClock()) break
                 showReconnecting(target)
-                val outcome = connect(target, kinds)
+                val outcome = connect(target, kinds, timing.returnTimeoutMillis)
                 if (outcome == Outcome.DONE || outcome == Outcome.LOST) return outcome
             }
             if (wifi.enabled.value) {
@@ -390,6 +396,7 @@ class GuestSession(
     private suspend fun connect(
         target: GuestTarget,
         kinds: List<Boolean>,
+        timeoutMillis: Int,
     ): Outcome {
         val events = Channel<WifiEvent>(Channel.UNLIMITED)
         val wpa3 = kinds[attempt % kinds.size]
@@ -401,9 +408,9 @@ class GuestSession(
                 "vordergrund=${yesNo(foreground.value)}",
         )
         val request =
-            wifi.request(target.ssid, target.passphrase, wpa3, timing.wifiTimeoutMillis) { events.trySend(it) }
+            wifi.request(target.ssid, target.passphrase, wpa3, timeoutMillis) { events.trySend(it) }
         try {
-            val first = withTimeoutOrNull(timing.wifiTimeoutMillis + WIFI_GRACE_MILLIS) { events.receive() }
+            val first = withTimeoutOrNull(timeoutMillis + WIFI_GRACE_MILLIS) { events.receive() }
             note(
                 when (first) {
                     is WifiEvent.Available -> "onAvailable"

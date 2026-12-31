@@ -15,14 +15,14 @@ class WifiAttemptsTest {
     ) = wifiAttempts(security, sdk, wpa3Supported)
 
     @Test
-    fun transitionStartsWithWpa3OnAndroid10() {
-        assertEquals(listOf(WPA3, WPA2), attempts(WifiSecurity.TRANSITION, 29))
+    fun transitionStartsWithWpa3TwiceOnAndroid10() {
+        assertEquals(listOf(WPA3, WPA3, WPA2), attempts(WifiSecurity.TRANSITION, 29))
     }
 
     @Test
-    fun transitionStartsWithWpa2FromAndroid11() {
-        assertEquals(listOf(WPA2, WPA3), attempts(WifiSecurity.TRANSITION, 30))
-        assertEquals(listOf(WPA2, WPA3), attempts(WifiSecurity.TRANSITION, 37))
+    fun transitionStartsWithWpa2TwiceFromAndroid11() {
+        assertEquals(listOf(WPA2, WPA2, WPA3), attempts(WifiSecurity.TRANSITION, 30))
+        assertEquals(listOf(WPA2, WPA2, WPA3), attempts(WifiSecurity.TRANSITION, 37))
     }
 
     @Test

@@ -511,8 +511,8 @@
     <string name="space_join_name_forbidden">Nur Buchstaben, Ziffern, Leerzeichen und - _ . \'</string>
     <string name="space_join_name_reserved">Dieser Name gehört dem Gastgeber. Bitte wähle einen anderen.</string>
     <string name="space_join_action">Beitreten</string>
-    <string name="space_join_dialog_hint">Android fragt nach dem Netz. Tippe dort auf „Verbinden“.</string>
-    <string name="space_join_dialog_again">Passiert nichts, tippe noch einmal.</string>
+    <string name="space_join_dialog_hint">Die Suche kann bis zu einer halben Minute dauern. Tippe auf „Verbinden“, sobald das Netz erscheint. Wird nichts gefunden, starte die Suche im Android-Fenster erneut.</string>
+    <string name="space_join_dialog_again">Passiert nach „Verbinden“ nichts, tippe noch einmal darauf.</string>
     <string name="space_join_local_network_denied">Ohne die Berechtigung für das lokale Netz erreicht emberlight den Gastgeber nicht.</string>
     <string name="space_join_connecting">Verbinde mit „%1$s“ …</string>
     <string name="space_join_waiting">Warte, bis der Gastgeber dich zulässt.</string>

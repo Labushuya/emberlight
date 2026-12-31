@@ -207,12 +207,12 @@ class GuestSessionTest {
     }
 
     @Test
-    fun theRequestWaitsAtLeastSixtySecondsAndThenOffersARetry() =
+    fun aJoinByTheUserWaitsTwoMinutesAndThenOffersARetry() =
         runTest {
             val session = asking()
-            assertEquals(60_000, wifi.last.timeoutMillis)
+            assertEquals(120_000, wifi.last.timeoutMillis)
 
-            pass(59_000)
+            pass(119_000)
             assertEquals(GuestState.Connecting(SPACE), session.state.value)
             pass(7_000)
 
@@ -222,10 +222,90 @@ class GuestSessionTest {
             )
             assertEquals(0, wifi.open)
             assertEquals(0, role.held)
+
+            session.retry()
+            runCurrent()
+            assertEquals("Auch „Erneut versuchen“", 120_000, wifi.last.timeoutMillis)
         }
 
     @Test
-    fun theOtherEncryptionComesOnlyAfterAFailureAndOnDemand() =
+    fun theReturnAfterALossWaitsOneMinutePerAttempt() =
+        runTest {
+            val session = joined()
+            wifi.lose()
+            runCurrent()
+            pass(1_000)
+            assertEquals(2, wifi.requests.size)
+            assertEquals(60_000, wifi.last.timeoutMillis)
+
+            // Ohne Meldung von Android endet der Versuch nach dem eigenen Zeitlimit, dann folgt die Pause.
+            pass(64_999)
+            assertEquals(1, wifi.open)
+            pass(1)
+            assertEquals(0, wifi.open)
+            pass(5_000)
+            assertEquals(3, wifi.requests.size)
+            assertEquals(60_000, wifi.last.timeoutMillis)
+            assertEquals(GuestState.Reconnecting(SPACE, wifiOff = false, admitted = true), session.state.value)
+        }
+
+    @Test
+    fun cancelDuringTheLongWaitActsAtOnce() =
+        runTest {
+            val session = asking()
+            pass(90_000)
+            assertEquals(1, wifi.open)
+
+            session.cancel()
+            assertEquals(GuestState.Idle, session.state.value)
+            runCurrent()
+
+            assertEquals(0, wifi.open)
+            assertEquals(0, role.held)
+        }
+
+    /** Verschlüsselung je Anfrage, wenn jede abgelehnt wird und jedes Mal „Erneut versuchen“ folgt. */
+    private fun TestScope.kindsOfRetries(
+        security: WifiSecurity,
+        sdk: Int,
+    ): List<Int> {
+        val before = wifi.requests.size
+        val session = asking(sdk, security)
+        repeat(5) {
+            wifi.refuse()
+            runCurrent()
+            session.retry()
+            runCurrent()
+        }
+        val kinds = wifi.requests.drop(before).map { if (it.wpa3) 3 else 2 }
+        session.cancel()
+        runCurrent()
+        return kinds
+    }
+
+    @Test
+    fun theFirstRetryKeepsTheEncryptionOfATransitionNetwork() =
+        runTest {
+            assertEquals(listOf(3, 3, 2, 3, 3, 2), kindsOfRetries(WifiSecurity.TRANSITION, sdk = 29))
+            assertEquals(listOf(2, 2, 3, 2, 2, 3), kindsOfRetries(WifiSecurity.TRANSITION, sdk = 34))
+        }
+
+    @Test
+    fun anUnknownKindAlternatesWithEveryRetry() =
+        runTest {
+            assertEquals(listOf(2, 3, 2, 3, 2, 3), kindsOfRetries(WifiSecurity.UNKNOWN, sdk = 29))
+            assertEquals(listOf(2, 3, 2, 3, 2, 3), kindsOfRetries(WifiSecurity.UNKNOWN, sdk = 34))
+        }
+
+    @Test
+    fun aKnownSingleKindNeverChanges() =
+        runTest {
+            assertEquals(List(6) { 3 }, kindsOfRetries(WifiSecurity.WPA3, sdk = 29))
+            assertEquals(List(6) { 2 }, kindsOfRetries(WifiSecurity.WPA2, sdk = 34))
+        }
+
+    @Test
+    fun withoutAFailureTapThereIsNoSecondRequest() =
         runTest {
             val session = asking(sdk = 29)
             assertTrue("Android 10 beginnt mit WPA3", wifi.last.wpa3)
@@ -238,7 +318,6 @@ class GuestSessionTest {
             session.retry()
             runCurrent()
             assertEquals(2, wifi.requests.size)
-            assertFalse(wifi.last.wpa3)
         }
 
     @Test
@@ -715,12 +794,12 @@ class GuestSessionTest {
             runCurrent()
             session.retry()
             runCurrent()
-            pass(66_000)
+            pass(126_000)
 
             val texts = trace.entries().map { it.text }
             assertEquals("anfrage quelle=beitritt wpa=2 wlan=an vordergrund=an", texts[0])
             assertTrue(texts.any { it.startsWith("onUnavailable nach=") })
-            assertTrue(texts.any { it.startsWith("anfrage quelle=knopf wpa=3") })
+            assertTrue(texts.any { it.startsWith("anfrage quelle=knopf wpa=2") })
             assertTrue(texts.any { it.startsWith("eigenes-zeitlimit nach=") })
             assertTrue(texts.any { it.startsWith("geloest nach=") })
             for (secret in listOf("netz", "passwort", "192.168", "geheim", "Anna", SPACE)) {

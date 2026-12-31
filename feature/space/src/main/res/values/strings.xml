@@ -507,8 +507,8 @@
     <string name="space_join_name_forbidden">Only letters, digits, spaces and - _ . \'</string>
     <string name="space_join_name_reserved">This name belongs to the host. Please choose another one.</string>
     <string name="space_join_action">Join</string>
-    <string name="space_join_dialog_hint">Android asks about the network. Tap “Connect” there.</string>
-    <string name="space_join_dialog_again">If nothing happens, tap again.</string>
+    <string name="space_join_dialog_hint">The search can take up to half a minute. Tap “Connect” as soon as the network appears. If nothing is found, start the search again in the Android window.</string>
+    <string name="space_join_dialog_again">If nothing happens after tapping “Connect”, tap it again.</string>
     <string name="space_join_local_network_denied">Without the local network permission, emberlight cannot reach the host.</string>
     <string name="space_join_connecting">Connecting to “%1$s” …</string>
     <string name="space_join_waiting">Wait for the host to let you in.</string>
