@@ -269,7 +269,10 @@ class SpaceSetupViewModelTest {
     private fun statusOf(
         vm: SpaceSetupViewModel,
         kind: CheckKind,
-    ): CheckStatus? = vm.state.value.items.firstOrNull { it.kind == kind }?.status
+    ): CheckStatus? =
+        vm.state.value.items
+            .firstOrNull { it.kind == kind }
+            ?.status
 
     private fun viewModel(
         spaceId: SpaceId?,
