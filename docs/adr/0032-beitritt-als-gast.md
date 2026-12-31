@@ -32,3 +32,10 @@ Im Gerätetest kam die Kamera-Frage nach „Abbrechen“ erneut, weil der Stand 
 und mit jedem Seitenwechsel verloren ging. Er gehört jetzt zum geöffneten Beitritts-Bildschirm: höchstens eine
 automatische Frage je Öffnen, danach der Hinweis mit „Kamera erlauben“ und, nach einer Ablehnung, „Einstellungen
 öffnen“.
+
+## Nachtrag 31.12.2026: Vordergrund bei mehreren Activities
+
+Der Vordergrund hing am letzten Start- oder Stopp-Aufruf. Startet eine neue Activity, bevor die alte stoppt (CLEAR_TASK,
+zweite Instanz), blieb der Gast auf „Hintergrund“ und kam nach WLAN-Verlust nicht zurück. Maßgeblich ist jetzt, ob
+mindestens eine Activity gestartet ist; ein Konfigurationswechsel zählt nicht als Verlassen. `MainActivity` ist außerdem
+`singleTop`: Ein erneuter Start legt keine zweite Instanz über die vorhandene. Teilen-Intents nimmt die App nicht an.

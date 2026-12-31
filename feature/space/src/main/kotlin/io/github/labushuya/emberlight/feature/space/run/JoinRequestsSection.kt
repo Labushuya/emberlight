@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.share.server.PendingJoin
 
 /**
@@ -84,6 +85,12 @@ internal fun JoinRequestsSection(
                 key(request.key) {
                     val admit = stringResource(R.string.space_request_admit_description, request.name)
                     val reject = stringResource(R.string.space_request_reject_description, request.name)
+                    // Nach einer Antwort rückt die nächste Anfrage nach: Ein Doppeltipp darf nie einen zweiten Gast
+                    // zulassen. Jede Änderung an der Liste oder an den Zeilen darüber startet die Frist neu.
+                    val shown = requests.map { it.key }
+                    val rotatable = onRotate != null
+                    val onAdmitTap = rememberTapGuard(shown, full, rotatable) { onAdmit(request) }
+                    val onRejectTap = rememberTapGuard(shown, full, rotatable) { onReject(request) }
                     Column {
                         Text(
                             text = stringResource(R.string.space_request_title, request.name),
@@ -91,11 +98,11 @@ internal fun JoinRequestsSection(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { onAdmit(request) },
+                                onClick = onAdmitTap,
                                 modifier = Modifier.semantics { contentDescription = admit },
                             ) { Text(stringResource(R.string.space_request_admit)) }
                             OutlinedButton(
-                                onClick = { onReject(request) },
+                                onClick = onRejectTap,
                                 // Auf dem farbigen Block wäre die Standardfarbe kaum lesbar und wirkte abgeschaltet.
                                 colors =
                                     ButtonDefaults.outlinedButtonColors(

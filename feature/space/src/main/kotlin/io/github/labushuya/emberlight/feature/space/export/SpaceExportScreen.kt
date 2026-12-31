@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.run.MediaPreview
 import io.github.labushuya.emberlight.feature.space.run.Tag
 
@@ -317,7 +318,8 @@ private fun PhaseArea(
                         ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                // Steht dort, wo eben „Übernehmen“ stand, und umgekehrt.
+                OutlinedButton(onClick = rememberTapGuard(action = onCancel), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.space_export_cancel))
                 }
             }
@@ -382,7 +384,11 @@ private fun PhaseArea(
         }
         if (phase !is ExportPhase.Running && phase != ExportPhase.NotExportable) {
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = rememberTapGuard(action = onStart),
+                enabled = canStart,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(stringResource(R.string.space_export_start))
             }
         }

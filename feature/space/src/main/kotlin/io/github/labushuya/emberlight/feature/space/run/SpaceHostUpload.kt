@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadRules
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.StopReason
@@ -180,15 +181,18 @@ internal fun LocationQuestionDialog(
     onKeep: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    // Die Frage zur nächsten Datei erscheint an derselben Stelle: Ein Doppeltipp darf sie nicht mitbeantworten.
+    val keep = rememberTapGuard(fileName, action = onKeep)
+    val skip = rememberTapGuard(fileName, action = onSkip)
     AlertDialog(
         onDismissRequest = onSkip,
         title = { Text(fileName) },
         text = { LocationQuestionText() },
         confirmButton = {
-            TextButton(onClick = onKeep) { Text(stringResource(R.string.space_upload_location_keep)) }
+            TextButton(onClick = keep) { Text(stringResource(R.string.space_upload_location_keep)) }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text(stringResource(R.string.space_upload_location_skip)) }
+            TextButton(onClick = skip) { Text(stringResource(R.string.space_upload_location_skip)) }
         },
     )
 }

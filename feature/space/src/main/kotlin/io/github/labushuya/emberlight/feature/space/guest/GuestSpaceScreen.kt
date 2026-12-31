@@ -72,6 +72,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.run.FullscreenDialog
 import io.github.labushuya.emberlight.feature.space.run.MediaPreview
 import io.github.labushuya.emberlight.feature.space.run.Tag
@@ -542,8 +543,9 @@ private fun TransferRow(
         Row {
             if (transfer.active) {
                 val description = stringResource(R.string.space_guest_cancel_transfer, transfer.name)
+                // Rückt an die Stelle von „Erneut versuchen“.
                 TextButton(
-                    onClick = { actions.onCancel(transfer.id) },
+                    onClick = rememberTapGuard(transfer.id) { actions.onCancel(transfer.id) },
                     modifier = Modifier.semantics { contentDescription = description },
                 ) { Text(stringResource(R.string.space_cancel)) }
             }

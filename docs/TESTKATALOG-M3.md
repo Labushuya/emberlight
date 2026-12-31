@@ -295,6 +295,13 @@ Die Übernahme kopiert die gespeicherte Space-Datei nach `Pictures/Emberlight/<S
 - [ ] **R7.4 Benachrichtigungs-Frage.** Handlung: Ab Android 13 als Gast beitreten, die Frage mit Zurück schließen, die Ansicht verlassen und erneut öffnen, App neu starten. Erwartet: Keine weitere Frage von selbst, Beitritt und Übertragungen laufen.
 - [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceStorageCoversTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `SpaceHostActionsTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
 
+## Nachtrag Gerätetest Runde 7-3 (31.12.2026)
+
+- [ ] **R8.1 Keine Meldung ohne Anfrage.** Handlung: Beim Gastgeber mindestens drei andere Meldungen der App stehen lassen (Space läuft, Hinweise), dann einen Gast anfragen lassen und zulassen. Erwartet: Danach meldet `DEBUG_NOTIFICATIONS` keinen Eintrag `space_join_requests`, auch nicht nach Ende des Space.
+- [ ] **R8.2 Meldung nach Prozess-Ende.** Handlung: Während eine Anfrage wartet, den App-Prozess vom System beenden lassen (kein „Stopp erzwingen“, das räumt selbst), dann die App öffnen. Erwartet: Keine Meldung zur Anfrage.
+- [ ] **R8.3 Neuer Entwurf sichtbar.** Handlung: Bei einer Liste, die länger als der Bildschirm ist, einen Space anlegen (einmal von oben, einmal nach unten gescrollt, einmal „Als Vorlage für neuen Space“). Erwartet: Der neue Eintrag ist nach dem Speichern sichtbar. Ohne neuen Eintrag (Detail öffnen und zurück) bleibt die Position.
+- [ ] **R8.4 [Entwickler] Prüfungen.** `SpaceServerServiceTest`, `JoinApiTest` (share:server, Dateifehler beim Entfernen), `SpacesListNewEntryTest` (feature:space), `StaleJoinNoticeTest` (app). Erwartet: Alle grün.
+
 ## 12 Über & Lizenzen (vorgezogen aus 3.7, umgesetzt, Gerätetests offen)
 
 - [ ] **12.1 Seite erreichbar.** Handlung: In der Galerie das Überlaufmenü (drei Punkte oben rechts) öffnen und „Über & Lizenzen“ wählen. Erwartet: Die Seite öffnet sich, die Galerie bleibt in der Leiste markiert. Mit „Zurück“ kommt man in die Galerie. *(umgesetzt, ADR 0020)*
@@ -630,3 +637,11 @@ G = Gastgeber, A und B = Gäste.
 ### 27b Messung am Gerät (Debug- oder Mess-Build)
 
 - [ ] **27.3 Abschluss messen.** App im Vordergrund, `adb shell am broadcast -n $R -a $P.DEBUG_MEASURE_COMPLETE --ei kib 1048576` (bzw. `--es name <datei>` für eine vorhandene Testdatei), Ergebnis in `adb logcat -s EmberlightMeasure`. Erwartet bei 1 GiB auf dem Note 20: Abschluss unter 30 s. Die Testdatei liegt in `cache/debug-media` und wird danach gelöscht.
+
+## Nachtrag Gerätetest Runde 8-1 (31.12.2026)
+
+- [ ] **R9.1 Vordergrund nach zweitem Start.** Handlung: Als Gast die App erneut starten (`am start -f 0x10008000` bzw. mit Launcher-Intent), WLAN 30 s aus und wieder an. Erwartet: Der Gast ist ohne HOME und zurück wieder `drin`.
+- [ ] **R9.2 Doppeltipp beim Start.** Handlung: In „Nicht gestartet“ zweimal schnell „Space starten“. Erwartet: ein Start, kein Abbruch. Nach gut einer Sekunde bricht „Start abbrechen“ ab.
+- [ ] **R9.3 Doppeltipp bei Anfragen.** Handlung: Zwei Gäste fragen an, der Gastgeber tippt zweimal schnell „Zulassen“ (ebenso „Ablehnen“). Erwartet: genau eine Antwort, die zweite Anfrage wartet weiter.
+- [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
+- [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.

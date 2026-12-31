@@ -37,7 +37,7 @@ Stand: 29.12.2026. Ergänzt [ADR 0018](0018-einladung-und-beitritt.md) und [ADR 
 - **Wiederkommen:** Der Token gilt, solange der Space läuft oder pausiert, auch nach dem Neustart des Hotspots. Keine neue Zustimmung.
 - **Pause** (Hotspot weg) und jeder Serverstopp verwerfen offene Anfragen. Zugelassene bleiben.
 - **Neuer Code** verwirft offene Anfragen.
-- **Meldung beim Gastgeber:** eigener Kanal mit hoher Wichtigkeit, ohne Namen und Space, ohne Aktionen, Antippen öffnet den laufenden Space. Sie erscheint immer, solange Anfragen warten, auch bei App im Vordergrund: Sonst sähe sie nicht, wer gerade in der Galerie ist.
+- **Meldung beim Gastgeber:** eigener Kanal mit hoher Wichtigkeit, ohne Namen und Space, ohne Aktionen, Antippen öffnet den laufenden Space. Sie erscheint immer, solange Anfragen warten, auch bei App im Vordergrund: Sonst sähe sie nicht, wer gerade in der Galerie ist. Sie hat eine eigene Gruppe: Ab vier Meldungen bündelt Android sonst selbst, und die Sammelmeldung bliebe im Anfragen-Kanal stehen (Nachtrag 31.12.2026). Jeder Prozessstart räumt eine Meldung aus dem vorigen Prozess weg, weil Anfragen nur im Speicher liegen.
 
 ## Der Browser-Weg
 
@@ -48,3 +48,12 @@ Stand: 29.12.2026. Ergänzt [ADR 0018](0018-einladung-und-beitritt.md) und [ADR 
 - Der Name stammt vom Gast. Die Oberfläche prüft ihn nicht und sagt das.
 - Wer die Einladung hat und in Funkreichweite ist, kann mit wechselnden Adressen die 8 Plätze für Anfragen belegen.
 - Anfragen verfallen nach der Uhr des Prozesses. Der Wakelock des Dienstes hält sie in Gang, am Gerät ist das ungeprüft.
+
+## Nachtrag 31.12.2026: Doppeltipp auf nachrückende Knöpfe
+
+Im Gerätetest brach ein Doppeltipp auf „Space starten“ den Start sofort wieder ab. Dieselbe Falle hätte nach „Zulassen“
+oder „Ablehnen“ mit der nachrückenden Anfrage einen zweiten Gast zulassen können. Knöpfe, die an die Stelle eines anderen
+rücken, nehmen deshalb erst 1 s nach dem Erscheinen an (`rememberTapGuard`, Uhr über `LocalTapClock` ersetzbar):
+„Start abbrechen“ und „Space starten“, „Zulassen“ und „Ablehnen“ (die Frist beginnt nach jeder Änderung der Anfrageliste
+und der Zeilen darüber neu), „Abbrechen“ beim Beitritt und bei Übertragungen, die Standort-Rückfrage sowie „Übernehmen“
+und „Abbrechen“ beim Export. Die Knöpfe bleiben dabei aktiv und vorlesbar, ein früher Tipp bewirkt nichts.

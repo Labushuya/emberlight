@@ -233,12 +233,15 @@ class SpaceHostActionsTest {
         }
 
         // Zwei verschiedene Medien: Das erste bleibt nach dem Fehlschlag als „wird gelöscht“ im Index.
+        val before = actions.changes().value
         val media = runBlocking { actions.deleteMedia(space, MediaId.parse(otherUpload)!!) }
         val removal = runBlocking { actions.removeGuest(space, guest, deleteUploads = true) }
 
         assertEquals(io.github.labushuya.emberlight.share.space.DeleteOutcome.NotFound, media)
         assertEquals(RemoveOutcome.NotFound, removal)
         assertNull(runBlocking { vault.participant(guest) })
+        // Beide Fehlschläge laden die Ansicht des Gastgebers neu.
+        assertEquals(before + 2, actions.changes().value)
     }
 
     @Test

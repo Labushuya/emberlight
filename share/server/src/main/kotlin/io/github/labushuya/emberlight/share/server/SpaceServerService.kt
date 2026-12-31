@@ -498,6 +498,9 @@ class SpaceServerService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
+                // Eigene Gruppe: Sonst bündelt das System ab vier Meldungen selbst, und seine Sammelmeldung bliebe im
+                // Anfragen-Kanal stehen, auch wenn die Anfrage längst erledigt ist.
+                .setGroup(JOIN_GROUP)
         launchPendingIntent(ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let(builder::setContentIntent)
         NotificationManagerCompat.from(this).notify(JOIN_NOTIFICATION_ID, builder.build())
     }
@@ -768,6 +771,7 @@ class SpaceServerService : Service() {
         private const val HOTSPOT_NOTIFICATION_ID = 4716
         private const val JOIN_CHANNEL_ID = "space_join_requests"
         private const val JOIN_NOTIFICATION_ID = 4717
+        private const val JOIN_GROUP = "space_join_requests"
         private const val JOIN_TIDY_MILLIS = 1_000L
         private const val UPLOAD_SWEEP_MILLIS = 60_000L
         private const val REQUEST_OPEN_SPACE = 1
@@ -846,6 +850,14 @@ class SpaceServerService : Service() {
             ForegroundStarter { service, notification, type ->
                 ServiceCompat.startForeground(service, NOTIFICATION_ID, notification, type)
             }
+
+        /**
+         * Räumt die Meldung zu Beitrittsanfragen nach einem Prozessstart weg. Anfragen liegen nur im Speicher (ADR 0031),
+         * eine Meldung aus dem vorigen Prozess gehört zu keiner mehr.
+         */
+        fun dismissStaleJoinNotice(context: Context) {
+            NotificationManagerCompat.from(context).cancel(JOIN_NOTIFICATION_ID)
+        }
 
         /**
          * Startintent für einen aktiven Space. Ohne Kennung nimmt der Debug-Einstieg den Weg über [serverSetupProvider].
