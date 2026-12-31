@@ -1,8 +1,12 @@
 package io.github.labushuya.emberlight.share.space.location
 
 import io.github.labushuya.emberlight.share.space.DetectedFormat
+import java.io.EOFException
 import java.io.File
+import java.io.InterruptedIOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 
 /** Ergebnis der Standort-Bereinigung einer Datei (ADR 0015). */
@@ -27,7 +31,7 @@ sealed interface LocationScrubResult {
 }
 
 /**
- * Entfernt Standortdaten beim Upload (ADR 0015). Die Bereinigung überschreibt Bytes, ohne Längen innerhalb einer
+ * Entfernt Standortdaten beim Upload (ADR 0015), beim Gast vor dem Senden und beim Gastgeber vor der Übernahme. Die Bereinigung überschreibt Bytes, ohne Längen innerhalb einer
  * Struktur zu ändern, und ist deterministisch: Gleiche Standortdaten werden durch gleiche Füllbytes ersetzt.
  *
  * Anhänge hinter dem logischen Dateiende (ADR 0015, Abschnitt „Anhänge nach dem Dateiende“) werden abgeschnitten. Die
@@ -50,16 +54,66 @@ object LocationScrubber {
     /**
      * Bereinigt [file] in place. [streamedSha256] ist der Hash der Bytes, wie sie beim Empfang geschrieben wurden.
      * Blockierend, der Aufruf gehört auf einen IO-Dispatcher. Unerwartete Laufzeitfehler im Format gelten als
-     * `structure`. Fehler des Dateizugriffs (I/O) und Errors wie `OutOfMemoryError` laufen weiter.
+     * `structure`. Fehler des Dateizugriffs (I/O) und Errors wie `OutOfMemoryError` laufen weiter. Liefert [stop]
+     * `true`, endet der Aufruf beim nächsten Lesen mit [InterruptedIOException], die Datei bleibt dann unverändert.
      */
     fun scrub(
         file: File,
         format: DetectedFormat,
         streamedSha256: String,
+        stop: () -> Boolean = { false },
     ): LocationScrubResult =
         RandomAccessFile(file, "rw").use { raf ->
-            scrubStore(FileStore(raf, raf.length()), format, streamedSha256)
+            scrubStore(Stoppable(FileStore(raf, raf.length()), stop), format, streamedSha256)
         }
+
+    /**
+     * Wie [scrub], aber nur lesend: [channel] wird nie beschrieben. [LocationScrubResult.Clean.changed] heißt hier, dass
+     * [scrub] etwas ändern würde; ohne Änderung kann die Datei bleiben, wie sie ist. Der Hash im Ergebnis ist leer oder
+     * der des geplanten Stands.
+     */
+    fun inspect(
+        channel: FileChannel,
+        format: DetectedFormat,
+        stop: () -> Boolean = { false },
+    ): LocationScrubResult =
+        scrubStore(Stoppable(ChannelStore(channel), stop), format.mimeType, streamedSha256 = "", apply = false)
+
+    private class Stoppable(
+        private val base: ByteStore,
+        private val stop: () -> Boolean,
+    ) : ByteStore by base {
+        override fun read(
+            offset: Long,
+            count: Int,
+        ): ByteArray {
+            // Eine IOException: Eine RuntimeException gälte als Fehler der Struktur.
+            if (stop()) throw InterruptedIOException()
+            return base.read(offset, count)
+        }
+    }
+
+    private class ChannelStore(
+        private val channel: FileChannel,
+    ) : ByteStore {
+        override val length: Long = channel.size()
+
+        override fun read(
+            offset: Long,
+            count: Int,
+        ): ByteArray {
+            val out = ByteBuffer.allocate(count)
+            while (out.hasRemaining()) {
+                if (channel.read(out, offset + out.position()) < 0) throw EOFException()
+            }
+            return out.array()
+        }
+
+        override fun write(
+            offset: Long,
+            bytes: ByteArray,
+        ): Unit = throw UnsupportedOperationException("Nur lesend.")
+    }
 
     /** Ergebnis von Plan und Prüfung, bevor etwas geschrieben wird. */
     private sealed interface Verdict {
@@ -89,6 +143,7 @@ object LocationScrubber {
         base: ByteStore,
         mimeType: String,
         streamedSha256: String = "",
+        apply: Boolean = true,
     ): LocationScrubResult {
         val plan = PlanStore(base)
         val verdict =
@@ -106,7 +161,7 @@ object LocationScrubber {
             }
 
             is Verdict.Ready -> {
-                if (verdict.changed) plan.applyTo(base)
+                if (verdict.changed && apply) plan.applyTo(base)
                 LocationScrubResult.Clean(changed = verdict.changed, sha256 = verdict.sha256)
             }
         }

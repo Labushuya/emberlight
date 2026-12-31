@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.labushuya.emberlight.share.client.GuestSession
 import io.github.labushuya.emberlight.share.client.GuestState
+import io.github.labushuya.emberlight.share.client.GuestTrace
 import io.github.labushuya.emberlight.share.client.GuestTransfers
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.UploadSource
@@ -61,6 +62,7 @@ class GuestRuntime internal constructor(
     val downloads: GuestDownloads,
     private val service: GuestServiceStarter,
     private val scope: CoroutineScope,
+    trace: GuestTrace = GuestTrace(recording = false),
 ) {
     @Inject
     constructor(
@@ -68,6 +70,7 @@ class GuestRuntime internal constructor(
         session: GuestSession,
         cache: GuestMediaCache,
         downloads: GuestDownloads,
+        trace: GuestTrace,
     ) : this(
         context,
         session,
@@ -75,13 +78,22 @@ class GuestRuntime internal constructor(
         downloads,
         AndroidGuestServiceStarter(context),
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        trace,
     )
 
-    val transfers = GuestTransfers(scope, session.content, space = { session.spaceId })
+    val transfers =
+        GuestTransfers(
+            scope,
+            session.content,
+            space = { session.spaceId },
+            // Nur mit dem Debug-Einstieg aufgezeichnet, ohne Dateinamen.
+            onPrepared = { millis, bytes -> trace.record("vorbereitung dauer=${millis}ms groesse=$bytes") },
+        )
 
     init {
         // Aus einem früheren Prozess gibt es nichts mehr zu zeigen.
         cache.clear()
+        UploadPreparation.directoryOf(context).deleteRecursively()
         scope.launch { withContext(Dispatchers.IO) { downloads.removeAbandoned() } }
         scope.launch {
             // Ein neuer Scan kann in einen anderen Space führen: Nichts vom vorigen bleibt liegen.

@@ -37,3 +37,7 @@ Keine neuen Abhängigkeiten. Im Manifest von `feature:space` stehen `FOREGROUND_
 Der Gast wird ab Android 13 höchstens einmal von selbst nach Benachrichtigungen gefragt. Der Vermerk liegt dauerhaft im
 selben Speicher wie beim Gastgeber (`SetupStore`), eine Frage des Gastgebers zählt also mit. Beitritt und Übertragungen
 laufen ohne die Erlaubnis.
+
+## Nachtrag 31.12.2026: Standort beim Gast
+
+Ersetzt in Entscheidung 3 die Sätze zum Standort: Der Gast entfernt ihn schon vor dem Senden, der Gastgeber prüft weiterhin. Lässt er sich nicht entfernen, wird nichts gesendet, bis der Gast „Mit Standort senden“ wählt. Einzelheiten in [ADR 0015](0015-entfernung-von-standortdaten.md), Nachtrag „Bereinigung schon auf dem Gerät des Gastes“.

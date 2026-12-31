@@ -34,6 +34,9 @@ enum class TransferProblem {
     /** Der Gastgeber kann den Standort nicht entfernen. Senden nur nach Einwilligung. */
     LOCATION,
 
+    /** Auf diesem Handy ließ sich der Standort nicht entfernen. Nichts wurde gesendet. */
+    LOCATION_UNSENT,
+
     /** Die ausgewählte Datei ist nicht mehr lesbar. */
     SOURCE_UNREADABLE,
 
@@ -64,17 +67,46 @@ data class Transfer(
     val mediaId: String? = null,
     /** Zeit vom letzten gesendeten Byte bis zur Bestätigung des Gastgebers. */
     val completionMillis: Long? = null,
+    /** Die Datei wird vor dem Senden geprüft und bereinigt. Gilt nur, solange sie läuft. */
+    val preparing: Boolean = false,
 ) {
     val active: Boolean get() = status == TransferStatus.WAITING || status == TransferStatus.RUNNING
 }
 
-/** Eine ausgewählte Datei. [open] liefert sie jedes Mal von vorn. */
+/**
+ * Eine ausgewählte Datei. [open] liefert sie jedes Mal von vorn. [prepare] läuft vor dem Senden ohne Einwilligung
+ * und entscheidet, welche Bytes hinausgehen. Ohne [prepare] gehen die von [open].
+ */
 class UploadSource(
     val name: String,
     val size: Long,
     val fingerprint: String,
+    val prepare: (suspend () -> Preparation)? = null,
     val open: () -> InputStream,
 )
+
+/** Ergebnis der Vorbereitung. */
+sealed interface Preparation {
+    /** Die Datei kann gehen, wie sie ist. */
+    data object Unchanged : Preparation
+
+    /**
+     * Gesendet wird [source], eine eigene Kopie: Größe und Wiedererkennung gelten für sie. [changed]: Ihre Bytes weichen
+     * vom Original ab. [isPresent] ist `false`, wenn die Kopie fehlt und neu entstehen muss. [discard] löscht sie, auch
+     * mehrfach.
+     */
+    class Copy(
+        val source: UploadSource,
+        val changed: Boolean,
+        val isPresent: () -> Boolean,
+        val discard: () -> Unit,
+    ) : Preparation
+
+    /** Nichts wird gesendet. */
+    class Refused(
+        val problem: TransferProblem,
+    ) : Preparation
+}
 
 /** Ziel eines Downloads. Erst [commit] macht die Kopie sichtbar. */
 interface DownloadTarget {
@@ -131,6 +163,17 @@ private class Work(
 ) {
     var keepLocation = false
 
+    /** Behalten über Unterbrechungen, bis die Übertragung endet. */
+    var prepared: Preparation? = null
+
+    /** Beim Gastgeber liegen Bytes, die vom Original abweichen. */
+    var sentChanged = false
+
+    fun discardPrepared() {
+        (prepared as? Preparation.Copy)?.discard?.invoke()
+        prepared = null
+    }
+
     /** Der Space, für den ausgewählt wurde. */
     var owner: String? = null
 
@@ -148,7 +191,7 @@ private val BUSY = setOf("service_busy", "too_many_uploads", "upload_busy", "too
  * Warteschlange für Hoch- und Herunterladen des Gasts. Je Richtung läuft eine Übertragung. Sie läuft nur, solange
  * [content] da ist: Geht die Verbindung verloren, wartet sie und setzt danach fort. Sie gilt nur für den Space, für den
  * sie ausgewählt wurde ([space]): In einem anderen wird sie abgebrochen. Alle Aufrufe kommen von dem Thread, auf dem
- * [scope] läuft.
+ * [scope] läuft. [onPrepared] meldet Dauer und Größe jeder Vorbereitung, für die Diagnose.
  */
 class GuestTransfers(
     private val scope: CoroutineScope,
@@ -156,6 +199,7 @@ class GuestTransfers(
     private val retryPauseMillis: Long = 2_000,
     private val nanos: () -> Long = System::nanoTime,
     private val space: () -> String? = { null },
+    private val onPrepared: (millis: Long, bytes: Long) -> Unit = { _, _ -> },
 ) {
     private val mutable = MutableStateFlow<List<Transfer>>(emptyList())
     val transfers: StateFlow<List<Transfer>> = mutable.asStateFlow()
@@ -310,7 +354,7 @@ class GuestTransfers(
         running.remove(id)
         when (find(id)?.status) {
             TransferStatus.RUNNING -> {
-                change(id) { it.copy(status = TransferStatus.WAITING) }
+                change(id) { it.copy(status = TransferStatus.WAITING, preparing = false) }
             }
 
             TransferStatus.CANCELLED, TransferStatus.FAILED, null -> {
@@ -362,12 +406,66 @@ class GuestTransfers(
         }
     }
 
-    private suspend fun send(
+    /** Die Quelle, deren Bytes gesendet werden, oder `null`, wenn nichts gesendet wird. */
+    private suspend fun prepared(
         id: Long,
         work: Work,
         source: UploadSource,
         client: GuestContent,
+    ): UploadSource? {
+        if (work.keepLocation) {
+            // Mit Einwilligung geht das Original. Ein Teilstand der bereinigten Bytes passt nicht dazu.
+            val stale = work.uploadId
+            if (work.sentChanged && stale != null) {
+                try {
+                    client.cancelUpload(stale)
+                } catch (gone: SpaceApiException) {
+                    // Schon verfallen.
+                }
+                work.uploadId = null
+                work.sentChanged = false
+            }
+            work.discardPrepared()
+            return source
+        }
+        val prepare = source.prepare ?: return source
+        val kept = work.prepared?.takeUnless { it is Preparation.Copy && !it.isPresent() }
+        val preparation =
+            kept ?: run {
+                report(id) { it.copy(preparing = true) }
+                val started = nanos()
+                val fresh = prepare()
+                val bytes = (fresh as? Preparation.Copy)?.source?.size ?: source.size
+                onPrepared((nanos() - started) / NANOS_PER_MILLI, bytes)
+                fresh
+            }
+        return when (preparation) {
+            is Preparation.Refused -> {
+                fail(id, preparation.problem)
+                null
+            }
+
+            Preparation.Unchanged -> {
+                work.prepared = preparation
+                source
+            }
+
+            is Preparation.Copy -> {
+                work.prepared = preparation
+                work.sentChanged = preparation.changed
+                preparation.source
+            }
+        }
+    }
+
+    private suspend fun send(
+        id: Long,
+        work: Work,
+        original: UploadSource,
+        client: GuestContent,
     ) {
+        val source = prepared(id, work, original, client) ?: return
+        report(id) { it.copy(preparing = false, total = source.size, done = minOf(it.done, source.size)) }
         var sentAt: Long? = null
         val result =
             client.upload(
@@ -391,6 +489,7 @@ class GuestTransfers(
                 },
             )
         val completion = sentAt?.let { (nanos() - it) / NANOS_PER_MILLI }
+        work.discardPrepared()
         report(id) {
             it.copy(
                 status = TransferStatus.DONE,
@@ -457,6 +556,7 @@ class GuestTransfers(
             mutable.update { list ->
                 list.map {
                     if (it.kind == TransferKind.UPLOAD && it.status == TransferStatus.WAITING) {
+                        works[it.id]?.discardPrepared()
                         it.copy(status = TransferStatus.FAILED, problem = problem)
                     } else {
                         it
@@ -473,6 +573,8 @@ class GuestTransfers(
     ) {
         val work = works[id] ?: return
         val cancelled = find(id)?.status != TransferStatus.FAILED
+        // „Erneut versuchen“ erzeugt die Kopie neu, mit denselben Bytes.
+        work.discardPrepared()
         withContext(NonCancellable) {
             work.output?.let { output ->
                 work.output = null
