@@ -20,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.core.design.theme.EmberlightTheme
 import io.github.labushuya.emberlight.feature.space.guest.RemoveConfirmDialog
 import io.github.labushuya.emberlight.feature.space.run.ExtendDialog
+import io.github.labushuya.emberlight.feature.space.run.LocationQuestionDialog
 import io.github.labushuya.emberlight.feature.space.run.RotateInviteDialog
 import io.github.labushuya.emberlight.feature.space.run.SpaceStarter
 import io.github.labushuya.emberlight.feature.space.setup.SetupStore
@@ -136,6 +137,24 @@ class ConfirmDialogDismissTest {
     @Test
     fun aTapBesideTheRetentionChangeKeepsItOpen() =
         assertStaysOpen { onDismiss -> RetentionChangeDialog(currentDays = 7, onConfirm = {}, onDismiss = onDismiss) }
+
+    @Test
+    fun aTapBesideTheLocationQuestionSkipsNothing() =
+        assertStaysOpen { onDismiss -> LocationQuestionDialog(fileName = "a.jpg", onKeep = {}, onSkip = onDismiss) }
+
+    @Test
+    fun backStillSkipsTheFileOfTheLocationQuestion() {
+        var skipped = 0
+        composeRule.setContent {
+            EmberlightTheme { LocationQuestionDialog(fileName = "a.jpg", onKeep = {}, onSkip = { skipped++ }) }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread { latestDialog().onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        assertEquals(1, skipped)
+    }
 
     private fun assertStaysOpen(dialog: @Composable (onDismiss: () -> Unit) -> Unit) {
         var dismissed = 0

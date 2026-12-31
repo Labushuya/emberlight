@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadRules
@@ -186,6 +187,7 @@ internal fun LocationQuestionDialog(
     val skip = rememberTapGuard(fileName, action = onSkip)
     AlertDialog(
         onDismissRequest = onSkip,
+        properties = ConfirmDialogProperties,
         title = { Text(fileName) },
         text = { LocationQuestionText() },
         confirmButton = {

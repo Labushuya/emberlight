@@ -597,7 +597,7 @@
     <string name="space_guest_problem_host_full">The host’s phone is out of storage.</string>
     <string name="space_guest_problem_large">The file is too large. Photos up to 50 MB, videos up to 2 GB.</string>
     <string name="space_guest_problem_unsupported">This format is not supported.</string>
-    <string name="space_guest_problem_location">The location cannot be removed from the file. It was not shared.</string>
+    <string name="space_guest_problem_location">The location cannot be removed from the file. It is not in the space. The copy on the host’s phone is deleted if you do not send it with location.</string>
     <string name="space_guest_problem_source">The file cannot be read. Select it again.</string>
     <string name="space_guest_problem_write">Cannot save. Is there enough space on your phone?</string>
     <string name="space_guest_problem_size">The file is larger than announced or allowed. It was not saved.</string>
