@@ -313,7 +313,6 @@ class SpaceSetupViewModelTest {
         }
     }
 
-    /** Die Prüfungen eines Geräts, wie sie die Einrichtung braucht. Felder einzeln einstellbar. */
     /** Das System aus Sicht der Einrichtung: Erteilung und Begründung einstellbar, Merker aus dem Speicher. */
     private class SystemView(
         private val store: SetupStore,
@@ -325,6 +324,7 @@ class SpaceSetupViewModelTest {
         override fun canAskAgain(permission: String): Boolean = rationale
     }
 
+    /** Die Prüfungen eines Geräts, wie sie die Einrichtung braucht. Felder einzeln einstellbar. */
     private class FakeEnvironment(
         override val sdkInt: Int,
         override val targetSdk: Int,
