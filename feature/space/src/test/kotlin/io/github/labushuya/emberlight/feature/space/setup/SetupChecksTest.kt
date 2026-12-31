@@ -74,10 +74,10 @@ class SetupChecksTest {
     }
 
     @Test
-    fun aPermanentlyDeniedLocalNetworkPermissionLeadsToSettingsAndBlocks() {
+    fun aNotAllowedLocalNetworkPermissionOffersAskAndSettingsAndBlocks() {
         // „Nicht mehr fragen“: denied, aber keine erneute Anfrage. Die Oberfläche zeigt dann den Weg zu den App-Einstellungen.
         val items = SetupChecks.items(env(localNetworkGranted = false, denied = setOf(localNetwork)))
-        assertEquals(CheckStatus.PERMANENTLY_DENIED, items.item(CheckKind.LOCAL_NETWORK)?.status)
+        assertEquals(CheckStatus.NOT_ALLOWED, items.item(CheckKind.LOCAL_NETWORK)?.status)
         assertTrue(SetupChecks.gate(items).blocked)
     }
 

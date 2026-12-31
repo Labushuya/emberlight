@@ -255,7 +255,7 @@
     <string name="space_setup_status_met">Met</string>
     <string name="space_setup_status_open">Open</string>
     <string name="space_setup_status_denied">Denied</string>
-    <string name="space_setup_status_permanently_denied">Permanently denied. Allow it in the app settings.</string>
+    <string name="space_setup_status_not_allowed">Not allowed. If no prompt appears, allow it in the settings.</string>
     <string name="space_setup_status_confirmed">Confirmed</string>
     <string name="space_setup_status_not_checkable">Cannot be checked</string>
     <string name="space_setup_status_info">Note</string>

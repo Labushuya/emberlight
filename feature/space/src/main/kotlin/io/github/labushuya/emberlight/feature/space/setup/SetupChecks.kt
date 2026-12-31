@@ -17,7 +17,8 @@ enum class CheckStatus {
     MET,
     OPEN,
     DENIED,
-    PERMANENTLY_DENIED,
+    /** Nicht erteilt, keine Begründung mehr: ob das System noch fragt, ist nicht zu unterscheiden. */
+    NOT_ALLOWED,
     CONFIRMED,
     NOT_CHECKABLE,
     INFO,
@@ -165,8 +166,8 @@ object SetupChecks {
         permission(env.localNetworkGranted, SetupPermissions.LOCAL_NETWORK, env)
 
     /**
-     * Erteilt, offen, abgelehnt oder dauerhaft abgelehnt. Dauerhaft nur bei einer Ablehnung,
-     * wenn das System keine erneute Anfrage mehr zeigt ([canAskAgain]).
+     * Erteilt, offen, abgelehnt oder nicht erlaubt. Abgelehnt nur mit Begründung (erneut fragbar),
+     * sonst nicht erlaubt ohne Begründung ([canAskAgain] false, siehe ADR 0017).
      */
     private fun permission(
         granted: Boolean,
@@ -177,8 +178,8 @@ object SetupChecks {
             granted -> CheckStatus.MET
             !env.wasDenied(permission) -> CheckStatus.OPEN
             env.canAskAgain(permission) -> CheckStatus.DENIED
-            else -> CheckStatus.PERMANENTLY_DENIED
+            else -> CheckStatus.NOT_ALLOWED
         }
 
-    private val OPEN_STATES = setOf(CheckStatus.OPEN, CheckStatus.DENIED, CheckStatus.PERMANENTLY_DENIED)
+    private val OPEN_STATES = setOf(CheckStatus.OPEN, CheckStatus.DENIED, CheckStatus.NOT_ALLOWED)
 }

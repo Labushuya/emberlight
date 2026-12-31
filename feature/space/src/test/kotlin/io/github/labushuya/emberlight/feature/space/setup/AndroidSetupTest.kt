@@ -69,13 +69,13 @@ class AndroidSetupTest {
     }
 
     @Test
-    fun aRememberedDenialIsDeniedWhileAskingAgainAndPermanentWhenNot() {
+    fun aRememberedDenialIsDeniedWhileAskingAgainAndNotAllowedWhenNot() {
         store.markDenied(SetupPermissions.NEARBY_WIFI)
 
         val once = SetupChecks.items(environment(canAsk = true)).first { it.kind == CheckKind.HOTSPOT_PERMISSION }
         val twice = SetupChecks.items(environment(canAsk = false)).first { it.kind == CheckKind.HOTSPOT_PERMISSION }
         assertEquals(CheckStatus.DENIED, once.status)
-        assertEquals(CheckStatus.PERMANENTLY_DENIED, twice.status)
+        assertEquals(CheckStatus.NOT_ALLOWED, twice.status)
     }
 
     @Test

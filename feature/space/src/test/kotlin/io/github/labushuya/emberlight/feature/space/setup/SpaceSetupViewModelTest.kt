@@ -27,7 +27,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -213,7 +212,7 @@ class SpaceSetupViewModelTest {
     }
 
     @Test
-    fun aDialogClosedWithoutChoiceIsNotShownAsPermanentlyDenied() {
+    fun aDialogClosedWithoutChoiceIsShownAsNotAllowed() {
         // Zurück oder Tippen daneben: das System speichert keine Ablehnung, die App sieht aber „nicht erteilt“ und
         // keine Begründung. Das ist nicht von zweimal Ablehnen zu unterscheiden, also nicht als dauerhaft ausgeben.
         val vm = viewModel(id)
@@ -221,7 +220,7 @@ class SpaceSetupViewModelTest {
 
         vm.refresh(SystemView(store, localNetwork = false, rationale = false))
 
-        assertNotEquals(CheckStatus.PERMANENTLY_DENIED, statusOf(vm, CheckKind.LOCAL_NETWORK))
+        assertEquals(CheckStatus.NOT_ALLOWED, statusOf(vm, CheckKind.LOCAL_NETWORK))
     }
 
     @Test
@@ -235,14 +234,14 @@ class SpaceSetupViewModelTest {
     }
 
     @Test
-    fun twoDenialsWithoutRationaleAreNotShownAsPermanentlyDenied() {
+    fun twoDenialsWithoutRationaleAreShownAsNotAllowed() {
         val vm = viewModel(id)
         vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
         vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
 
         vm.refresh(SystemView(store, localNetwork = false, rationale = false))
 
-        assertNotEquals(CheckStatus.PERMANENTLY_DENIED, statusOf(vm, CheckKind.LOCAL_NETWORK))
+        assertEquals(CheckStatus.NOT_ALLOWED, statusOf(vm, CheckKind.LOCAL_NETWORK))
     }
 
     @Test
