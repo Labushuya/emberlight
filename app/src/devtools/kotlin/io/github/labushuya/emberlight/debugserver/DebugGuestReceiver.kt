@@ -68,6 +68,9 @@ interface DebugGuestEntry {
  * MEASURE misst die Schritte des Abschlusses an einem Testmedium (`--es name`, sonst neu erzeugt mit `--ei kib`), die
  * Ergebnisse stehen im Log ([DebugCompletionMeasure]).
  *
+ * SOAK_START (Gast) startet den Dauerlauf für den Akkutest ohne Kabel ([DebugSoak], `--ei minutes`, `--ei pause` in
+ * Sekunden, `--ei kib` je Upload), SOAK_STOP beendet ihn.
+ *
  * DIAG liefert die Zeitpunkte der WLAN-Anfragen (Testkatalog 23b) ohne Netznamen, Adressen und Geheimnisse, mit
  * `--ez clear true` leert es den Speicher danach. Die letzte Zeile `abgelehnte-koepfe=n` zählt auf dem Gastgeber die
  * Anfragen, die die TLS-Front mit `400` oder `431` abgelehnt hat.
@@ -158,6 +161,19 @@ class DebugGuestReceiver : BroadcastReceiver() {
                 val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
                 val kib = intent.getIntExtra(EXTRA_KIB, DEFAULT_KIB).coerceIn(1, MAX_KIB)
                 answer { DebugGuestMedia(context.applicationContext, runtime).measure(name, kib) }
+            }
+
+            ACTION_SOAK_START -> {
+                val minutes = intent.getIntExtra(EXTRA_MINUTES, DEFAULT_SOAK_MINUTES).coerceIn(1, MAX_SOAK_MINUTES)
+                val pause = intent.getIntExtra(EXTRA_PAUSE, DEFAULT_SOAK_PAUSE).coerceIn(MIN_SOAK_PAUSE, MAX_SOAK_PAUSE)
+                val kib = intent.getIntExtra(EXTRA_KIB, DEFAULT_KIB).coerceIn(1, MAX_SOAK_KIB)
+                val result = DebugSoak.start(context, entry.runtime(), minutes, pause, kib)
+                if (isOrderedBroadcast) resultData = result
+            }
+
+            ACTION_SOAK_STOP -> {
+                val result = DebugSoak.stop()
+                if (isOrderedBroadcast) resultData = result
             }
 
             ACTION_LEAVE -> {
@@ -259,6 +275,10 @@ class DebugGuestReceiver : BroadcastReceiver() {
         const val ACTION_REMOVE_OWN = "io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN"
         const val ACTION_MEASURE = "io.github.labushuya.emberlight.DEBUG_MEASURE_COMPLETE"
         const val ACTION_DIAG = "io.github.labushuya.emberlight.DEBUG_GUEST_DIAG"
+        const val ACTION_SOAK_START = "io.github.labushuya.emberlight.DEBUG_SOAK_START"
+        const val ACTION_SOAK_STOP = "io.github.labushuya.emberlight.DEBUG_SOAK_STOP"
+        const val EXTRA_MINUTES = "minutes"
+        const val EXTRA_PAUSE = "pause"
         const val EXTRA_CLEAR = "clear"
         const val EXTRA_KIND = "kind"
         const val EXTRA_NAME = "name"
@@ -268,6 +288,12 @@ class DebugGuestReceiver : BroadcastReceiver() {
 
         // Der Gastgeber antwortet erst nach der Übernahme, ein Broadcast darf nicht beliebig lange dauern.
         private const val MAX_HOST_KIB = 200 * 1024
+        private const val DEFAULT_SOAK_MINUTES = 20
+        private const val MAX_SOAK_MINUTES = 60
+        private const val DEFAULT_SOAK_PAUSE = 60
+        private const val MIN_SOAK_PAUSE = 10
+        private const val MAX_SOAK_PAUSE = 600
+        private const val MAX_SOAK_KIB = 256 * 1024
         private const val TAG = "EmberlightServer"
     }
 }
