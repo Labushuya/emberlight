@@ -6,6 +6,8 @@ Dieses Dokument ist der Einstieg für neue Claude-Sessions. Es fasst zusammen, w
 
 Stand: 15.11.2026
 
+> **Hinweis (31.12.2026):** Alle Aussagen zu Gästen im Browser (Browser-Gast, Browser-Test, Gäste-Webseite) sind historisch und ersetzt durch [ADR 0034](adr/0034-nur-noch-die-app.md). Gäste brauchen die App. Der Browser-Gast steht nur noch im Branch `archiv/gast-ohne-app`.
+
 > Diese Datei bei Abschluss eines Pakets aktualisieren.
 
 Vor größeren Änderungen zuerst [CLAUDE.md](../CLAUDE.md), [KONZEPT.md](KONZEPT.md) und für Meilenstein 4 [KONZEPT-M4.md](KONZEPT-M4.md) lesen.

@@ -29,9 +29,9 @@ No account, no cloud, no platform. The photos never leave the local network.
 | Area | Status | Contents |
 |---|---|---|
 | Gallery | stable ([v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0)) | Timeline, albums, pinch to zoom, full screen with swipe and zoom, video playback, info panel, own dark design |
-| Spaces | pre-release ([v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2)) | see the list below |
+| Spaces | pre-release ([v0.3.0-rc.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-rc.2), older state with browser guests); the current source is not released yet | see the list below |
 
-Spaces in detail:
+Spaces in detail (current source, not released yet):
 
 - Create a space: name, cover image, colour, lifetime, retention after the end, storage limit
 - Guests join through the QR code in emberlight, with a display name; the host admits each one
@@ -95,7 +95,7 @@ flowchart LR
 - **Hotspot lost.** The space pauses until you restart the hotspot. A new hotspot has new access details, so guests scan again.
 - **Battery.** Exclude emberlight from battery optimisation, otherwise Android may stop the service during the event. The app guides you there.
 - **Guests need emberlight** (Android 10 or newer). Without the app, iPhones included, nobody can take part.
-- This describes the current source. The pre-release `v0.3.0-alpha.2` still uses an existing Wi-Fi and browser guests.
+- This describes the current source, which is not released yet. The last pre-release `v0.3.0-rc.2` still uses an existing Wi-Fi and browser guests; that is removed in the current source.
 
 ## Security and privacy, honestly
 
@@ -120,11 +120,13 @@ flowchart LR
 
 - **Milestone 1, foundation:** completed with [v0.1.0](https://github.com/Labushuya/emberlight/releases/tag/v0.1.0).
 - **Milestone 2, gallery:** stable with [v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0).
-- **Milestone 3, spaces in an existing Wi-Fi:** pre-release [v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2), meant for testing. The plan is in [docs/PLAN-M3.md](docs/PLAN-M3.md).
+- **Milestone 3, spaces:** pre-releases up to [v0.3.0-rc.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-rc.2), meant for testing. The plan is in [docs/PLAN-M3.md](docs/PLAN-M3.md).
 - **Next:** taking selected media into the gallery (package 3.7), then version 0.3.0.
 - **In the source, not yet released:** joining directly in the app over an encrypted connection; the way without the app is removed ([ADR 0034](docs/adr/0034-nur-noch-die-app.md), German).
 
 ## Installation
+
+There is no release of the current source yet. The latest pre-release is `v0.3.0-rc.2`, which has the older state described above.
 
 1. Download the APK and its `.sha256` file from the [Releases](https://github.com/Labushuya/emberlight/releases).
 2. Compare the checksum: `sha256sum -c emberlight-vX.Y.Z.apk.sha256` (Linux, macOS, Git Bash) or `certutil -hashfile emberlight-vX.Y.Z.apk SHA256` (Windows) with the value in the release notes.
@@ -133,7 +135,7 @@ flowchart LR
 
 Requires Android 10 or newer.
 
-**Pre-releases:** the current one is `v0.3.0-alpha.2`. Please **do not use `v0.3.0-alpha.1` any more**. In that version, location data stayed in some camera photos (for example from Honor phones). This is fixed in alpha.2. An update from alpha.1 to alpha.2 is possible, the database is migrated. Going back to an older version works only by uninstalling, and the space data is lost.
+**Pre-releases:** the latest one is `v0.3.0-rc.2`. Please **do not use `v0.3.0-alpha.1` any more**. In that version, location data stayed in some camera photos (for example from Honor phones). This is fixed in later pre-releases. Going back to an older version works only by uninstalling, and the space data is lost.
 
 ## Build from source
 

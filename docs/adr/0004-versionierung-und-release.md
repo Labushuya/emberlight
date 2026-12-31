@@ -107,3 +107,7 @@ Der Probelauf (Run 39500171156) hat gezeigt: Der Release-Job führte `./gradlew 
 ### Quellen
 
 - GitHub Actions, Composite-Actions und `needs`/Job-Outputs: https://docs.github.com/en/actions/sharing-automations/creating-actions/creating-a-composite-action
+
+## Nachtrag 31.12.2026: Sichtbarkeit des Repositorys
+
+Der Abschnitt „Entscheidung“ beschreibt den Stand vom 15.10.2026: Das Repository war damals privat, ohne Branch Protection. Das gilt nicht mehr. Das Repository `emberlight` ist öffentlich, `main` ist per Branch Protection geschützt (nur per Pull Request, Pflicht-Check „Build, Lint und Tests“, kein Force-Push). Die Aussagen zu „privat“ und „keine technische Branch Protection“ oben bleiben als historischer Text stehen. Die Regeln für Release und Schlüssel bleiben unverändert.
