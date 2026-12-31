@@ -93,24 +93,25 @@ internal fun SpaceSetupScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh(env) }
     androidx.compose.runtime.LaunchedEffect(env) { viewModel.refresh(env) }
 
+    // Die Antwort des Systems wird gemerkt, nicht der Start des Dialogs. Nur so ist „dauerhaft abgelehnt“ belegt.
     val notificationLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh(env) }
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            viewModel.recordResult(SetupPermissions.NOTIFICATIONS, granted)
+            viewModel.refresh(env)
+        }
     val localNetworkLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh(env) }
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            viewModel.recordResult(SetupPermissions.LOCAL_NETWORK, granted)
+            viewModel.refresh(env)
+        }
     val hotspotLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
-        ) { viewModel.refresh(env) }
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val permission = SetupPermissions.hotspot(Build.VERSION.SDK_INT).first()
+            viewModel.recordResult(permission, results[permission] == true)
+            viewModel.refresh(env)
+        }
     val batteryLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { viewModel.refresh(env) }
-
-    fun requestPermission(
-        permission: String,
-        launcher: ActivityResultLauncher<String>,
-    ) {
-        viewModel.markAsked(permission)
-        launcher.launch(permission)
-    }
 
     val onAction: (CheckKind) -> Unit = { kind ->
         when (kind) {
@@ -119,7 +120,7 @@ internal fun SpaceSetupScreen(
                 if (item?.status == CheckStatus.PERMANENTLY_DENIED) {
                     openAppSettings(context)
                 } else {
-                    requestPermission(SetupPermissions.NOTIFICATIONS, notificationLauncher)
+                    notificationLauncher.launch(SetupPermissions.NOTIFICATIONS)
                 }
             }
 
@@ -138,7 +139,6 @@ internal fun SpaceSetupScreen(
                     openAppSettings(context)
                 } else {
                     val permissions = SetupPermissions.hotspot(Build.VERSION.SDK_INT)
-                    viewModel.markAsked(permissions.first())
                     hotspotLauncher.launch(permissions.toTypedArray())
                 }
             }
@@ -213,7 +213,7 @@ internal fun SpaceSetupScreen(
                 TextButton(
                     onClick = {
                         rationaleFor = null
-                        requestPermission(SetupPermissions.LOCAL_NETWORK, localNetworkLauncher)
+                        localNetworkLauncher.launch(SetupPermissions.LOCAL_NETWORK)
                     },
                 ) { Text(stringResource(R.string.space_setup_rationale_confirm)) }
             },

@@ -161,6 +161,8 @@ class ParticipantRosterTest {
         }
 
         assertTrue(runBlocking { vault.credentials() }.isEmpty())
+        // Nach einem Neustart (Fortsetzen) gilt dasselbe: der Browser-Gast bleibt ohne Zugang.
+        assertTrue(runBlocking { newVault().credentials() }.isEmpty())
         assertEquals("Alt", runBlocking { vault.participant(id) }?.displayName)
         assertEquals(RemoveOutcome.Removed, runBlocking { vault.removeParticipant(id, deleteUploads = false) })
     }

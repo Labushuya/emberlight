@@ -48,6 +48,7 @@ class SpaceSetupViewModel
 
         /** Prüft alle Punkte neu. Die Oberfläche ruft das bei jedem Zurückkehren in den Bildschirm auf. */
         fun refresh(env: SetupEnvironment) {
+            forgetDenialsOfGrantedPermissions(env)
             val supported = env.hotspotSupported
             val items = if (supported) SetupChecks.items(env) else emptyList()
             val gate = SetupChecks.gate(items)
@@ -65,9 +66,22 @@ class SpaceSetupViewModel
             store.setOemConfirmed(confirmed)
         }
 
-        /** Merkt, dass eine Berechtigung angefragt wurde. Ohne das ließe sich „dauerhaft abgelehnt“ nicht erkennen. */
-        fun markAsked(permission: String) {
-            store.markAsked(permission)
+        /**
+         * Hält die Antwort des Systems auf eine Anfrage fest, erst nach dem Rückruf der Anfrage.
+         * Erteilt löscht eine frühere Ablehnung, abgelehnt merkt sie sich. Der Start des Dialogs zählt nicht.
+         */
+        fun recordResult(
+            permission: String,
+            granted: Boolean,
+        ) {
+            if (granted) store.clearDenied(permission) else store.markDenied(permission)
+        }
+
+        /** Erteilte Berechtigungen haben keine gültige Ablehnung mehr, etwa nach Erteilung in den Einstellungen. */
+        private fun forgetDenialsOfGrantedPermissions(env: SetupEnvironment) {
+            if (env.notificationsGranted) store.clearDenied(SetupPermissions.NOTIFICATIONS)
+            if (env.localNetworkGranted) store.clearDenied(SetupPermissions.LOCAL_NETWORK)
+            if (env.hotspotPermissionGranted) store.clearDenied(SetupPermissions.hotspot(env.sdkInt).first())
         }
 
         /** Startet den Space. Bei Erfolg ruft [onStarted] auf, bei Fehlern bleibt der Grund im Zustand. */

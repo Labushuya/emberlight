@@ -24,7 +24,7 @@ Bis Paket 3.2 gab es Entwürfe, aber keinen Start. Paket 3.3 bringt den Betrieb:
 
 - Nur bei `SDK_INT >= 37` und `targetSdk >= 37` als Laufzeit-Berechtigung. Darunter ist der Punkt ausgeblendet (`SetupChecks.localNetworkApplies`).
 - Ohne die Berechtigung blockiert Android auch eingehende Verbindungen. Der Punkt ist deshalb **Pflicht**: Ohne Erteilung startet der Space nicht.
-- Zustände: nicht gefragt (offen), abgelehnt (erneut fragbar), „Nicht mehr fragen“ (dauerhaft abgelehnt). Für den letzten Zustand zeigt die Einrichtung den Weg zu den App-Einstellungen. Die Unterscheidung braucht die Speicherung „wurde schon gefragt“ (`SetupStore.markAsked`).
+- Zustände: nicht gefragt (offen), abgelehnt (erneut fragbar), „Nicht mehr fragen“ (dauerhaft abgelehnt). Für den letzten Zustand zeigt die Einrichtung den Weg zu den App-Einstellungen. Die Unterscheidung braucht die Speicherung „das System hat abgelehnt“ (`SetupStore.markDenied`). Gemerkt wird nur die Antwort des Systems, nie der bloße Start des Dialogs (Fehler geraeterunde-9: sonst galt eine nie beantwortete Anfrage als dauerhaft abgelehnt). Erteilung löscht den Merker.
 - Die Berechtigung ist im Manifest von `share:server` deklariert (ADR 0013, Android-API-Fakten).
 
 ### Benachrichtigungen (`POST_NOTIFICATIONS`, ab Android 13)

@@ -100,7 +100,7 @@ abstract class SpaceRunScreenshotSupport {
                 override val standbyRestricted: Boolean = false
                 override val oemConfirmed: Boolean = false
 
-                override fun wasAsked(permission: String): Boolean = permission == SetupPermissions.NOTIFICATIONS
+                override fun wasDenied(permission: String): Boolean = permission == SetupPermissions.NOTIFICATIONS
 
                 override fun canAskAgain(permission: String): Boolean = permission != SetupPermissions.NOTIFICATIONS
             },
