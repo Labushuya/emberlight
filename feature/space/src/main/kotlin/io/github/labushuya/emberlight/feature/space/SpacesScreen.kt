@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -185,6 +187,8 @@ internal fun SpacesListContent(
     /** Name des Space, in dem dieses Handy Gast ist. */
     guestSpace: String? = null,
 ) {
+    val listState = rememberLazyListState()
+    ShowNewEntry(spaces, listState, headerItems = if (guestSpace != null) 1 else 0)
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
@@ -205,6 +209,7 @@ internal fun SpacesListContent(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().padding(padding).testTag(SPACES_LIST_TAG),
                 contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 160.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -223,6 +228,30 @@ internal fun SpacesListContent(
                 }
             }
         }
+    }
+}
+
+/**
+ * Die Liste hält ihre Position am obersten sichtbaren Eintrag fest, ein neuer Space davor bliebe also verborgen. Kommt ein
+ * Eintrag dazu, scrollt sie zu ihm, auch nach der Rückkehr aus dem Formular. Sonst bleibt die Position.
+ */
+@Composable
+private fun ShowNewEntry(
+    spaces: List<SpaceRecord>,
+    listState: LazyListState,
+    headerItems: Int,
+) {
+    var known by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(spaces) {
+        // Leer ist die Liste auch, bevor sie geladen ist. Der gemerkte Stand bleibt dann.
+        if (spaces.isEmpty()) return@LaunchedEffect
+        val ids = spaces.map { it.id.value }
+        val before = known
+        known = ids
+        if (before == null) return@LaunchedEffect
+        val added = ids.indexOfFirst { it !in before }
+        // Beim ersten Eintrag ganz nach oben, damit auch die Gastkarte davor sichtbar bleibt.
+        if (added >= 0) listState.scrollToItem(if (added == 0) 0 else added + headerItems)
     }
 }
 
