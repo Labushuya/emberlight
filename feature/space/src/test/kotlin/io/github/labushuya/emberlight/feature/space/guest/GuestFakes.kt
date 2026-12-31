@@ -57,6 +57,9 @@ internal class FakeContent : GuestContent {
     var lost = false
     val removed = mutableListOf<String>()
 
+    /** Läuft, nachdem die Antwort auf eine Listenanfrage feststeht und bevor sie ankommt. */
+    var onList: suspend () -> Unit = {}
+
     private fun check() {
         if (lost) throw IOException("weg")
     }
@@ -67,7 +70,9 @@ internal class FakeContent : GuestContent {
     ): MediaList {
         check()
         lists++
-        return MediaList(items)
+        val answer = MediaList(items)
+        onList()
+        return answer
     }
 
     override suspend fun preview(
@@ -152,6 +157,9 @@ internal class FakeLinks(
     var left = 0
     var spaceId = "space"
 
+    /** Stand der Medienliste, den der Gastgeber meldet. */
+    var revision = 1L
+
     override fun open(
         network: BoundNetwork,
         target: GuestTarget,
@@ -169,7 +177,7 @@ internal class FakeLinks(
 
             override suspend fun space(): SpaceInfo {
                 heartbeats++
-                return SpaceInfo("Grillabend", 1, 0, 3_600, null, 1, UploadLimits(1, 1))
+                return SpaceInfo("Grillabend", 1, 0, 3_600, null, revision, UploadLimits(1, 1))
             }
 
             override suspend fun leave() {

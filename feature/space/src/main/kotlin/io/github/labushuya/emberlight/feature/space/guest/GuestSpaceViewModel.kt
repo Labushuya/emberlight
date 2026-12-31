@@ -59,12 +59,14 @@ private const val MAX_ITEMS = 5_000
 
 /**
  * Lädt die Liste, sobald sich beim Gastgeber etwas ändert (`revision`), und erneut, solange Vorschauen noch entstehen.
- * Gelesen wird nur, solange jemand zusieht: Der Aufrufer sammelt nur, wenn die Ansicht offen ist.
+ * Gelesen wird nur, solange jemand zusieht: Der Aufrufer sammelt nur, wenn die Ansicht offen ist. [beforeListing] läuft
+ * vor jeder Anfrage, sein Ergebnis bekommt die Kennungen, wenn die Antwort vollständig ist.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun guestMedia(
     content: Flow<GuestContent?>,
     info: Flow<SpaceInfo?>,
+    beforeListing: () -> (Set<String>) -> Unit = { {} },
 ): Flow<GuestMediaList> {
     var last = GuestMediaList()
     return combine(content, info.map { it?.revision }.distinctUntilChanged(), ::Pair)
@@ -79,7 +81,10 @@ internal fun guestMedia(
             while (true) {
                 val items =
                     try {
-                        allMedia(client)
+                        val listed = beforeListing()
+                        val (all, complete) = allMedia(client)
+                        if (complete) listed(all.mapTo(HashSet()) { it.id })
+                        all
                     } catch (lost: IOException) {
                         null
                     } catch (unreadable: IllegalArgumentException) {
@@ -102,7 +107,8 @@ internal fun guestMedia(
         }.onStart { emit(last) }
 }
 
-private suspend fun allMedia(client: GuestContent): List<MediaItem> {
+/** Alle Medien und ob die Liste bis zum Ende gelesen wurde. */
+private suspend fun allMedia(client: GuestContent): Pair<List<MediaItem>, Boolean> {
     // Jede Kennung nur einmal: Die Liste nutzt sie als Schlüssel, doppelte brächen die Ansicht ab.
     val items = LinkedHashMap<String, MediaItem>()
     var cursor: String? = null
@@ -113,7 +119,7 @@ private suspend fun allMedia(client: GuestContent): List<MediaItem> {
         cursor = page.nextCursor
         // Eine Seite ohne Neues beendet das Blättern, auch wenn ein weiterer Cursor kommt.
     } while (cursor != null && items.size > before && items.size < MAX_ITEMS)
-    return items.values.toList()
+    return items.values.toList() to (cursor == null)
 }
 
 @HiltViewModel
@@ -132,9 +138,8 @@ class GuestSpaceViewModel
         val state: StateFlow<GuestSpaceUi> =
             combine(
                 combine(runtime.session.state, runtime.session.info, ::Pair),
-                guestMedia(runtime.session.content, runtime.session.info).combine(removed) { list, gone ->
-                    list.copy(items = list.items.filterNot { it.id in gone })
-                },
+                guestMedia(runtime.session.content, runtime.session.info, runtime.transfers::reconcileUploads)
+                    .combine(removed) { list, gone -> list.copy(items = list.items.filterNot { it.id in gone }) },
                 selection,
                 runtime.transfers.transfers,
             ) { (session, info), media, selected, transfers ->

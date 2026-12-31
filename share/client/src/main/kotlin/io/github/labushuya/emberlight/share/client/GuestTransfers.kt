@@ -220,6 +220,26 @@ class GuestTransfers(
         }
     }
 
+    /**
+     * Vor dem Anfragen der Medienliste aufrufen und das Ergebnis mit den Kennungen der vollständigen Antwort: Fertige
+     * Uploads, die darin fehlen, sind nicht mehr im Space. Was erst nach dem Anfragen fertig wird, kann in der Antwort
+     * noch fehlen und bleibt.
+     */
+    fun reconcileUploads(): (Set<String>) -> Unit {
+        val known = finishedUploads()
+        return { present -> known.filterNot { it.mediaId in present }.forEach { remove(it.id) } }
+    }
+
+    /** Nach dem Zurückziehen: Uploads dieser Medien behaupten nicht länger, sie seien im Space. */
+    fun forgetUploads(mediaIds: Set<String>) {
+        finishedUploads().filter { it.mediaId in mediaIds }.forEach { remove(it.id) }
+    }
+
+    private fun finishedUploads(): List<Transfer> =
+        mutable.value.filter {
+            it.kind == TransferKind.UPLOAD && it.status == TransferStatus.DONE && works[it.id]?.owner == space()
+        }
+
     /** Bricht alles ab und leert die Liste, etwa beim Verlassen. */
     fun reset() {
         mutable.value.forEach { cancel(it.id) }

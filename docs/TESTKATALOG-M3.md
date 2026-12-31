@@ -645,3 +645,10 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **R9.3 Doppeltipp bei Anfragen.** Handlung: Zwei Gäste fragen an, der Gastgeber tippt zweimal schnell „Zulassen“ (ebenso „Ablehnen“). Erwartet: genau eine Antwort, die zweite Anfrage wartet weiter.
 - [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
 - [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.
+
+## Nachtrag Upload-Liste nach dem Entfernen (31.12.2026)
+
+- [ ] **R13.1 Zurückgezogener Upload.** Handlung: Ein Gast lädt ein Testbild hoch und zieht es nach „Im Space“ über die Oberfläche zurück. Erwartet: Der Eintrag verschwindet auch aus seiner Upload-Liste.
+- [ ] **R13.2 Vom Gastgeber entfernt.** Handlung: Ein Gast lädt ein Testbild hoch, der Gastgeber entfernt es. Erwartet: Beim Gast verschwinden Medium und Upload-Eintrag, ohne dass er etwas antippt.
+- [ ] **R13.3 Verbindung weg.** Handlung: Nach einem Upload beim Gast das WLAN aus und wieder an. Erwartet: Der Eintrag „Im Space“ bleibt. Entfernt der Gastgeber das Medium währenddessen, verschwindet der Eintrag nach der Rückkehr.
+- [ ] **R13.4 [Entwickler] Prüfungen.** `GuestUploadListTest` (feature:space). Erwartet: Alle grün.
