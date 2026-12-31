@@ -70,13 +70,13 @@ internal class StoredGuestVault(
 }
 
 /** Meldet der Sitzung, ob die App im Vordergrund ist. */
-private class ForegroundWatcher(
-    private val session: GuestSession,
+internal class ForegroundWatcher(
+    private val report: (Boolean) -> Unit,
 ) : Application.ActivityLifecycleCallbacks {
-    override fun onActivityStarted(activity: Activity) = session.setForeground(true)
+    override fun onActivityStarted(activity: Activity) = report(true)
 
     override fun onActivityStopped(activity: Activity) {
-        if (!activity.isChangingConfigurations) session.setForeground(false)
+        if (!activity.isChangingConfigurations) report(false)
     }
 
     override fun onActivityCreated(
@@ -172,7 +172,7 @@ object GuestModule {
                 sdk = Build.VERSION.SDK_INT,
                 trace = trace,
             )
-        (context as Application).registerActivityLifecycleCallbacks(ForegroundWatcher(session))
+        (context as Application).registerActivityLifecycleCallbacks(ForegroundWatcher(session::setForeground))
         return session
     }
 }
