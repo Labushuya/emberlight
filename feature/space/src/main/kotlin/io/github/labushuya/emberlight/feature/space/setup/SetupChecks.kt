@@ -17,6 +17,7 @@ enum class CheckStatus {
     MET,
     OPEN,
     DENIED,
+
     /** Nicht erteilt, keine Begründung mehr: ob das System noch fragt, ist nicht zu unterscheiden. */
     NOT_ALLOWED,
     CONFIRMED,
