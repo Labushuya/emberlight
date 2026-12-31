@@ -146,4 +146,4 @@ Der Wert hinter „Signer #1 certificate SHA-256 digest“ muss mit dem Fingerpr
 
 ## 8. Später
 
-Das öffentliche Repository `emberlight-releases` ist nur für Downloads gedacht. Dorthin soll der Release-Job später umziehen. Dieses Repository bleibt privat. Der Signierschlüssel bleibt derselbe. In Meilenstein 1 ist der Umzug nicht umgesetzt.
+Das öffentliche Repository `emberlight-releases` ist nur für Downloads gedacht. Dorthin soll der Release-Job später umziehen. Das Repository `emberlight` ist öffentlich. `main` ist per Branch Protection geschützt: Änderungen nur per Pull Request, Pflicht-Check „Build, Lint und Tests“. Der Signierschlüssel bleibt derselbe. In Meilenstein 1 ist der Umzug nicht umgesetzt.

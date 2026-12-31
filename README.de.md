@@ -29,9 +29,9 @@ Kein Konto, keine Cloud, keine Plattform. Die Fotos verlassen das lokale Netz ni
 | Bereich | Stand | Inhalt |
 |---|---|---|
 | Galerie | stabil ([v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0)) | Zeitleiste, Alben, Pinch-Zoom, Vollbild mit Wischen und Zoom, Videowiedergabe, Infobereich, eigenes dunkles Design |
-| Spaces | Vorab-Version ([v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2)) | siehe Liste unten |
+| Spaces | Vorab-Version ([v0.3.0-rc.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-rc.2), älterer Stand mit Browser-Gästen); der aktuelle Quellstand ist noch nicht veröffentlicht | siehe Liste unten |
 
-Spaces im Einzelnen:
+Spaces im Einzelnen (aktueller Quellstand, noch nicht veröffentlicht):
 
 - Space anlegen: Name, Titelbild, Farbe, Laufzeit, Aufbewahrung nach dem Ende, Speicherlimit
 - Gäste treten per QR-Code in emberlight bei, mit einem Anzeigenamen; der Gastgeber lässt jeden einzeln zu
@@ -95,7 +95,7 @@ flowchart LR
 - **Hotspot weg.** Der Space pausiert, bis du den Hotspot neu startest. Ein neuer Hotspot hat neue Zugangsdaten, die Gäste scannen neu.
 - **Akku.** Lass emberlight von der Akkuoptimierung ausnehmen, sonst kann Android den Dienst während der Feier beenden. Die App führt dich dorthin.
 - **Gäste brauchen emberlight** (Android 10 oder neuer). Ohne die App, auch mit dem iPhone, kann niemand teilnehmen.
-- Das beschreibt den aktuellen Quellstand. Die Vorab-Version `v0.3.0-alpha.2` nutzt noch das vorhandene WLAN und Gäste im Browser.
+- Das beschreibt den aktuellen Quellstand, der noch nicht veröffentlicht ist. Die letzte Vorab-Version `v0.3.0-rc.2` nutzt noch das vorhandene WLAN und Gäste im Browser; im aktuellen Quellstand ist das entfernt.
 
 ## Sicherheit und Datenschutz, ehrlich
 
@@ -120,11 +120,13 @@ flowchart LR
 
 - **Meilenstein 1, Grundgerüst:** abgeschlossen mit [v0.1.0](https://github.com/Labushuya/emberlight/releases/tag/v0.1.0).
 - **Meilenstein 2, Galerie:** stabil mit [v0.2.0](https://github.com/Labushuya/emberlight/releases/tag/v0.2.0).
-- **Meilenstein 3, Spaces im vorhandenen WLAN:** Vorab-Version [v0.3.0-alpha.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-alpha.2), zum Testen gedacht. Der Plan steht in [docs/PLAN-M3.md](docs/PLAN-M3.md).
+- **Meilenstein 3, Spaces:** Vorab-Versionen bis [v0.3.0-rc.2](https://github.com/Labushuya/emberlight/releases/tag/v0.3.0-rc.2), zum Testen gedacht. Der Plan steht in [docs/PLAN-M3.md](docs/PLAN-M3.md).
 - **Als Nächstes:** Übernahme ausgewählter Medien in die Galerie (Paket 3.7), danach Version 0.3.0.
 - **Im Quellstand, noch nicht veröffentlicht:** Beitritt direkt in der App über eine verschlüsselte Verbindung; der Weg ohne App ist entfernt ([ADR 0034](docs/adr/0034-nur-noch-die-app.md)).
 
 ## Installation
+
+Einen Release des aktuellen Quellstands gibt es noch nicht. Die letzte Vorab-Version ist `v0.3.0-rc.2` mit dem oben beschriebenen älteren Stand.
 
 1. Aus den [Releases](https://github.com/Labushuya/emberlight/releases) die APK und die zugehörige `.sha256`-Datei laden.
 2. Die Prüfsumme vergleichen: `sha256sum -c emberlight-vX.Y.Z.apk.sha256` (Linux, macOS, Git Bash) oder `certutil -hashfile emberlight-vX.Y.Z.apk SHA256` (Windows) mit dem Wert in den Release-Notes.
@@ -133,7 +135,7 @@ flowchart LR
 
 Voraussetzung ist Android 10 oder neuer.
 
-**Vorab-Versionen:** Die aktuelle ist `v0.3.0-alpha.2`. Bitte **`v0.3.0-alpha.1` nicht mehr verwenden**. Dort blieb bei manchen Kamerafotos (zum Beispiel von Honor-Handys) der Standort erhalten. Das ist in alpha.2 behoben. Ein Update von alpha.1 auf alpha.2 ist möglich, die Datenbank wird übernommen. Ein Rückschritt auf eine ältere Version geht nur per Deinstallation, dabei gehen die Space-Daten verloren.
+**Vorab-Versionen:** Die letzte ist `v0.3.0-rc.2`. Eine Version 0.4.0 gibt es noch nicht. Bitte **`v0.3.0-alpha.1` nicht mehr verwenden**. Dort blieb bei manchen Kamerafotos (zum Beispiel von Honor-Handys) der Standort erhalten. Das ist in späteren Vorab-Versionen behoben. Ein Rückschritt auf eine ältere Version geht nur per Deinstallation, dabei gehen die Space-Daten verloren.
 
 ## Aus dem Quellcode bauen
 

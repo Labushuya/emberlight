@@ -1,5 +1,7 @@
 # Messbericht Meilenstein 4: Hotspot, mobile Daten und Gast-Beitritt
 
+> **Hinweis (31.12.2026):** Messungen zum Browser-Gast sind historisch, ersetzt durch [ADR 0034](adr/0034-nur-noch-die-app.md). Gäste brauchen die App. Die Browser-Abschnitte bleiben als Messprotokoll stehen.
+
 Paket 4.0 (Netlab-Prototyp und Messung), Messung am 26. und 27.12.2026 bis in die Nacht zum 28.12.2026. Messung mit dem Honor als Partner in der Nacht zum 29.12.2026 (Abschnitt 8). Maßstab sind die Messpunkte M1 bis M9 aus [KONZEPT-M4.md](KONZEPT-M4.md), Abschnitt 13. Die Schwellen sind noch nicht vom Nutzer bestätigt.
 
 Kennzeichnung: **gemessen** (aus Protokollen), **gelesen** (Quelltext), **vermutet** (nicht belegt). Jede Zahl nennt die Zahl der Versuche.
