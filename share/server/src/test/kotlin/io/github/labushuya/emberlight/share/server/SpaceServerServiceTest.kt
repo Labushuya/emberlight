@@ -304,6 +304,40 @@ class SpaceServerServiceTest {
             awaitLocksReleased()
         }
 
+    /** Geräterunde 17: Eine alte Einladung gilt nach „Fortsetzen“ und nach „Hotspot neu starten“ nicht mehr (403). */
+    @Test
+    fun neitherResumingNorRestartingTheHotspotKeepsTheOldInvitation() =
+        runBlocking {
+            val now = System.currentTimeMillis()
+            seedActive(startedAt = now - 10 * MINUTE, expiresAt = now + HOUR)
+            SpaceServerService.serverSetupProvider = { null }
+            val cipher = InviteSecretCipherFake()
+            SpaceServerService.inviteCipherFactory = { cipher }
+            val hotspot = OwnHotspot()
+            SpaceServerService.hotspotFactory = { _ -> hotspot }
+            // Die Einladung aus der Zeit vor der Unterbrechung, gespeichert und lesbar.
+            val before = SpaceRuntime.open(context, ServerSetup(spaceId, "Test"), cipher).access.inviteSecret
+            val service = create()
+
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, resume = true), 0, 1)
+            awaitState<RunState.Running>()
+            val resumed = checkNotNull(ActiveSpaces.current())
+            val afterResume = resumed.inviteSecret
+            assertFalse("Die alte Einladung gilt nach Fortsetzen weiter.", resumed.inviteMatches(before))
+            assertTrue(resumed.inviteMatches(afterResume))
+
+            hotspot.lose()
+            awaitState<RunState.Paused>()
+            service.onStartCommand(SpaceServerService.restartHotspotIntent(context), 0, 2)
+            awaitState<RunState.Running>()
+
+            assertFalse("Die alte Einladung gilt nach dem Neustart weiter.", resumed.inviteMatches(afterResume))
+            assertTrue(resumed.inviteMatches(resumed.inviteSecret))
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 3)
+            awaitState<RunState.Idle>()
+            awaitLocksReleased()
+        }
+
     @Test
     fun aRestartAfterAProcessDeathStaysIdleAndKeepsTheSpaceActive() =
         runBlocking {
@@ -454,6 +488,11 @@ class SpaceServerServiceTest {
 
         override fun stop() {
             mutable.value = HotspotState.Off
+        }
+
+        /** Der Hotspot geht ohne eigenen Stopp aus. */
+        fun lose() {
+            mutable.value = HotspotState.Lost
         }
     }
 

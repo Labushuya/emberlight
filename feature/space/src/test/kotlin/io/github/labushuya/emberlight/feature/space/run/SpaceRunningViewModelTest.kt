@@ -8,7 +8,10 @@ import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.TestViewModels
+import io.github.labushuya.emberlight.feature.space.setup.SetupEnvironment
+import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.DeviceRole
+import io.github.labushuya.emberlight.share.server.HotspotStartFailure
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -145,6 +148,54 @@ class SpaceRunningViewModelTest {
 
             assertEquals(SpaceServerService.ACTION_STOP, nextStartedService().action)
         }
+
+    /** Geräterunde 17: Die Meldung zur fehlenden Berechtigung blieb nach dem Erteilen stehen. */
+    @Test
+    fun thePermissionMessageDisappearsOnReturnOnceNothingIsMissingAndNothingStarts() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            SpaceServerService.reportHotspotFailureForTest(HotspotStartFailure(id, HotspotFailure.PERMISSION_DENIED))
+            try {
+                val vm = viewModel()
+                awaitState { it.hotspotFailure == HotspotFailure.PERMISSION_DENIED }
+
+                // Zurück, aber der Standort ist noch aus: Die Meldung bleibt.
+                vm.recheckHotspotSetup(HotspotEnvironment(location = false))
+                assertEquals(HotspotFailure.PERMISSION_DENIED, latest.hotspotFailure)
+
+                vm.recheckHotspotSetup(HotspotEnvironment(location = true))
+                awaitState { it.hotspotFailure == null }
+                assertTrue("„Fortsetzen“ bleibt angeboten.", latest.interrupted)
+                assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+
+                // Ein neuer Fehlschlag zeigt seine Meldung wieder. Wie der Dienst: beim Start leeren, dann melden.
+                SpaceServerService.reportHotspotFailureForTest(null)
+                SpaceServerService.reportHotspotFailureForTest(
+                    HotspotStartFailure(id, HotspotFailure.PERMISSION_DENIED),
+                )
+                awaitState { it.hotspotFailure == HotspotFailure.PERMISSION_DENIED }
+            } finally {
+                SpaceServerService.reportHotspotFailureForTest(null)
+            }
+        }
+
+    private class HotspotEnvironment(
+        private val location: Boolean,
+    ) : SetupEnvironment {
+        override val sdkInt = 31
+        override val targetSdk = 36
+        override val notificationsGranted = true
+        override val localNetworkGranted = true
+        override val batteryIgnored = true
+        override val backgroundRestricted = false
+        override val standbyRestricted = false
+        override val oemConfirmed = true
+        override val locationEnabled get() = location
+
+        override fun wasDenied(permission: String) = false
+
+        override fun canAskAgain(permission: String) = false
+    }
 
     @Test
     fun resumingStartsTheServiceInResumeMode() =

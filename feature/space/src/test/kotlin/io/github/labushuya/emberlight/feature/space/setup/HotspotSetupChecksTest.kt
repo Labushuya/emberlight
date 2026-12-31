@@ -62,4 +62,16 @@ class HotspotSetupChecksTest {
 
         assertEquals(CheckStatus.OPEN, status(neverAnswered, CheckKind.HOTSPOT_PERMISSION))
     }
+
+    @Test
+    fun onlyTheMissingPartsAreNamed() {
+        fun missing(device: Device) = SetupChecks.missingForHotspot(device)
+
+        assertEquals(setOf(CheckKind.HOTSPOT_PERMISSION), missing(Device(sdkInt = 31, locationEnabled = true)))
+        assertEquals(setOf(CheckKind.LOCATION_SERVICE), missing(Device(sdkInt = 31, hotspotPermissionGranted = true)))
+        assertEquals(setOf(CheckKind.HOTSPOT_PERMISSION, CheckKind.LOCATION_SERVICE), missing(Device(sdkInt = 31)))
+        // Ab API 33 spielt der Standort keine Rolle.
+        assertEquals(setOf(CheckKind.HOTSPOT_PERMISSION), missing(Device(sdkInt = 34)))
+        assertEquals(emptySet<CheckKind>(), missing(Device(sdkInt = 34, hotspotPermissionGranted = true)))
+    }
 }

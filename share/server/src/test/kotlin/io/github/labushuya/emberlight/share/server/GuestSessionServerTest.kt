@@ -376,6 +376,38 @@ class GuestSessionServerTest {
         awaitEnd(GuestEnd.CODE_INVALID)
     }
 
+    /** Nach „Fortsetzen“ und „Hotspot neu starten“ ist die Einladung neu, der Zugang des Gasts hängt nicht an ihr. */
+    @Test
+    fun scanningTheRenewedCodeBringsAnAdmittedGuestBackWithoutANewApproval() {
+        admitted()
+        onSession { cancel() }
+        runBlocking { access.rotateInvite() }
+
+        join()
+        await { it is GuestState.Joined }
+
+        assertEquals(1, guests().size)
+        assertTrue(
+            access.joinRequests.pending.value
+                .isEmpty(),
+        )
+    }
+
+    @Test
+    fun aRemovedGuestWithTheRenewedCodeStillNeedsTheHost() {
+        admitted()
+        onSession { cancel() }
+        runBlocking {
+            access.removeGuest(guests().single().id, deleteUploads = false)
+            access.rotateInvite()
+        }
+
+        join()
+        pendingKey()
+
+        assertTrue(guests().isEmpty())
+    }
+
     @Test
     fun afterALostNetworkTheGuestReturnsWithoutANewApproval() {
         admitted()

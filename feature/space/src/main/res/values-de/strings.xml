@@ -476,6 +476,9 @@
     <string name="space_hotspot_error_incompatible">Ein anderer Modus stört, meist der normale Handy-Hotspot (Internet teilen). Schalte ihn aus und versuche es erneut.</string>
     <string name="space_hotspot_error_disallowed">Dieses Handy erlaubt keinen eigenen Hotspot. Spaces gehen hier deshalb nicht.</string>
     <string name="space_hotspot_error_permission">Die Berechtigung oder der Standort fehlt. Prüfe beides in der Einrichtung.</string>
+    <string name="space_hotspot_error_needs_permission">Dir fehlt die Berechtigung für den Hotspot. Erlaube sie in der Einrichtung.</string>
+    <string name="space_hotspot_error_needs_location">Dein Standort ist ausgeschaltet. Schalte ihn in der Einrichtung ein.</string>
+    <string name="space_hotspot_error_needs_both">Dir fehlt die Berechtigung für den Hotspot, und dein Standort ist aus. Prüfe beides in der Einrichtung.</string>
     <string name="space_hotspot_error_already_active">Ein Hotspot-Auftrag läuft noch. Versuche es in einem Moment erneut.</string>
     <string name="space_hotspot_error_unsupported">Spaces gehen auf diesem Handy nicht: Es kann keinen eigenen Hotspot öffnen.</string>
     <string name="space_hotspot_error_generic">Der Hotspot ließ sich nicht starten. Prüfe, ob das WLAN eingeschaltet ist, schalte den normalen Handy-Hotspot aus und versuche es erneut.</string>

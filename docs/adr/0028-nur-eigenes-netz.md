@@ -26,3 +26,13 @@ Stand: 29.12.2026, Vorgabe des Nutzers. Gerätetests offen (Testkatalog Abschnit
 - Manche Handys verlieren beim Hosten ihr eigenes WLAN. Die App weist darauf nicht mehr eigens hin.
 - Das QR-Format aus [ADR 0023](0023-qr-format-v2.md) bleibt unverändert. Seine Variante ohne WLAN-Zugang wird von der App nicht mehr gebraucht.
 - Der Verkehr im Hotspot bleibt unverschlüsseltes HTTP. Wer das Hotspot-Passwort hat und mitschneidet, kann lesen.
+
+## Nachtrag 31.12.2026: Neuer Hotspot, neue Einladung
+
+Gemessen (2 von 2): Ein mit 0.3.0-rc.2 angelegter Space behielt nach Update und „Fortsetzen“ sein Einladungsgeheimnis. Eine alte Einladung wurde noch als Anfrage angenommen (202) und erschien beim Gastgeber zur Freigabe. Zugelassen wurde niemand ohne Tipp des Gastgebers.
+
+- **„Fortsetzen“ und „Hotspot neu starten“ erneuern die Einladung**, über denselben Weg wie „Einladung erneuern“. Jeder alte QR-Code nennt ohnehin einen Hotspot, den es nicht mehr gibt. Das ersetzt in Entscheidung 6 das Bleiben der Einladung.
+- **Reihenfolge:** erst der neue Hotspot, dann die neue Einladung, dann nimmt der Server wieder an und die App zeigt den QR-Code. Er enthält nie alte Angaben zusammen mit neuen. Scheitert das Erneuern, läuft der Server nicht: Ein fortgesetzter Space bleibt unterbrochen, ein pausierter pausiert.
+- **Zugelassene Gäste** hängen nicht an der Einladung. Die Gast-App erkennt den Space am Schlüssel-Fingerabdruck aus dem QR-Code, der Server den Gast an seinem Zugangsschlüssel. Nach dem Scan kommen sie ohne neue Zulassung zurück. Entfernte bleiben draußen.
+- **Offene Anfragen** verfallen wie beim Erneuern von Hand. Solange der Hotspot läuft, ändert sich nichts, auch nicht für die automatische Rückkehr eines Gasts.
+- **Meldung bei fehlender Berechtigung:** Sie nennt nur, was fehlt (Berechtigung, Standort bis API 32). Zurück aus der Einrichtung verschwindet sie, wenn nichts mehr fehlt. Der Space startet dabei nicht von selbst.
