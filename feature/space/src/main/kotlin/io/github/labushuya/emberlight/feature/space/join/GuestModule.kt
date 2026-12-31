@@ -69,14 +69,25 @@ internal class StoredGuestVault(
     override fun clear() = store.clear()
 }
 
-/** Meldet der Sitzung, ob die App im Vordergrund ist. */
+/**
+ * Meldet der Sitzung, ob die App im Vordergrund ist: solange mindestens eine Activity gestartet ist. Eine neue Activity
+ * startet, bevor die alte stoppt (CLEAR_TASK, zweite Instanz), daher zählt die Menge und nicht der letzte Aufruf. Eine
+ * Menge statt eines Zählers, weil eine vor der Registrierung gestartete Activity sonst eine fremde abzöge.
+ */
 internal class ForegroundWatcher(
     private val report: (Boolean) -> Unit,
 ) : Application.ActivityLifecycleCallbacks {
-    override fun onActivityStarted(activity: Activity) = report(true)
+    private val started = mutableSetOf<Activity>()
+
+    override fun onActivityStarted(activity: Activity) {
+        started += activity
+        report(true)
+    }
 
     override fun onActivityStopped(activity: Activity) {
-        if (!activity.isChangingConfigurations) report(false)
+        started -= activity
+        // Beim Konfigurationswechsel folgt sofort die neue Activity: Das ist kein Verlassen.
+        if (started.isEmpty() && !activity.isChangingConfigurations) report(false)
     }
 
     override fun onActivityCreated(
