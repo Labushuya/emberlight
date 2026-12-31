@@ -48,3 +48,12 @@ Stand: 29.12.2026. Ergänzt [ADR 0018](0018-einladung-und-beitritt.md) und [ADR 
 - Der Name stammt vom Gast. Die Oberfläche prüft ihn nicht und sagt das.
 - Wer die Einladung hat und in Funkreichweite ist, kann mit wechselnden Adressen die 8 Plätze für Anfragen belegen.
 - Anfragen verfallen nach der Uhr des Prozesses. Der Wakelock des Dienstes hält sie in Gang, am Gerät ist das ungeprüft.
+
+## Nachtrag 31.12.2026: Doppeltipp auf nachrückende Knöpfe
+
+Im Gerätetest brach ein Doppeltipp auf „Space starten“ den Start sofort wieder ab. Dieselbe Falle hätte nach „Zulassen“
+oder „Ablehnen“ mit der nachrückenden Anfrage einen zweiten Gast zulassen können. Knöpfe, die an die Stelle eines anderen
+rücken, nehmen deshalb erst 1 s nach dem Erscheinen an (`rememberTapGuard`, Uhr über `LocalTapClock` ersetzbar):
+„Start abbrechen“ und „Space starten“, „Zulassen“ und „Ablehnen“ (die Frist beginnt nach jeder Änderung der Anfrageliste
+und der Zeilen darüber neu), „Abbrechen“ beim Beitritt und bei Übertragungen, die Standort-Rückfrage sowie „Übernehmen“
+und „Abbrechen“ beim Export. Die Knöpfe bleiben dabei aktiv und vorlesbar, ein früher Tipp bewirkt nichts.

@@ -637,3 +637,11 @@ G = Gastgeber, A und B = Gäste.
 ### 27b Messung am Gerät (Debug- oder Mess-Build)
 
 - [ ] **27.3 Abschluss messen.** App im Vordergrund, `adb shell am broadcast -n $R -a $P.DEBUG_MEASURE_COMPLETE --ei kib 1048576` (bzw. `--es name <datei>` für eine vorhandene Testdatei), Ergebnis in `adb logcat -s EmberlightMeasure`. Erwartet bei 1 GiB auf dem Note 20: Abschluss unter 30 s. Die Testdatei liegt in `cache/debug-media` und wird danach gelöscht.
+
+## Nachtrag Gerätetest Runde 8-1 (31.12.2026)
+
+- [ ] **R9.1 Vordergrund nach zweitem Start.** Handlung: Als Gast die App erneut starten (`am start -f 0x10008000` bzw. mit Launcher-Intent), WLAN 30 s aus und wieder an. Erwartet: Der Gast ist ohne HOME und zurück wieder `drin`.
+- [ ] **R9.2 Doppeltipp beim Start.** Handlung: In „Nicht gestartet“ zweimal schnell „Space starten“. Erwartet: ein Start, kein Abbruch. Nach gut einer Sekunde bricht „Start abbrechen“ ab.
+- [ ] **R9.3 Doppeltipp bei Anfragen.** Handlung: Zwei Gäste fragen an, der Gastgeber tippt zweimal schnell „Zulassen“ (ebenso „Ablehnen“). Erwartet: genau eine Antwort, die zweite Anfrage wartet weiter.
+- [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
+- [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.
