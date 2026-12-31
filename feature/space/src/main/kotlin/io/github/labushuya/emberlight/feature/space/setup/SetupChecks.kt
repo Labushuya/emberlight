@@ -54,8 +54,11 @@ interface SetupEnvironment {
     val standbyRestricted: Boolean
     val oemConfirmed: Boolean
 
-    /** `true`, wenn die Berechtigung schon einmal angefragt wurde. Ohne diese Angabe ist „nicht gefragt“ und „dauerhaft abgelehnt“ nicht zu unterscheiden. */
-    fun wasAsked(permission: String): Boolean
+    /**
+     * `true`, wenn das System die Anfrage für diese Berechtigung schon mit „abgelehnt“ beantwortet hat.
+     * Der Start des Dialogs zählt nicht: ohne Antwort ist es „offen“, egal was [canAskAgain] sagt.
+     */
+    fun wasDenied(permission: String): Boolean
 
     /** `false`, wenn das Gerät keinen eigenen Hotspot öffnen kann. */
     val hotspotSupported: Boolean get() = true
@@ -161,7 +164,10 @@ object SetupChecks {
     private fun localNetwork(env: SetupEnvironment): CheckStatus =
         permission(env.localNetworkGranted, SetupPermissions.LOCAL_NETWORK, env)
 
-    /** Erteilt, offen, abgelehnt oder dauerhaft abgelehnt. Die letzten beiden unterscheidet `canAskAgain`. */
+    /**
+     * Erteilt, offen, abgelehnt oder dauerhaft abgelehnt. Dauerhaft nur bei einer Ablehnung,
+     * wenn das System keine erneute Anfrage mehr zeigt ([canAskAgain]).
+     */
     private fun permission(
         granted: Boolean,
         permission: String,
@@ -169,7 +175,7 @@ object SetupChecks {
     ): CheckStatus =
         when {
             granted -> CheckStatus.MET
-            !env.wasAsked(permission) -> CheckStatus.OPEN
+            !env.wasDenied(permission) -> CheckStatus.OPEN
             env.canAskAgain(permission) -> CheckStatus.DENIED
             else -> CheckStatus.PERMANENTLY_DENIED
         }

@@ -14,8 +14,12 @@ import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
 
 /**
- * Speicher der Einrichtung: Selbstbestätigung der Hersteller-Freigabe und die Frage, ob eine Berechtigung schon einmal
- * angefragt wurde (Unterscheidung „nicht gefragt“ und „dauerhaft abgelehnt“). Keine Nutzerdaten, nur Schalter.
+ * Speicher der Einrichtung: Selbstbestätigung der Hersteller-Freigabe und die Antworten des Systems auf Anfragen.
+ * Keine Nutzerdaten, nur Schalter.
+ *
+ * [wasDenied] merkt nur eine Ablehnung, die das System tatsächlich beantwortet hat (ADR 0017). Den Start des Dialogs
+ * allein hält es nicht fest, sonst gälte eine nie beantwortete Frage als dauerhaft abgelehnt. [markAsked] ist nur der
+ * Einmal-Merker der automatischen Frage für Gäste (Benachrichtigungen), getrennt davon.
  */
 class SetupStore(
     context: Context,
@@ -28,6 +32,18 @@ class SetupStore(
         prefs.edit { putBoolean(KEY_OEM_CONFIRMED, confirmed) }
     }
 
+    /** `true`, wenn das System die Anfrage für [permission] abgelehnt hat und das seitdem gemerkt ist. */
+    fun wasDenied(permission: String): Boolean = prefs.getBoolean(deniedKey(permission), false)
+
+    fun markDenied(permission: String) {
+        prefs.edit { putBoolean(deniedKey(permission), true) }
+    }
+
+    /** Erteilt: eine frühere Ablehnung gilt nicht mehr. */
+    fun clearDenied(permission: String) {
+        prefs.edit { remove(deniedKey(permission)) }
+    }
+
     fun wasAsked(permission: String): Boolean = prefs.getBoolean(askedKey(permission), false)
 
     fun markAsked(permission: String) {
@@ -35,6 +51,8 @@ class SetupStore(
     }
 
     private fun askedKey(permission: String): String = "asked:$permission"
+
+    private fun deniedKey(permission: String): String = "denied:$permission"
 
     private companion object {
         const val FILE = "space_setup"
@@ -93,7 +111,7 @@ class AndroidSetupEnvironment(
             return LocationManagerCompat.isLocationEnabled(manager)
         }
 
-    override fun wasAsked(permission: String): Boolean = store.wasAsked(permission)
+    override fun wasDenied(permission: String): Boolean = store.wasDenied(permission)
 
     override fun canAskAgain(permission: String): Boolean = canAskAgain.invoke(permission)
 
