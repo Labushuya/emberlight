@@ -115,32 +115,18 @@ internal fun SpaceSetupScreen(
 
     val onAction: (CheckKind) -> Unit = { kind ->
         when (kind) {
+            // „Nicht erlaubt“ fragt erneut. Erscheint keine Abfrage, führt der Knopf „App-Einstellungen“ hin.
             CheckKind.NOTIFICATIONS -> {
-                val item = state.items.firstOrNull { it.kind == kind }
-                if (item?.status == CheckStatus.PERMANENTLY_DENIED) {
-                    openAppSettings(context)
-                } else {
-                    notificationLauncher.launch(SetupPermissions.NOTIFICATIONS)
-                }
+                notificationLauncher.launch(SetupPermissions.NOTIFICATIONS)
             }
 
             CheckKind.LOCAL_NETWORK -> {
-                val item = state.items.firstOrNull { it.kind == kind }
-                when (item?.status) {
-                    CheckStatus.PERMANENTLY_DENIED -> openAppSettings(context)
-                    CheckStatus.DENIED -> rationaleFor = SetupPermissions.LOCAL_NETWORK
-                    else -> rationaleFor = SetupPermissions.LOCAL_NETWORK
-                }
+                rationaleFor = SetupPermissions.LOCAL_NETWORK
             }
 
             CheckKind.HOTSPOT_PERMISSION -> {
-                val item = state.items.firstOrNull { it.kind == kind }
-                if (item?.status == CheckStatus.PERMANENTLY_DENIED) {
-                    openAppSettings(context)
-                } else {
-                    val permissions = SetupPermissions.hotspot(Build.VERSION.SDK_INT)
-                    hotspotLauncher.launch(permissions.toTypedArray())
-                }
+                val permissions = SetupPermissions.hotspot(Build.VERSION.SDK_INT)
+                hotspotLauncher.launch(permissions.toTypedArray())
             }
 
             CheckKind.LOCATION_SERVICE -> {
@@ -201,6 +187,7 @@ internal fun SpaceSetupScreen(
             },
             modifier = Modifier.padding(padding),
             hotspotSupported = state.hotspotSupported,
+            onOpenSettings = { openAppSettings(context) },
         )
     }
 
@@ -329,6 +316,7 @@ internal fun SpaceSetupContent(
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
     hotspotSupported: Boolean = true,
+    onOpenSettings: () -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -371,6 +359,7 @@ internal fun SpaceSetupContent(
                     oemConfirmed = oemConfirmed,
                     oemFailed = oemFailed,
                     onAction = { onAction(item.kind) },
+                    onSettings = onOpenSettings,
                     onOemOpen = onOemOpen,
                     onOemConfirm = onOemConfirm,
                 )
@@ -397,6 +386,9 @@ internal fun SpaceSetupContent(
     }
 }
 
+/** Punkte, bei denen „Nicht erlaubt“ auch die App-Einstellungen anbietet (ADR 0017). */
+private val SETTINGS_KINDS = setOf(CheckKind.NOTIFICATIONS, CheckKind.LOCAL_NETWORK, CheckKind.HOTSPOT_PERMISSION)
+
 /** Ein Punkt der Einrichtung: Titel, Pflicht oder Empfehlung, Status, Erklärung und Aktion. */
 @Composable
 private fun SetupRow(
@@ -405,6 +397,7 @@ private fun SetupRow(
     oemConfirmed: Boolean,
     oemFailed: Boolean,
     onAction: () -> Unit,
+    onSettings: () -> Unit,
     onOemOpen: () -> Unit,
     onOemConfirm: (Boolean) -> Unit,
 ) {
@@ -467,6 +460,12 @@ private fun SetupRow(
                 actionLabel(item.kind, item.status)?.let { label ->
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = onAction) { Text(stringResource(label)) }
+                }
+                if (item.status == CheckStatus.NOT_ALLOWED && item.kind in SETTINGS_KINDS) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(onClick = onSettings) {
+                        Text(stringResource(R.string.space_setup_action_app_settings))
+                    }
                 }
             }
         }
@@ -552,7 +551,7 @@ private fun statusText(status: CheckStatus): String =
             CheckStatus.MET -> R.string.space_setup_status_met
             CheckStatus.OPEN -> R.string.space_setup_status_open
             CheckStatus.DENIED -> R.string.space_setup_status_denied
-            CheckStatus.PERMANENTLY_DENIED -> R.string.space_setup_status_permanently_denied
+            CheckStatus.NOT_ALLOWED -> R.string.space_setup_status_not_allowed
             CheckStatus.CONFIRMED -> R.string.space_setup_status_confirmed
             CheckStatus.NOT_CHECKABLE -> R.string.space_setup_status_not_checkable
             CheckStatus.INFO -> R.string.space_setup_status_info
@@ -563,7 +562,7 @@ private fun statusText(status: CheckStatus): String =
 private fun statusColor(status: CheckStatus): androidx.compose.ui.graphics.Color =
     when (status) {
         CheckStatus.MET, CheckStatus.CONFIRMED -> MaterialTheme.colorScheme.primary
-        CheckStatus.DENIED, CheckStatus.PERMANENTLY_DENIED -> MaterialTheme.colorScheme.error
+        CheckStatus.DENIED, CheckStatus.NOT_ALLOWED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -579,8 +578,7 @@ private fun actionLabel(
 
         CheckKind.NOTIFICATIONS, CheckKind.LOCAL_NETWORK, CheckKind.HOTSPOT_PERMISSION -> {
             when (status) {
-                CheckStatus.OPEN, CheckStatus.DENIED -> R.string.space_setup_action_allow
-                CheckStatus.PERMANENTLY_DENIED -> R.string.space_setup_action_app_settings
+                CheckStatus.OPEN, CheckStatus.DENIED, CheckStatus.NOT_ALLOWED -> R.string.space_setup_action_allow
                 else -> null
             }
         }

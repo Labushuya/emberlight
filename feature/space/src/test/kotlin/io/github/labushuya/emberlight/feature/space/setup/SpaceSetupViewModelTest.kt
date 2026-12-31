@@ -210,6 +210,70 @@ class SpaceSetupViewModelTest {
         )
     }
 
+    @Test
+    fun aDialogClosedWithoutChoiceIsShownAsNotAllowed() {
+        // Zurück oder Tippen daneben: das System speichert keine Ablehnung, die App sieht aber „nicht erteilt“ und
+        // keine Begründung. Das ist nicht von zweimal Ablehnen zu unterscheiden, also nicht als dauerhaft ausgeben.
+        val vm = viewModel(id)
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
+
+        vm.refresh(SystemView(store, localNetwork = false, rationale = false))
+
+        assertEquals(CheckStatus.NOT_ALLOWED, statusOf(vm, CheckKind.LOCAL_NETWORK))
+    }
+
+    @Test
+    fun aDenialWithRationaleStaysDeniedAndAsksAgain() {
+        val vm = viewModel(id)
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
+
+        vm.refresh(SystemView(store, localNetwork = false, rationale = true))
+
+        assertEquals(CheckStatus.DENIED, statusOf(vm, CheckKind.LOCAL_NETWORK))
+    }
+
+    @Test
+    fun twoDenialsWithoutRationaleAreShownAsNotAllowed() {
+        val vm = viewModel(id)
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
+
+        vm.refresh(SystemView(store, localNetwork = false, rationale = false))
+
+        assertEquals(CheckStatus.NOT_ALLOWED, statusOf(vm, CheckKind.LOCAL_NETWORK))
+    }
+
+    @Test
+    fun aGrantThatIsRevokedLaterIsOpenAgain() {
+        val vm = viewModel(id)
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = false)
+        vm.refresh(SystemView(store, localNetwork = true, rationale = false))
+        vm.recordResult(SetupPermissions.LOCAL_NETWORK, granted = true)
+
+        vm.refresh(SystemView(store, localNetwork = false, rationale = false))
+
+        assertEquals(CheckStatus.OPEN, statusOf(vm, CheckKind.LOCAL_NETWORK))
+        assertFalse(store.wasDenied(SetupPermissions.LOCAL_NETWORK))
+    }
+
+    @Test
+    fun aStoredAskedMarkerFromTheOldBuildCountsAsOpen() {
+        store.markAsked(SetupPermissions.LOCAL_NETWORK)
+        val vm = viewModel(id)
+
+        vm.refresh(SystemView(store, localNetwork = false, rationale = false))
+
+        assertEquals(CheckStatus.OPEN, statusOf(vm, CheckKind.LOCAL_NETWORK))
+    }
+
+    private fun statusOf(
+        vm: SpaceSetupViewModel,
+        kind: CheckKind,
+    ): CheckStatus? =
+        vm.state.value.items
+            .firstOrNull { it.kind == kind }
+            ?.status
+
     private fun viewModel(
         spaceId: SpaceId?,
         startMode: Boolean = false,
@@ -250,6 +314,17 @@ class SpaceSetupViewModelTest {
         withTimeout(TIMEOUT_MS) {
             while (!condition()) delay(POLL_MS)
         }
+    }
+
+    /** Das System aus Sicht der Einrichtung: Erteilung und Begründung einstellbar, Merker aus dem Speicher. */
+    private class SystemView(
+        private val store: SetupStore,
+        localNetwork: Boolean,
+        private val rationale: Boolean,
+    ) : SetupEnvironment by FakeEnvironment(sdkInt = 37, targetSdk = 37, localNetworkGranted = localNetwork) {
+        override fun wasDenied(permission: String): Boolean = store.wasDenied(permission)
+
+        override fun canAskAgain(permission: String): Boolean = rationale
     }
 
     /** Die Prüfungen eines Geräts, wie sie die Einrichtung braucht. Felder einzeln einstellbar. */

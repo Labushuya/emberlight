@@ -47,12 +47,12 @@ class HotspotSetupChecksTest {
     }
 
     @Test
-    fun denialAndPermanentDenialAreToldApart() {
+    fun denialAndNotAllowedAreToldApart() {
         val once = Device(sdkInt = 34, denied = true)
         val permanently = Device(sdkInt = 34, denied = true, askAgain = false)
 
         assertEquals(CheckStatus.DENIED, status(once, CheckKind.HOTSPOT_PERMISSION))
-        assertEquals(CheckStatus.PERMANENTLY_DENIED, status(permanently, CheckKind.HOTSPOT_PERMISSION))
+        assertEquals(CheckStatus.NOT_ALLOWED, status(permanently, CheckKind.HOTSPOT_PERMISSION))
     }
 
     @Test
