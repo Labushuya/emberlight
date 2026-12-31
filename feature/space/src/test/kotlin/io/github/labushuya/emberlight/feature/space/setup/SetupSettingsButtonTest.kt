@@ -29,7 +29,8 @@ class SetupSettingsButtonTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val notAllowed = listOf(SetupItem(CheckKind.NOTIFICATIONS, CheckStatus.NOT_ALLOWED, required = true))
+    private val notAllowed =
+        listOf(SetupItem(CheckKind.NOTIFICATIONS, CheckStatus.NOT_ALLOWED, required = true))
 
     private fun setContent(
         onAction: (CheckKind) -> Unit,
@@ -68,7 +69,8 @@ class SetupSettingsButtonTest {
         var settings = 0
         setContent(onAction = { actions += it }, onOpenSettings = { settings++ })
 
-        composeRule.onNodeWithText(context.getString(R.string.space_setup_action_app_settings))
+        composeRule
+            .onNodeWithText(context.getString(R.string.space_setup_action_app_settings))
             .performScrollTo()
             .performClick()
 
@@ -82,7 +84,8 @@ class SetupSettingsButtonTest {
         var settings = 0
         setContent(onAction = { actions += it }, onOpenSettings = { settings++ })
 
-        composeRule.onNodeWithText(context.getString(R.string.space_setup_action_allow))
+        composeRule
+            .onNodeWithText(context.getString(R.string.space_setup_action_allow))
             .performScrollTo()
             .performClick()
 
