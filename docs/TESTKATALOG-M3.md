@@ -651,3 +651,9 @@ G = Gastgeber, A und B = Gäste.
 - [ ] **R12.1 Doppeltipp auf „Space starten“.** Handlung: In der Einrichtung mit offenen Empfehlungen zweimal schnell „Space starten“ tippen, mehrmals wiederholen. Erwartet: Die Rückfrage „Trotzdem starten?“ bleibt offen. Zurück und „Abbrechen“ schließen sie.
 - [ ] **R12.2 Tipp neben eine Rückfrage.** Handlung: Rückfragen mit „Abbrechen“ (Beenden, Löschen, Entfernen, Zurückziehen, Verlassen, Verlängern) öffnen und neben den Dialog tippen. Erwartet: Der Dialog bleibt offen. Zurück und „Abbrechen“ schließen ihn.
 - [ ] **R12.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 14 (31.12.2026)
+
+- [ ] **R14.1 Tipp neben die Standort-Rückfrage.** Handlung: Als Gastgeber zwei Dateien hochladen, deren Standort sich nicht entfernen lässt, neben die Rückfrage tippen. Erwartet: Der Dialog bleibt offen, keine Datei wird übersprungen. Zurück und „Nicht hochladen“ überspringen die Datei.
+- [ ] **R14.2 Meldung beim Gast.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt. Erwartet: Die Meldung sagt, dass sie nicht im Space ist und die Kopie beim Gastgeber gelöscht wird, wenn sie nicht mit Standort gesendet wird. „Mit Standort senden“ ist in der Liste erreichbar.
+- [ ] **R14.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.

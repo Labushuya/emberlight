@@ -230,6 +230,8 @@ Vorgabe, Schritte in dieser Reihenfolge:
 
 **Verbesserung (Vorschlag):** Standort-Bereinigung bereits auf dem Gast-Handy, damit der Standort das Gerät nicht verlässt (Vorgabe, Verbesserung). Heute erfolgt die Bereinigung auf dem Server (belegt, ADR 0015).
 
+> **Stand 31.12.2026:** Nicht umgesetzt, weiter offen. Der Gast sendet die Datei so, wie Android sie der App liefert. Entfernt wird der Standort auf dem Gerät des Gastgebers ([ADR 0015, Nachtrag 31.12.2026](adr/0015-entfernung-von-standortdaten.md)).
+
 ## 10. Verschlüsselung
 
 - **App zu App:** TLS mit gepinntem Zertifikat, Fingerprint aus dem QR-Code (entschieden am 28.12.2026). Die Umsetzung (Server-Engine) ist offen, Paket 4.3.

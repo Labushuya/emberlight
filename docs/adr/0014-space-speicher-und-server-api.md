@@ -96,7 +96,7 @@ Jede Anfrage durchläuft zuerst die Prüfungen aus ADR 0013: Host, Netz, Authori
 - `warning`: `"storage_80"`, sobald der Space mindestens 80 % seines Limits belegt. Sonst `null`.
 - `507` mit Code `storage_full` (Space-Limit erreicht) oder `device_storage_low` (Mindest-Restspeicher unterschritten).
 - `429` mit `Retry-After: 5` bei zu vielen parallelen Uploads (Startwerte aus ADR 0013).
-- `422` mit `{"error":"location_not_removable","reason":"<code>"}` (ab 3.1b, siehe ADR 0015). Die Datei wird nicht gespeichert. Der Header `X-Emberlight-Keep-Location: 1` speichert nicht bereinigbare Dateien unverändert, mit `locationKept: true`. Er wirkt nur dort. Andere Werte ergeben `400` (`bad_request`).
+- `422` mit `{"error":"location_not_removable","reason":"<code>"}` (ab 3.1b, siehe ADR 0015). Die Datei wird nicht gespeichert. Der Header `X-Emberlight-Keep-Location: 1` speichert nicht bereinigbare Dateien unverändert, mit `locationKept: true`. Er wirkt nur dort. Andere Werte ergeben `400` (`bad_request`). (Berichtigt: Nachtrag 31.12.2026 unten.)
 - Antwort `201` und `200` enthalten zusätzlich `"locationKept"`.
 
 ### Download
@@ -321,3 +321,12 @@ Alle Änderungen sind additiv. `SERVER_API_VERSION` bleibt 1.
 - Technik: `SpaceClosure.endedAtMillis()` (Standard `null`). `SpaceRunner` liefert bei abgelaufener Frist das geplante Ende. Test: `SpaceClosureSocketTest.aClosedSpaceNamesTheEndInUtcWhenItIsKnown`.
 - Die Gäste-Seite nutzt `endedAt` für die Ende-Ansicht, beim Upload (410 während des Wartens) wie beim Abfragen (`GET /api/v1/space`).
 - **Erledigt (21.10.2026, ADR 0017 Nachtrag „Nachlauf nach jedem Ende“):** Beim manuellen Beenden schloss der Server vorher sofort. Gäste bekamen einen Verbindungsverlust statt der Stoppzeit. Jetzt läuft der Server nach jedem Ende 60 s weiter und antwortet mit `410` und `endedAt`. Die Entscheidung dazu traf die Nutzerin bzw. der Nutzer.
+
+## Nachtrag 31.12.2026: Standort beim Upload
+
+Berichtigt den Punkt zu `422` unter „Upload“:
+
+- „Die Datei wird nicht gespeichert“ heißt: Sie kommt nicht in den Space. Beim Upload in Stücken (ADR 0026) bleibt der Teilstand samt Standort beim Gastgeber, bis zu 15 Minuten im laufenden Server, sonst bis zum nächsten Aufräumen. Verworfen wird er früher nur, wenn der Gast bei bestehender Verbindung die Liste leert, abbricht oder sich abmeldet, er entfernt wird oder der Space endet.
+- Die Einwilligung (`X-Emberlight-Keep-Location: 1` bzw. `keepLocation`) wirkt nicht nur bei nicht bereinigbaren Dateien: Sie überspringt die Bereinigung ganz.
+
+Einzelheiten: [ADR 0015, Nachtrag 31.12.2026](0015-entfernung-von-standortdaten.md).

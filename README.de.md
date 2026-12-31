@@ -36,7 +36,7 @@ Spaces im Einzelnen (aktueller Quellstand, noch nicht veröffentlicht):
 - Space anlegen: Name, Titelbild, Farbe, Laufzeit, Aufbewahrung nach dem Ende, Speicherlimit
 - Gäste treten per QR-Code in emberlight bei, mit einem Anzeigenamen; der Gastgeber lässt jeden einzeln zu
 - Fotos und Videos hochladen (Fortschritt je Datei) und ansehen oder herunterladen
-- Standort wird beim Hochladen entfernt. Lässt er sich nicht sicher entfernen, fragt die App pro Datei nach
+- Der Standort wird auf dem Gerät des Gastgebers entfernt, bevor die Datei im Space erscheint. Lässt er sich nicht sicher entfernen, fragt die App pro Datei nach. Bei Einwilligung wird nichts entfernt
 - Laufzeit ansehen und verlängern (höchstens 30 Tage ab Start)
 - Gastgeber-Kontrolle: Teilnehmer und Uploads entfernen, Einladung erneuern
 - Aufbewahrung nach dem Ende mit Erinnerung und automatischem Löschen
@@ -71,7 +71,7 @@ Ehrlich gesagt: Gäste sehen die Bilder und können alles, was sie sehen, selbst
 1. **Space anlegen** auf dem Handy des Gastgebers: Name, Laufzeit, Speicherlimit.
 2. **Space starten.** Das Handy öffnet einen eigenen Hotspot ohne Internet, startet darin einen Server und zeigt den QR-Code.
 3. **Gäste scannen den QR-Code** in emberlight unter Spaces, „Space beitreten“, und geben einen Anzeigenamen an. Der Gastgeber lässt sie zu.
-4. **Gäste teilen.** Fotos und Videos werden hochgeladen, der Standort entfernt. Alle sehen die gemeinsame Ansicht und können herunterladen.
+4. **Gäste teilen.** Fotos und Videos werden an das Gerät des Gastgebers gesendet. Dort wird der Standort entfernt, bevor die Datei im Space erscheint (mit Einwilligung wird nichts entfernt). Alle sehen die gemeinsame Ansicht und können herunterladen.
 5. **Ende.** Der Space schließt zur festgelegten Zeit. Nach der Aufbewahrungsfrist werden die Medien gelöscht.
 
 ```mermaid
@@ -107,13 +107,13 @@ flowchart LR
 - Jeder Gast hat einen eigenen Zugangsschlüssel. Das Gastgeber-Handy speichert davon nur den SHA-256-Hash.
 - Falsche Einladungen werden gedrosselt.
 - Hochgeladene Dateien erkennt die App am Inhalt, nicht an der Endung.
-- Standortdaten (GPS und Ortsnamen) werden beim Hochladen entfernt. Details und Grenzen: [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
+- Standortdaten werden auf dem Gerät des Gastgebers entfernt, bevor die Datei im Space erscheint. Bei Einwilligung wird nichts entfernt. Details und Grenzen (etwa Ortsnamen in Stichwörtern und Dateinamen): [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 
 **Grenzen, bitte lesen:**
 
 - Wer den QR-Code abfotografiert, kennt das Hotspot-Passwort und kann um Zulassung bitten. Der Name in der Anfrage ist selbst gewählt: Lass nur zu, wen du vor dir siehst.
 - Der Gastgeber vertraut dem eigenen Gerät. Gäste können gesehene Bilder speichern und weitergeben.
-- Der Standort lässt sich nicht bei jedem Dateiformat sicher entfernen. Dann lehnt die App den Upload ab oder fragt pro Datei nach. Bekannte Restrisiken stehen in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
+- Der Standort lässt sich nicht bei jedem Dateiformat sicher entfernen. Dann kommt die Datei nicht oder erst nach Einwilligung in den Space, liegt aber schon auf dem Gerät des Gastgebers. Bekannte Restrisiken stehen in [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md).
 - Die Aussagen oben beschreiben Entwurf und Tests dieses Projekts. Sie sind keine Garantie.
 
 ## Stand und Ausblick

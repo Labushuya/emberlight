@@ -10,6 +10,8 @@ Nachtrag 21.10.2026 (Restrisiken, Abschnitt „Restrisiken nach Nachtrag 21.10.2
 
 Nachtrag 30.12.2026 (Abschnitt „Nachtrag 30.12.2026“ unten): Koordinaten in XMP von Herstellern, Schutz der Bild- und Tondaten, Grenzen, GIF, HEIC-Bewegtbild, kürzere Haltezeit abgelehnter Teilstände. Wo der Nachtrag älteren Abschnitten widerspricht, gilt er.
 
+Nachtrag 31.12.2026 (Abschnitt „Nachtrag 31.12.2026: Teilstände und Ort der Bereinigung“ unten): berichtigt Festlegung 1 und den Absatz „Abgelehnte Teilstände“.
+
 Die Festlegungen 1 bis 3 und die Reihenfolge der Prüfungen stammen aus der Nutzerentscheidung vom 19.10.2026. Die Fundorte stammen aus der Recherche vom selben Tag. Was in dieser Umsetzung nicht erreicht wurde, steht unter „Abweichungen und offene Punkte“.
 
 ## Kontext
@@ -394,6 +396,17 @@ XMP in anderen Formaten (PNG, WebP, GIF, HEIF, MP4) wird weiterhin nicht auf ein
 **Messung nachher.** Abschluss 1 GiB, je zwei Läufe: Note 20 16 und 22 s (Debug) bzw. 11 und 12 s (nicht debuggbar), Xperia rund 11 s bzw. 7 bis 8 s. Über den Weg Xperia als Gast an das Note 20 (Debug): 23,7 s.
 
 **Regel.** `Matcher.region` nicht auf großen Eingaben in einer Schleife verwenden. Laufzeiten der Suche auf einem Gerät messen, nicht auf dem PC.
+
+## Nachtrag 31.12.2026: Teilstände und Ort der Bereinigung
+
+Berichtigt Festlegung 1 und den Absatz „Abgelehnte Teilstände“ im Nachtrag 30.12.2026. Beschrieben ist der Stand im Code, die Logik ist unverändert.
+
+- **Ort.** Der Gast sendet die Datei so, wie Android sie der App liefert. Der Standort wird nur auf dem Gerät des Gastgebers entfernt, nachdem die Datei vollständig in dessen App-Speicher liegt und bevor sie im Space erscheint. Das Entfernen auf dem Gerät des Gastes ist nicht umgesetzt.
+- **Teilstand statt Löschen.** Lehnt der Abschluss eines Uploads in Stücken wegen des Standorts ab, kommt die Datei nicht in den Space. Der Teilstand samt Standort bleibt für die Einwilligung beim Gastgeber. Nur beim Upload in einer Anfrage (`ingest`) wird die Temp-Datei sofort gelöscht.
+- **Fristen.** Ein wegen des Standorts abgelehnter Teilstand verfällt nach 15 Minuten. Unvollständige und wegen „Speicher voll“ abgelehnte Teilstände verfallen 24 Stunden nach der letzten Änderung. Die Fristen sind kein Löschzeitpunkt: Aufgeräumt wird nur bei laufendem Server und beim Öffnen des Space-Speichers, sonst später. Mit dem Ende des Space werden alle verworfen.
+- **Sofort verwerfen.** „Liste leeren“, Abbrechen und Abmelden wirken nur, wenn die Verbindung zum Gastgeber besteht. Sonst gilt der Verfall.
+- **Kein Zugriff für den Gastgeber.** Die App zeigt Teilstände nicht an und exportiert sie nicht.
+- **Einwilligung.** `keepLocation` überspringt die Bereinigung ganz, auch bei Dateien, die sich bereinigen ließen. Die Datei bleibt unverändert und gilt als „Standort enthalten“. Das gilt statt „speichert nicht bereinigbare Dateien unverändert“.
 
 ## Quellen
 
