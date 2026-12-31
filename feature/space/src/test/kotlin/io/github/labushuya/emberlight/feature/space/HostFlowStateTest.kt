@@ -26,6 +26,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Zustände des Host-Ablaufs nach Prozess-Ende und beim Hotspot-Start (ADR 0024, Nachtrag). */
 @RunWith(AndroidJUnit4::class)
@@ -92,6 +94,7 @@ class HostFlowStateTest {
             }
         }
 
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule.onNodeWithText("Cancel start").performScrollTo().performClick()
 
         assertEquals(1, cancelled)

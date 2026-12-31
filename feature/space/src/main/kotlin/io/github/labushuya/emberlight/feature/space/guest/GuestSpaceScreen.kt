@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn as AndroidOptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,6 +73,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.run.FullscreenDialog
 import io.github.labushuya.emberlight.feature.space.run.MediaPreview
 import io.github.labushuya.emberlight.feature.space.run.Tag
@@ -86,7 +88,6 @@ import io.github.labushuya.emberlight.share.client.TransferKind
 import io.github.labushuya.emberlight.share.client.TransferProblem
 import io.github.labushuya.emberlight.share.client.TransferStatus
 import java.io.File
-import androidx.annotation.OptIn as AndroidOptIn
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val MINUTES_PER_HOUR = 60L
@@ -542,8 +543,9 @@ private fun TransferRow(
         Row {
             if (transfer.active) {
                 val description = stringResource(R.string.space_guest_cancel_transfer, transfer.name)
+                // Rückt an die Stelle von „Erneut versuchen“.
                 TextButton(
-                    onClick = { actions.onCancel(transfer.id) },
+                    onClick = rememberTapGuard(transfer.id) { actions.onCancel(transfer.id) },
                     modifier = Modifier.semantics { contentDescription = description },
                 ) { Text(stringResource(R.string.space_cancel)) }
             }

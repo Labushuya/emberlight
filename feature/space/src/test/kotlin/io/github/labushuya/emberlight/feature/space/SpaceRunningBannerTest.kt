@@ -28,6 +28,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /**
  * Banner „Space wurde unterbrochen“ in der Gastgeber-Ansicht (ADR 0017): Anzeige nur bei Unterbrechung, „Fortsetzen“ ruft
@@ -213,6 +215,7 @@ class SpaceRunningBannerTest {
             }
         }
 
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule.onNodeWithText(context.getString(R.string.space_running_cancel_queued)).performClick()
 
         assertEquals(1, cancelled)

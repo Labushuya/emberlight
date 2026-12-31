@@ -23,6 +23,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Entwurf in der Gastgeber-Ansicht, etwa nach „Start abbrechen“: Von dort lässt sich der Space wieder starten. */
 @RunWith(AndroidJUnit4::class)
@@ -38,6 +40,7 @@ class SpaceRunningDraftTest {
         var started = 0
         show(draft()) { started++ }
 
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule
             .onNodeWithText(context.getString(R.string.space_detail_start))
             .assertIsDisplayed()

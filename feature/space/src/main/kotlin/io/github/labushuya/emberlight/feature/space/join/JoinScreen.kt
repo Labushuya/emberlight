@@ -63,6 +63,7 @@ import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceScreen
 import io.github.labushuya.emberlight.feature.space.guest.GuestSpaceViewModel
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.share.client.GuestEnd
 import io.github.labushuya.emberlight.share.client.GuestProblem
 import io.github.labushuya.emberlight.share.client.GuestState
@@ -408,7 +409,8 @@ private fun ColumnScope.SessionContent(
             Message(stringResource(R.string.space_join_dialog_hint))
             if (sdk <= LAST_SDK_DIALOG_EVERY_TIME) Message(stringResource(R.string.space_join_dialog_again))
             Spacer(Modifier.height(16.dp))
-            Secondary(R.string.space_cancel, actions.onCancel)
+            // Kann an der Stelle von „Beitreten“ oder „Erneut versuchen“ erscheinen.
+            Secondary(R.string.space_cancel, rememberTapGuard(action = actions.onCancel))
         }
 
         is GuestState.Waiting -> {
@@ -416,7 +418,7 @@ private fun ColumnScope.SessionContent(
             Progress(stringResource(R.string.space_join_waiting))
             if (state.full) Message(stringResource(R.string.space_join_full), error = true)
             Spacer(Modifier.height(16.dp))
-            Secondary(R.string.space_cancel, actions.onCancel)
+            Secondary(R.string.space_cancel, rememberTapGuard(action = actions.onCancel))
         }
 
         // Die Ansicht des Space ist ein eigener Bildschirm ([GuestSpaceScreen]).

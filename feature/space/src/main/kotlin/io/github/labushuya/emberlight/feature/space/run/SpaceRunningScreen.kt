@@ -52,6 +52,7 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaItem
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
@@ -318,7 +319,11 @@ internal fun SpaceRunningContent(
 
                 // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
                 if (starting) {
-                    OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
+                    // Rückt an die Stelle von „Space starten“: Der zweite Tipp eines Doppeltipps darf nicht abbrechen.
+                    OutlinedButton(
+                        onClick = rememberTapGuard(action = onCancelStart),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.space_running_cancel_queued))
                     }
                     Spacer(Modifier.height(16.dp))
@@ -335,8 +340,9 @@ internal fun SpaceRunningContent(
                     if (failure != null) {
                         HotspotFailedCard(failure = failure, onRetry = onStartAgain)
                     } else if (!starting) {
+                        // Nach „Start abbrechen“ steht hier wieder „Space starten“.
                         Button(
-                            onClick = onStartAgain,
+                            onClick = rememberTapGuard(action = onStartAgain),
                             enabled = !state.startPending,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -468,7 +474,7 @@ internal fun SpaceRunningContent(
                 if (state.startQueued && state.runState !is RunState.Running) {
                     // Der Start wartet im Nachlauf: Es gibt nichts zu beenden, der wartende Start lässt sich aber abbrechen (ADR 0017).
                     OutlinedButton(
-                        onClick = onCancelStart,
+                        onClick = rememberTapGuard(action = onCancelStart),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.space_running_cancel_queued))
