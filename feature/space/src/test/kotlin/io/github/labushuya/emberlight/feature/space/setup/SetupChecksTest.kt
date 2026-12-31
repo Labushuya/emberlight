@@ -21,7 +21,7 @@ class SetupChecksTest {
         backgroundRestricted: Boolean = false,
         standbyRestricted: Boolean = false,
         oemConfirmed: Boolean = true,
-        asked: Set<String> = emptySet(),
+        denied: Set<String> = emptySet(),
         askAgain: Set<String> = emptySet(),
     ): SetupEnvironment =
         object : SetupEnvironment {
@@ -34,7 +34,7 @@ class SetupChecksTest {
             override val standbyRestricted = standbyRestricted
             override val oemConfirmed = oemConfirmed
 
-            override fun wasAsked(permission: String): Boolean = permission in asked
+            override fun wasDenied(permission: String): Boolean = permission in denied
 
             override fun canAskAgain(permission: String): Boolean = permission in askAgain
         }
@@ -67,7 +67,7 @@ class SetupChecksTest {
     fun aDeniedLocalNetworkPermissionCanBeAskedAgain() {
         val items =
             SetupChecks.items(
-                env(localNetworkGranted = false, asked = setOf(localNetwork), askAgain = setOf(localNetwork)),
+                env(localNetworkGranted = false, denied = setOf(localNetwork), askAgain = setOf(localNetwork)),
             )
         assertEquals(CheckStatus.DENIED, items.item(CheckKind.LOCAL_NETWORK)?.status)
         assertTrue(SetupChecks.gate(items).blocked)
@@ -75,8 +75,8 @@ class SetupChecksTest {
 
     @Test
     fun aPermanentlyDeniedLocalNetworkPermissionLeadsToSettingsAndBlocks() {
-        // „Nicht mehr fragen“: asked, aber keine erneute Anfrage. Die Oberfläche zeigt dann den Weg zu den App-Einstellungen.
-        val items = SetupChecks.items(env(localNetworkGranted = false, asked = setOf(localNetwork)))
+        // „Nicht mehr fragen“: denied, aber keine erneute Anfrage. Die Oberfläche zeigt dann den Weg zu den App-Einstellungen.
+        val items = SetupChecks.items(env(localNetworkGranted = false, denied = setOf(localNetwork)))
         assertEquals(CheckStatus.PERMANENTLY_DENIED, items.item(CheckKind.LOCAL_NETWORK)?.status)
         assertTrue(SetupChecks.gate(items).blocked)
     }
@@ -101,7 +101,7 @@ class SetupChecksTest {
     fun missingNotificationsAreRecommendedButDoNotBlock() {
         val items =
             SetupChecks.items(
-                env(notificationsGranted = false, asked = setOf(notifications), askAgain = setOf(notifications)),
+                env(notificationsGranted = false, denied = setOf(notifications), askAgain = setOf(notifications)),
             )
         assertEquals(CheckStatus.DENIED, items.item(CheckKind.NOTIFICATIONS)?.status)
         val gate = SetupChecks.gate(items)

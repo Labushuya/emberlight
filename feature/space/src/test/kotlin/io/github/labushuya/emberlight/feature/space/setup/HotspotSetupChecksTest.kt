@@ -9,7 +9,7 @@ class HotspotSetupChecksTest {
         override val sdkInt: Int,
         override val hotspotPermissionGranted: Boolean = false,
         override val locationEnabled: Boolean = false,
-        private val asked: Boolean = false,
+        private val denied: Boolean = false,
         private val askAgain: Boolean = true,
     ) : SetupEnvironment {
         override val targetSdk = 37
@@ -20,7 +20,7 @@ class HotspotSetupChecksTest {
         override val standbyRestricted = false
         override val oemConfirmed = true
 
-        override fun wasAsked(permission: String) = asked
+        override fun wasDenied(permission: String) = denied
 
         override fun canAskAgain(permission: String) = askAgain
     }
@@ -48,10 +48,18 @@ class HotspotSetupChecksTest {
 
     @Test
     fun denialAndPermanentDenialAreToldApart() {
-        val denied = Device(sdkInt = 34, asked = true)
-        val permanently = Device(sdkInt = 34, asked = true, askAgain = false)
+        val once = Device(sdkInt = 34, denied = true)
+        val permanently = Device(sdkInt = 34, denied = true, askAgain = false)
 
-        assertEquals(CheckStatus.DENIED, status(denied, CheckKind.HOTSPOT_PERMISSION))
+        assertEquals(CheckStatus.DENIED, status(once, CheckKind.HOTSPOT_PERMISSION))
         assertEquals(CheckStatus.PERMANENTLY_DENIED, status(permanently, CheckKind.HOTSPOT_PERMISSION))
+    }
+
+    @Test
+    fun aPermissionWithoutAnAnswerIsOpenEvenIfTheSystemGivesNoRationale() {
+        // „Keine Begründung“ heißt bei Android auch: noch nie gefragt. Ohne Antwort des Systems ist das offen, nicht dauerhaft.
+        val neverAnswered = Device(sdkInt = 34, denied = false, askAgain = false)
+
+        assertEquals(CheckStatus.OPEN, status(neverAnswered, CheckKind.HOTSPOT_PERMISSION))
     }
 }

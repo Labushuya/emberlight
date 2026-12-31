@@ -102,12 +102,32 @@ class SpaceSetupViewModelTest {
     }
 
     @Test
-    fun aPermissionRequestIsRememberedForTheNextCheck() {
+    fun aDeniedAnswerOfTheSystemIsRememberedForTheNextCheck() {
         val vm = viewModel(id)
 
-        vm.markAsked("android.permission.POST_NOTIFICATIONS")
+        vm.recordResult("android.permission.POST_NOTIFICATIONS", granted = false)
 
-        assertTrue(store.wasAsked("android.permission.POST_NOTIFICATIONS"))
+        assertTrue(store.wasDenied("android.permission.POST_NOTIFICATIONS"))
+    }
+
+    @Test
+    fun aGrantedAnswerForgetsAnEarlierDenial() {
+        val vm = viewModel(id)
+        vm.recordResult("android.permission.POST_NOTIFICATIONS", granted = false)
+
+        vm.recordResult("android.permission.POST_NOTIFICATIONS", granted = true)
+
+        assertFalse(store.wasDenied("android.permission.POST_NOTIFICATIONS"))
+    }
+
+    @Test
+    fun aRefreshThatSeesAGrantForgetsTheDenial() {
+        val vm = viewModel(id)
+        store.markDenied(SetupPermissions.NOTIFICATIONS)
+
+        vm.refresh(FakeEnvironment(sdkInt = 37, targetSdk = 37, localNetworkGranted = true, notificationsGranted = true))
+
+        assertFalse(store.wasDenied(SetupPermissions.NOTIFICATIONS))
     }
 
     @Test
@@ -243,7 +263,7 @@ class SpaceSetupViewModelTest {
         override val hotspotSupported: Boolean = true,
         override val hotspotPermissionGranted: Boolean = true,
     ) : SetupEnvironment {
-        override fun wasAsked(permission: String): Boolean = false
+        override fun wasDenied(permission: String): Boolean = false
 
         override fun canAskAgain(permission: String): Boolean = true
     }
