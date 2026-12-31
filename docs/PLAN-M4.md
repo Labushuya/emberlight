@@ -19,7 +19,7 @@ Grundlage ist [KONZEPT-M4.md](KONZEPT-M4.md). Dort stehen die Nutzervorgaben vom
 | 4.2 Hotspot-Modus beim Gastgeber | Lebenszyklus, Server-Bindung an das Hotspot-Interface, Neustart, Teilnehmergrenze | 4.0 |
 | 4.3 Verschlüsselung App zu App | TLS mit gepinntem Zertifikat | 4.0, 4.1 |
 | 4.4 Gast-Modus, Beitritt | Scan, Einladung, Verbindung, Hintergrund-Check, Name | 4.1, 4.2, 4.3 |
-| 4.5 Gast-Modus, Space | Upload mit Standort-Entfernung auf dem Gast-Gerät (nicht umgesetzt, offen), Ansehen, Ende, Verlassen, Übernahme | 4.4 |
+| 4.5 Gast-Modus, Space | Upload mit Standort-Entfernung auf dem Gast-Gerät (umgesetzt 31.12.2026), Ansehen, Ende, Verlassen, Übernahme | 4.4 |
 | 4.6 Geräte-Check, Auswege, Diagnose | Verbindungstest, VPN, WLAN-Modus, Captive Portal | 4.0, 4.2 |
 | 4.7 Browser-Fallback Stufe 3 | Zweiter QR-Code, Feature-Check, `:focus`-Rückfall, Hinweise | 4.0, 4.1 |
 | 4.8 Lokales Profil, „Neue Gäste bestätigen“ | Name, Bild, Schlüssel, bekannte Gäste, Vertraute, Sperrliste | 4.1, 4.4 |
@@ -155,13 +155,13 @@ Stand 28.12.2026. **neu:** beim Abgleich mit dem Code gefunden. „Arbeitsstand 
 
 - **Ziel:** Der Gast nutzt den Space in der App. Seine Medien bleiben getrennt von seiner Galerie.
 - **Inhalt:**
-  - Upload mit Standort-Entfernung bereits auf dem Gast-Gerät (KONZEPT-M4, Abschnitt 9, Verbesserung). **Stand 31.12.2026:** nicht umgesetzt, offen.
+  - Upload mit Standort-Entfernung bereits auf dem Gast-Gerät (KONZEPT-M4, Abschnitt 9, Verbesserung). **Stand 31.12.2026:** umgesetzt (ADR 0015, Nachtrag), Gerätetest offen.
   - Ansehen, Ende (Ende-Ansicht wie im Browser), Verlassen.
   - Übernahme in die eigene Galerie nach dem Muster von Paket 3.7 (`Pictures/Emberlight/<Space>`).
   - Hintergrund-Upload (Stufe 1).
 - **Abhängigkeiten:** 4.4, 3.5b und 3.5c (Upload-Regeln), 3.7 (Übernahme).
 - **Akzeptanz:**
-  - Der Standort ist beim Gast-Upload entfernt (Test mit Beispieldateien, ADR 0015). **Stand 31.12.2026:** Er wird erst beim Gastgeber entfernt. Das Entfernen auf dem Gast-Gerät ist offen.
+  - Der Standort ist beim Gast-Upload entfernt (Test mit Beispieldateien, ADR 0015). **Stand 31.12.2026:** Er wird vor dem Senden auf dem Gast-Gerät entfernt und beim Gastgeber erneut geprüft.
   - Eine Galerie erhält nur, was der Gast ausdrücklich übernimmt.
   - Die Trennung gilt auf dem Gast-Gerät ebenso (Isolationsprüfungen).
   - Das Verhalten beim Verlassen ist festgelegt (zu klären).

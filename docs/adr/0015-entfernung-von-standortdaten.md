@@ -425,3 +425,14 @@ Quellenstand laut Recherche vom 19.10.2026, nicht in dieser Umsetzung erneut gel
 - Ubuntu noble (24.04) Paketindex, geprüft am 19.10.2026: `libheif-examples` 1.17.6, `libheif-plugin-x265` 1.17.6, `libavif-bin` 1.0.4
 
 Lizenz der Test-Abhängigkeit metadata-extractor: Apache-2.0. Sie ist nur `testImplementation`, keine Laufzeitabhängigkeit.
+
+## Nachtrag 31.12.2026: Bereinigung schon auf dem Gerät des Gastes
+
+Ersetzt im Nachtrag „Teilstände und Ort der Bereinigung“ den Absatz „Ort“. Alles andere dort gilt weiter.
+
+- **Ort.** Der Gast prüft und bereinigt die Datei vor dem Senden mit demselben `LocationScrubber` (`feature:space`, `UploadPreparation`). Gesendet werden die bereinigten Bytes; Größe, Wiedererkennung und CRC-32 gelten für sie. Der Gastgeber prüft unverändert selbst und vertraut dem Gast nicht.
+- **Ohne Kopie.** Die Prüfung liest nur (`LocationScrubber.inspect`). Gibt es nichts zu entfernen und liefert der Anbieter die ganze Datei mit wahlfreiem Zugriff, geht das Original. Sonst entsteht eine Kopie in `cacheDir/guest-upload`, mit 256 MiB freiem Speicher als Reserve.
+- **Nicht entfernbar.** Keine Anfrage an den Gastgeber. Der Eintrag zeigt „Der Standort lässt sich nicht aus der Datei entfernen. Sie wurde nicht gesendet.“ und „Mit Standort senden“; erst dann geht das Original mit `keepLocation`. Ein unbekanntes Format und eine für jeden Gastgeber zu große Datei werden ebenfalls nicht gesendet.
+- **Lebensdauer der Kopie.** Sie verschwindet nach Erfolg, Abbruch, Fehlschlag, beim Verlassen und beim Start der App. Über einen Verbindungsabbruch bleibt sie. Fehlt sie, entsteht sie neu; die Bereinigung ist deterministisch, der Upload wird fortgesetzt.
+- **Ablehnung erst beim Gastgeber** (etwa bei anderem Versionsstand): wie bisher. Vor dem Senden des Originals mit Einwilligung verwirft der Gast den Teilstand der bereinigten Bytes.
+- **Grenzen.** Eine Datei, die sich zwischen Prüfung und Senden ändert, wird beim Gast nicht erneut geprüft; der Gastgeber prüft sie. Die Grenzen der Bereinigung selbst (Nachtrag 30.12.2026) gelten beim Gast genauso. Laufzeit und Speicherbedarf auf Handys sind nicht gemessen (Testkatalog, Runde 16).

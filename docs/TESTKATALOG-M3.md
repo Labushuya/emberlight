@@ -675,3 +675,17 @@ Ersetzt in 22b, Fall 2, den Satz zu „Erneut versuchen“ (ADR 0032, Nachtrag 3
 - [ ] **R15.4 Reihenfolge der Verschlüsselung.** Handlung: Gast auf Android 10 an Gastgeber mit WPA2/WPA3-Übergang, die erste und zweite Anfrage ablaufen lassen, je „Erneut versuchen“. Erwartet (`adb`, Debug-Verlauf `anfrage … wpa=`): 3, 3, 2.
 - [ ] **R15.5 Hinweistext.** Handlung: Vorschau und Suche auf einem kleinen Display, auch mit großer Schrift. Erwartet: Text vollständig lesbar, „Beitreten“ bzw. „Abbrechen“ durch Scrollen erreichbar.
 - [ ] **R15.6 [Entwickler] Prüfungen.** `GuestSessionTest`, `WifiAttemptsTest` (share:client), `JoinPreview*ScreenshotTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Runde 16: Standort schon beim Gast (31.12.2026)
+
+Zwei Handys mit dem Debug-Build, G = Gastgeber, A = Gast. Testdateien ohne private Inhalte (ADR 0015, Nachtrag).
+
+- [ ] **R16.1 Video mit Standort.** Handlung: A sendet ein selbst aufgenommenes Testvideo mit Standort (Kamera mit Standort-Markierung, neutraler Ort). Erwartet: Kurz „Wird vorbereitet“, dann „Im Space“; die Datei bei G enthält keinen Standort und ist nicht als „Standort enthalten“ markiert, Bild und Ton laufen.
+- [ ] **R16.2 Datei ohne Standort.** Handlung: `DEBUG_GUEST_UPLOAD --es kind video --ei kib 1048576`, danach `DEBUG_GUEST_DIAG`. Erwartet: `vorbereitung dauer=…ms groesse=…` ohne Dateinamen (Richtwert unter 30 s), keine Kopie (`run-as … ls cache/guest-upload` leer), Prüfsumme bei G gleich der Quelle.
+- [ ] **R16.3 Nicht entfernbar.** Handlung: A sendet eine Datei, deren Standort sich nicht entfernen lässt. Erwartet: „… Sie wurde nicht gesendet.“, bei G kommt nichts an (kein Teilstand); „Mit Standort senden“ sendet sie, bei G als „Standort enthalten“ markiert.
+- [ ] **R16.4 Abbrechen beim Vorbereiten.** Handlung: Große Datei senden, während „Wird vorbereitet“ abbrechen. Erwartet: Sofort „Abgebrochen“, `cache/guest-upload` leer, die nächste Datei beginnt.
+- [ ] **R16.5 Verbindungsabbruch.** Handlung: Großes Video mit Standort, beim Senden WLAN aus und wieder ein. Erwartet: Fortsetzen ohne Neubeginn, bei G ohne Standort.
+- [ ] **R16.6 Prozess-Ende.** Handlung: Beim Senden mit Kopie die App beenden (`am force-stop`), neu starten. Erwartet: `cache/guest-upload` leer.
+- [ ] **R16.7 Wenig Speicher.** Handlung: Datei mit Standort bei fast vollem Speicher senden. Erwartet: „Speichern nicht möglich. Ist auf deinem Handy genug Platz?“, nichts gesendet.
+- [ ] **R16.8 Android 10 und Fotoauswahl.** Handlung: Foto und Video mit Standort über „Hochladen“ wählen. Erwartet: Bei G ohne Standort, auch wenn Android selbst nichts schwärzt.
+- [ ] **R16.9 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space). Erwartet: Alle grün.
