@@ -522,7 +522,7 @@
     <string name="space_join_lost_wifi_off">Connection lost. Turn on Wi-Fi.</string>
     <string name="space_join_lost_waiting">Connection lost. emberlight keeps trying from time to time.</string>
     <string name="space_join_problem_wifi_off">Wi-Fi is off. Turn it on and try again.</string>
-    <string name="space_join_problem_refused">No connection to the host’s network. Are you nearby?</string>
+    <string name="space_join_problem_refused">No connection to the host’s network. Are you nearby? If the hotspot was restarted, scan the new QR code.</string>
     <string name="space_join_problem_unreachable">Connected, but the host does not answer.</string>
     <string name="space_join_problem_lost">No connection. Tap “Try again”. If that does not work and the host has restarted the hotspot, scan their code again.</string>
     <string name="space_join_problem_scan_again">Not connected. Scan the host’s code to come back.</string>
