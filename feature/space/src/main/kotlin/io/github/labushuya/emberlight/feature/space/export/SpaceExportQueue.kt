@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Einreihen und Beobachten der Übernahme in die Galerie (Paket 3.7, ADR 0022). Ein Auftrag je Space. Die Auswahl liegt
@@ -57,6 +58,7 @@ object SpaceExportQueue {
         context: Context,
         spaceId: String,
         mediaIds: Collection<String>,
+        delayMillis: Long = 0L,
     ): UUID {
         require(mediaIds.isNotEmpty()) { "Ohne Auswahl wird nichts eingereiht." }
         val file = writeSelection(context, spaceId, mediaIds)
@@ -68,6 +70,7 @@ object SpaceExportQueue {
                         IN_SELECTION_PATH to file.absolutePath,
                     ),
                 ).addTag(TAG)
+                .apply { if (delayMillis > 0) setInitialDelay(delayMillis, TimeUnit.MILLISECONDS) }
                 .build()
         WorkManager.getInstance(context).enqueueUniqueWork(uniqueWorkName(spaceId), ExistingWorkPolicy.KEEP, request)
         return request.id
