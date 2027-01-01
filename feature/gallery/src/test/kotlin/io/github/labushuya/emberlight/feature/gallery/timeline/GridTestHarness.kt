@@ -76,6 +76,7 @@ internal class GalleryHarness(
                 onOpenSettings = {},
                 onAlbumClick = {},
                 onAbout = {},
+                onSettings = {},
                 onZoomLevelChange = { zoomLevel = it },
                 playback = testPlayback(),
             )

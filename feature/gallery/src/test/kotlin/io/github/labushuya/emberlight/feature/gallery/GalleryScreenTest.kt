@@ -177,6 +177,7 @@ class GalleryScreenTest {
                     playback = testPlayback(),
                     onAlbumClick = {},
                     onAbout = {},
+                    onSettings = {},
                 )
             }
         }

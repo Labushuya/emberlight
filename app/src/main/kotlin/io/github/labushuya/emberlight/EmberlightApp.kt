@@ -72,6 +72,8 @@ import io.github.labushuya.emberlight.feature.space.navigateToSpaces
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesList
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesSelecting
 import io.github.labushuya.emberlight.feature.space.retention.RetentionRoutes
+import io.github.labushuya.emberlight.feature.space.settings.navigateToSettings
+import io.github.labushuya.emberlight.feature.space.settings.settingsScreen
 import io.github.labushuya.emberlight.feature.space.spacesScreens
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 
@@ -214,9 +216,14 @@ private fun AppNavHost(navController: NavHostController) {
         galleryScreen(
             onAlbumClick = { bucketId -> navController.navigateToAlbum(bucketId) },
             onAbout = { navController.navigateToAbout() },
+            onSettings = { navController.navigateToSettings() },
         )
         albumScreen(onBack = { navController.popBackStack() })
         aboutScreen(onBack = { navController.popBackStack() })
+        settingsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenSpace = { id -> navController.navigateToSpaceDetail(id) },
+        )
         spacesScreens(
             onCreate = { navController.navigateToSpaceEdit() },
             onOpen = { id -> navController.navigateToSpaceDetail(id) },
