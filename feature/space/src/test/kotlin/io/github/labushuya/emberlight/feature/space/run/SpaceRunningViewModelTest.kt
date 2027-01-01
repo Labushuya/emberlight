@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.TestViewModels
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
 import io.github.labushuya.emberlight.feature.space.setup.SetupEnvironment
 import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.DeviceRole
@@ -160,10 +161,16 @@ class SpaceRunningViewModelTest {
                 awaitState { it.hotspotFailure == HotspotFailure.PERMISSION_DENIED }
 
                 // Zurück, aber der Standort ist noch aus: Die Meldung bleibt.
-                vm.recheckHotspotSetup(HotspotEnvironment(location = false))
+                vm.recheckHotspotSetup(
+                    HotspotEnvironment(location = false),
+                    shownMissing = setOf(CheckKind.LOCATION_SERVICE),
+                )
                 assertEquals(HotspotFailure.PERMISSION_DENIED, latest.hotspotFailure)
 
-                vm.recheckHotspotSetup(HotspotEnvironment(location = true))
+                vm.recheckHotspotSetup(
+                    HotspotEnvironment(location = true),
+                    shownMissing = setOf(CheckKind.LOCATION_SERVICE),
+                )
                 awaitState { it.hotspotFailure == null }
                 assertTrue("„Fortsetzen“ bleibt angeboten.", latest.interrupted)
                 assertNull(Shadows.shadowOf(context as Application).nextStartedService)
@@ -174,6 +181,45 @@ class SpaceRunningViewModelTest {
                     HotspotStartFailure(id, HotspotFailure.PERMISSION_DENIED),
                 )
                 awaitState { it.hotspotFailure == HotspotFailure.PERMISSION_DENIED }
+            } finally {
+                SpaceServerService.reportHotspotFailureForTest(null)
+            }
+        }
+
+    /** Gegenprobe: Eine Berechtigungsmeldung, die nichts Fehlendes nannte, bleibt bei der Rückkehr stehen. */
+    @Test
+    fun thePermissionMessageThatNamedNothingMissingStaysOnReturn() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            SpaceServerService.reportHotspotFailureForTest(HotspotStartFailure(id, HotspotFailure.PERMISSION_DENIED))
+            try {
+                val vm = viewModel()
+                awaitState { it.hotspotFailure == HotspotFailure.PERMISSION_DENIED }
+
+                vm.recheckHotspotSetup(HotspotEnvironment(location = true), shownMissing = emptySet())
+                delay(50)
+                assertEquals(HotspotFailure.PERMISSION_DENIED, latest.hotspotFailure)
+            } finally {
+                SpaceServerService.reportHotspotFailureForTest(null)
+            }
+        }
+
+    /** Gegenprobe: Eine andere Meldung bleibt stehen, auch wenn jetzt nichts fehlt. */
+    @Test
+    fun anotherHotspotMessageStaysOnReturnEvenWhenNothingIsMissing() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR)
+            SpaceServerService.reportHotspotFailureForTest(HotspotStartFailure(id, HotspotFailure.GENERIC))
+            try {
+                val vm = viewModel()
+                awaitState { it.hotspotFailure == HotspotFailure.GENERIC }
+
+                vm.recheckHotspotSetup(
+                    HotspotEnvironment(location = true),
+                    shownMissing = setOf(CheckKind.LOCATION_SERVICE),
+                )
+                delay(50)
+                assertEquals(HotspotFailure.GENERIC, latest.hotspotFailure)
             } finally {
                 SpaceServerService.reportHotspotFailureForTest(null)
             }

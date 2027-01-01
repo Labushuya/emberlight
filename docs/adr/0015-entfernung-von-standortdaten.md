@@ -436,3 +436,38 @@ Ersetzt im Nachtrag „Teilstände und Ort der Bereinigung“ den Absatz „Ort�
 - **Lebensdauer der Kopie.** Sie verschwindet nach Erfolg, Abbruch, Fehlschlag, beim Verlassen und beim Start der App. Über einen Verbindungsabbruch bleibt sie. Fehlt sie, entsteht sie neu; die Bereinigung ist deterministisch, der Upload wird fortgesetzt.
 - **Ablehnung erst beim Gastgeber** (etwa bei anderem Versionsstand): wie bisher. Vor dem Senden des Originals mit Einwilligung verwirft der Gast den Teilstand der bereinigten Bytes.
 - **Grenzen.** Eine Datei, die sich zwischen Prüfung und Senden ändert, wird beim Gast nicht erneut geprüft; der Gastgeber prüft sie. Die Grenzen der Bereinigung selbst (Nachtrag 30.12.2026) gelten beim Gast genauso. Laufzeit und Speicherbedarf auf Handys sind nicht gemessen (Testkatalog, Runde 16).
+
+## Nachtrag 01.01.2027: Einwilligung gilt für den Eintrag
+
+- **Einwilligung.** „Mit Standort senden“ gibt die Datei für genau diesen Eintrag der Upload-Liste frei. Sie gilt, bis der Eintrag fertig, abgebrochen oder entfernt ist. Ein späteres „Erneut versuchen“ ohne neue Angabe nimmt sie nicht zurück (`GuestTransfers.retry`). Eine andere Datei, eine neue Auswahl derselben Datei oder ein anderer Space bekommen sie nicht. Die Liste lebt nur im Speicher, die Einwilligung wird nicht gespeichert.
+- **Rückkehr in die Einrichtung.** Die Meldung zur fehlenden Hotspot-Berechtigung wird beim Zurückkehren nur ausgeblendet, wenn sie tatsächlich etwas Fehlendes nannte und das jetzt erfüllt ist. Andere Meldungen bleiben stehen (`SpaceRunningViewModel.recheckHotspotSetup`).
+
+## Nachtrag 01.01.2027: Grenzen gegen große Dateien gemessen
+
+Gemessen mit synthetischen Dateien (`ScrubBudgetTest`, Testlauf ohne Geräte). Bereinigt heißt „Datei wird gesendet“, abgelehnt heißt `structure`.
+
+| Fall | Größe | Ergebnis | Zuständige Stelle |
+|---|---|---|---|
+| HEIC, Kachel: 40 Bild-Items (`hvc1`) plus `grid` | 40 MB | bereinigt | `HeifScrubber.protectImage` liest Bild-Items nicht |
+| HEIC, einzelnes Bild-Item | 20 MB | bereinigt | wie oben |
+| HEIC mit angehängtem Video (`mpvd`) | 21 MB | bereinigt | `HeifScrubber.motionVideo`, nur Tabellen und Köpfe |
+| JPEG, Bilddaten (Scan) | 20 MB | bereinigt | `JpegScrubber.entropyEnd` streamt in 64-KiB-Blöcken |
+| JPEG, COM-Segmente | 15 MB | bereinigt | Überschreibungen unter 16 MiB |
+| JPEG, COM-Segmente | 17 MB, 33,8 MB | abgelehnt | `ScrubSupport.kt` `PlanStore.write` (Summe über `MAX_READ`) |
+| Samsung-SEF, Fremdblock | 20 MB | abgelehnt | `MotionPhoto.blankLarge` → `ScrubPass.blank` (`MAX_READ`) |
+| MP4, Videospur 1 h, 60 fps, Chunk je Sample (216 000 Chunks) | 1,9 MB | bereinigt | Tabellen gelesen, unter `MAX_TRACK_SAMPLES` |
+| MP4, Videospur 2 h, 240 fps, 1 Chunk/s (1,7 Mio. Samples) | 8,7 MB | bereinigt | stsz 6,9 MB, unter 16 MiB |
+| MP4, 1,1 Mio. Chunks (Chunk je Sample) | 9,9 MB | abgelehnt | `BmffScrubber.chunkOffsets` (`MAX_TRACK_SAMPLES`) |
+| MP4, `free`-Box | 7 MB / 9 MB | bereinigt / abgelehnt | `BmffScrubber.freeBox` (`MAX_TEXT` 8 MiB) |
+
+**Ursache der Ablehnungen.** Der `PlanStore` hält alle geplanten Überschreibungen im Speicher und zählt sie zusammen gegen `MAX_READ`. Dasselbe gilt für ein einzelnes `blank()`. Die Grenze schützt den Speicher, nicht die Sicherheit: Sie trifft nur Metadatenbereiche, nie Bild- oder Tondaten.
+
+**Ob echte Dateien die Grenzen treffen.**
+- *HEIC:* Bild-Items werden nur geschützt, nicht gelesen. Die 16-MiB-Grenze in `itemStore` gilt nur für Exif-, XMP- und unbekannte Items. Unbekannte Items mit mehr als 16 MiB sind bei Handys nicht bekannt (vermutet: nicht vorhanden), nicht gemessen.
+- *MP4/MOV:* Die Tabellen einer Videospur werden nur gelesen, wenn die Datei auch eine Datenspur hat (`finishTracks`). Die Chunk-Grenze von 1 Mio. greift erst bei etwa 2,1 KB je Sample und 240 fps (rund 4 Mbit/s) bei Chunk-je-Sample-Muxing. Handy-Aufnahmen mit 240 fps liegen deutlich darüber. Die Sample-Grenze für Spuren mit variabler Größe (`MAX_READ / 4`, rund 4,2 Mio.) entspricht rund 512 Byte je Sample und ist bei Handy-Videos nicht erreichbar. Die `moov`-Box bleibt bei 2 GB unter 16 MiB; `ctts` und `stts` werden gestreamt.
+- *JPEG:* Echte Fotos überschreiben nur APPn- und COM-Segmente mit wenigen KB. Die Grenze von 16 MiB Überschreibung wird dort nicht erreicht. Offen: Ob Samsung-SEF-Trailer bei manchen Modellen Fremdblöcke über 16 MiB tragen, ist nicht geprüft, weil keine realen Dateien vorliegen (vermutet: nein).
+- *`free`-Box über 8 MiB:* unrealistisch, aber dokumentiert.
+
+**Entscheidung.** Keine Grenze wird erhöht. Die realistischen Fälle (HEIC mit großen Bild-Items und Motion-Video, MP4 bis 2 GB, große Bilddaten) werden bereinigt und sind durch Tests belegt. Die abgelehnten Fälle sind künstlich oder liegen weit außerhalb der Handy-Praxis. Eine Anhebung würde die Speichermenge verdoppeln (Kopie plus `blank`-Puffer, bis 48 MiB je Durchlauf) und bliebe ohne Nutzen für reale Dateien.
+
+**Speicher.** Größte gleichzeitige Puffer im Normalfall: 64-KiB-Fenster beim Streamen, ein Lesevorgang bis 16 MiB (`ScrubPass.bytes`), Plan-Kopien bis 16 MiB, `blank`-Puffer bis 16 MiB. Pathologisch bis 1 Mio. Chunks: `protected` hält je Chunk ein `Pair` (rund 60 Byte), also bis etwa 60 MB. Das ist im Code gelesen, nicht gemessen; eine Umstellung auf `LongArray` wäre ein eigener Umbau und ist nicht Teil dieses Nachtrags.

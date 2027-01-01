@@ -32,8 +32,9 @@ class JoinContentTest {
     private fun show(
         page: JoinPage,
         actions: JoinActions = JoinActions(),
+        sdk: Int = 34,
     ) = composeRule.setContent {
-        EmberlightTheme { JoinContent(page = page, actions = actions, sdk = 34, initialName = "Anna") }
+        EmberlightTheme { JoinContent(page = page, actions = actions, sdk = sdk, initialName = "Anna") }
     }
 
     @Test
@@ -82,6 +83,70 @@ class JoinContentTest {
 
         composeRule.onNodeWithText("scan the new QR code", substring = true).assertExists()
     }
+
+    @Test
+    fun onAndroidTenTheReturnSaysTheWindowComesAndTheSpaceIsTapped() {
+        showReconnecting(sdk = 29)
+
+        composeRule.onNodeWithText("Android zeigt gleich ein Fenster zum Verbinden", substring = true).assertExists()
+        composeRule.onNodeWithText("Tippe dort auf den Space", substring = true).assertExists()
+    }
+
+    @Test
+    fun fromAndroidElevenTheReturnKeepsTheTextWithoutAWindow() {
+        showReconnecting(sdk = 34)
+
+        composeRule.onNodeWithText("Android zeigt", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Verbindung verloren. emberlight verbindet neu", substring = true).assertExists()
+    }
+
+    @Test
+    fun afterAFailedReturnOnAndroidTenTheWindowIsClosedBeforeRetrying() {
+        showLost(sdk = 29)
+
+        composeRule.onNodeWithText("Schließe das Android-Fenster", substring = true).assertExists()
+        composeRule.onNodeWithText("Tippe dann hier auf „Erneut versuchen“", substring = true).assertExists()
+    }
+
+    @Test
+    fun afterAFailedReturnOnAndroidElevenTheTextIsUnchanged() {
+        showLost(sdk = 34)
+
+        composeRule.onNodeWithText("Schließe das Android-Fenster", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Tippe auf „Erneut versuchen“", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w412dp-h915dp")
+    fun onAndroidTenTheReturnSaysTheWindowComesInEnglish() {
+        showReconnecting(sdk = 29)
+
+        composeRule.onNodeWithText("Android shows a window to connect", substring = true).assertExists()
+        composeRule.onNodeWithText("Tap the space there", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w412dp-h915dp")
+    fun afterAFailedReturnOnAndroidTenTheWindowIsClosedInEnglish() {
+        showLost(sdk = 29)
+
+        composeRule.onNodeWithText("Close the Android window", substring = true).assertExists()
+        composeRule.onNodeWithText("tap “Try again” here", substring = true).assertExists()
+    }
+
+    private fun showReconnecting(sdk: Int) =
+        show(
+            JoinPage.Session(GuestState.Reconnecting("Grillabend", wifiOff = false, admitted = true, waiting = false)),
+            sdk = sdk,
+        )
+
+    private fun showLost(sdk: Int) =
+        show(
+            JoinPage.Session(
+                GuestState.Failed("Grillabend", GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
+            ),
+            sdk = sdk,
+        )
 
     private fun showRefused() =
         show(

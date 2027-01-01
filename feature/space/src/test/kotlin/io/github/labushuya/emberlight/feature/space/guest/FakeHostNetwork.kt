@@ -30,6 +30,9 @@ internal class FakeHostNetwork(
     val completed = mutableListOf<ByteArray>()
     val keptLocation = mutableListOf<Boolean>()
 
+    /** Größe und Fingerprint, die der Gast beim Anlegen eines Uploads angekündigt hat. */
+    val offers = mutableListOf<Pair<Long, String>>()
+
     /** Läuft nach jedem angenommenen Stück. */
     var afterChunk: (Int) -> Unit = {}
 
@@ -50,6 +53,7 @@ internal class FakeHostNetwork(
                 method == "POST" && path.isEmpty() -> {
                     val size = field("size").toLong()
                     val fingerprint = field("fingerprint")
+                    offers += size to fingerprint
                     val id =
                         partials.entries
                             .firstOrNull {

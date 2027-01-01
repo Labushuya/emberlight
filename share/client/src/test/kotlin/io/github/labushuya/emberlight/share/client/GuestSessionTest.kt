@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -833,6 +834,42 @@ class GuestSessionTest {
                 GuestState.Failed(SPACE, GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
                 session.state.value,
             )
+        }
+
+    @Test
+    fun androidTenReturnWaitsTwoMinutesAndKeepsTheGuest() =
+        runTest {
+            val session = joined(sdk = 29)
+            wifi.lose()
+            runCurrent()
+            pass(1_000)
+            assertEquals(120_000, wifi.last.timeoutMillis)
+
+            // Das Zeitlimit läuft wie beim Beitritt. Während der Wartezeit bleibt der Gast drin: kein Abmelden beim
+            // Gastgeber, Zugang und Dienst bleiben.
+            pass(124_999)
+            assertEquals(1, wifi.open)
+            assertEquals(GuestState.Reconnecting(SPACE, wifiOff = false, admitted = true), session.state.value)
+            assertEquals(1, role.held)
+            assertEquals(0, host.leaves)
+            assertNotNull(vault.load())
+
+            pass(1)
+            assertEquals(0, wifi.open)
+            assertEquals(
+                GuestState.Failed(SPACE, GuestProblem.CONNECTION_LOST, admitted = true, canRetry = true),
+                session.state.value,
+            )
+        }
+
+    @Test
+    fun androidElevenReturnStillWaitsOneMinute() =
+        runTest {
+            joined(sdk = 30)
+            wifi.lose()
+            runCurrent()
+            pass(1_000)
+            assertEquals(60_000, wifi.last.timeoutMillis)
         }
 
     @Test

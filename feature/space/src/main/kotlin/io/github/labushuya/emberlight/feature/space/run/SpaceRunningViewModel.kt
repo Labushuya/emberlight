@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
 import io.github.labushuya.emberlight.feature.space.setup.SetupChecks
 import io.github.labushuya.emberlight.feature.space.setup.SetupEnvironment
 import io.github.labushuya.emberlight.share.network.HotspotFailure
@@ -364,11 +365,15 @@ class SpaceRunningViewModel
         }
 
         /**
-         * Die Ansicht ist wieder da, etwa aus der Einrichtung: Fehlt für den Hotspot nichts mehr, ist die Meldung dazu
-         * erledigt. Gestartet wird dadurch nichts.
+         * Die Ansicht ist wieder da, etwa aus der Einrichtung. [shownMissing] ist, was die Meldung beim Zeigen als fehlend
+         * nannte. Nur wenn das nicht leer war und jetzt nichts mehr fehlt, ist die Meldung erledigt. Andere Meldungen und
+         * Meldungen ohne fehlende Voraussetzung bleiben stehen. Gestartet wird dadurch nichts.
          */
-        fun recheckHotspotSetup(env: SetupEnvironment) {
-            if (SetupChecks.missingForHotspot(env).isNotEmpty()) return
+        fun recheckHotspotSetup(
+            env: SetupEnvironment,
+            shownMissing: Set<CheckKind>,
+        ) {
+            if (shownMissing.isEmpty() || SetupChecks.missingForHotspot(env).isNotEmpty()) return
             settled.value =
                 SettledPermission(SpaceServerService.hotspotFailure.value, SpaceServerService.runState.value)
         }

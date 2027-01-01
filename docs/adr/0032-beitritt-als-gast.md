@@ -58,3 +58,11 @@ Damit gilt, abweichend von Nummer 4:
   das weder WPA2, WPA3 noch der Übergang ist. Die gemessene Einladung (Gastgeber Android 14) trug den Übergang.
 - **Hinweistext:** nennt die Suchdauer, „Verbinden“, sobald das Netz erscheint, und die neue Suche im Android-Fenster,
   ohne die Beschriftung des Knopfes, die je Hersteller und Sprache abweicht.
+
+## Nachtrag 01.01.2027: Rückkehr auf Android 10 mit 120 s
+
+Das Android-Fenster zum Verbinden bleibt nach einem WLAN-Verlust offen, bis jemand tippt. Mit 60 s gab die App auf, während das Fenster noch auf einen Tipp wartete (Messung Note 20, `messungen/runde-13-3`: Netz nach rund 14 bis 18 s). Deshalb gilt ab Android 10 für die Rückkehr `wifiTimeoutMillis` (120 s wie beim Beitritt). Ab Android 11 bleibt `returnTimeoutMillis` (60 s). Nummer 5 gilt für Android 10 damit nicht mehr.
+
+Abhängigkeiten geprüft: Der Gastgeber zeigt einen Gast nach 30 s als abwesend, entfernt ihn aber nicht (`LiveAuthorizer.absent` färbt nur die Anzeige). Der Gast bleibt in der Wartezeit zugelassen und im Dienst. Teilstände eines Uploads verfallen erst nach 24 Stunden (`ChunkedUploads`), die Aufräumung löscht sie nicht nach Minuten. Der Gast-Dienst hat keine eigene 60-s-Grenze.
+
+Die Texte: Auf Android 10 sagt die Rückkehr, dass Android gleich ein Fenster zeigt und man dort den Space antippt. Nach einem Fehlschlag sagt sie, das Android-Fenster zu schließen, falls es noch offen ist, und dann „Erneut versuchen“ zu tippen. Ab Android 11 bleiben die Texte unverändert.

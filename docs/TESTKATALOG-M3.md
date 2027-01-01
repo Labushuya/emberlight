@@ -699,3 +699,28 @@ Zwei Handys mit dem Debug-Build, G = Gastgeber, A = Gast. Testdateien ohne priva
 - [ ] **R17.5 Berechtigung fehlt.** Handlung: Die Hotspot-Berechtigung entziehen, „Fortsetzen“. Erwartet: Die Meldung nennt nur die Berechtigung. „Einrichtung öffnen“, erteilen, zurück: Die Meldung ist weg, der Space läuft nicht, „Fortsetzen“ startet ihn.
 - [ ] **R17.6 Standort aus (bis Android 12).** Handlung: Wie R17.5 mit ausgeschaltetem Standort, auch über die Schnelleinstellungen statt über die Einrichtung einschalten. Erwartet: Die Meldung nennt nur den Standort und verschwindet nach der Rückkehr. Meldet Android hier etwas anderes als eine fehlende Berechtigung, den Wortlaut notieren.
 - [ ] **R17.7 [Entwickler] Prüfungen.** `SpaceRunnerTest`, `SpaceServerServiceTest`, `GuestSessionServerTest`, `AdmissionApiTest` (share:server), `SpaceRunningViewModelTest`, `HostFlowStateTest`, `HotspotSetupChecksTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 18 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R18.1 Erneut versuchen nach „Mit Standort senden“.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt, „Mit Standort senden“ wählen, dann die Verbindung mitten im Senden unterbrechen, bis der Eintrag scheitert, und „Erneut versuchen“ tippen. Erwartet: Die Datei wird mit Standort zu Ende gesendet, es folgt keine erneute Ablehnung wegen des Standorts. Bei G ist sie als „Standort enthalten“ markiert.
+- [ ] **R18.2 Zustimmung nur für den Eintrag.** Handlung: Wie R18.1, danach eine zweite Datei mit nicht entfernbarem Standort auswählen, außerdem dieselbe Datei erneut auswählen. Erwartet: Die zweite und die neue Auswahl verlangen erneut „Mit Standort senden“, nichts davon wird ohne Zustimmung gesendet.
+- [ ] **R18.3 Berechtigung fehlt, Rückkehr ohne fehlende Voraussetzung.** Handlung: Gastgeber mit Meldung „Der Hotspot braucht …“ (Berechtigung ist da), Zurück aus dem Space und wieder öffnen. Erwartet: Die Meldung bleibt stehen, bis sie gelesen oder der Hotspot neu gestartet wurde.
+- [ ] **R18.4 Berechtigung fehlt, nach der Einrichtung erteilt.** Handlung: Wie R17.5, „Einrichtung öffnen“, erteilen, zurück. Erwartet: Die Meldung ist weg, der Space startet nicht, „Fortsetzen“ startet ihn. Wiederholt R17.5 mit dem Stand nach diesem Paket.
+- [ ] **R18.5 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadSourceWireTest`, `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space), `SpaceRunningViewModelTest` (feature:space). Erwartet: Alle grün.
+- [x] **R18.6 [Entwickler] Einladung kann nicht erneuert werden.** `SpaceRunnerTest.aResumeThatCannotRenewTheInvitationBindsNothingAndCanBeTriedAgain` (Fortsetzen) und `aRestartAfterAFailedRenewalStaysPausedWithoutHotspotAndCanBeTriedAgain` (Hotspot-Neustart), share:server. Erwartet: Kein Server bindet mit der alten Einladung, kein Hotspot bleibt offen, der Space bleibt aktiv bzw. pausiert, ein zweiter Versuch gelingt.
+
+## Nachtrag Runde 19: Grenzen bei großen Dateien (01.01.2027)
+
+- [x] **R19.1 [Entwickler] Große Dateien bleiben bereinigbar, Grenzen sind gemessen.** `ScrubBudgetTest` (share:space, synthetische Dateien): HEIC mit 40 MB Kachel-Items, 20 MB Bild-Item und 21 MB Motion-Video; JPEG mit 20 MB Bilddaten und 15 MB COM; MP4 mit 1 h bei 60 fps und 2 h bei 240 fps. Erwartet: bereinigt. Gemessene Ablehnungen: JPEG-COM ab 17 MB, Samsung-SEF-Fremdblock 20 MB, MP4 mit über 1 Mio. Chunks, `free`-Box 9 MB. Begründung und Tabelle in ADR 0015, Nachtrag 01.01.2027.
+
+## Nachtrag Gerätetest Runde 20 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Android 14. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R20.1 Android-Fenster, Tipp nach 20 s.** Handlung: Gast ist drin, Upload läuft. WLAN-Verbindung zum Gastgeber unterbrechen, 20 s warten, im Android-Fenster das Netz des Space antippen. Erwartet: Gast ist ohne neue Zulassung wieder drin, der Upload läuft am selben Byte weiter, kein Eintrag „Fehler“.
+- [ ] **R20.2 Android-Fenster, Tipp nach 70–100 s.** Handlung: Wie R20.1, der Tipp erst nach 70 bis 100 s. Erwartet: Wie R20.1. Die App gibt vorher nicht auf.
+- [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
+- [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
+- [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.
