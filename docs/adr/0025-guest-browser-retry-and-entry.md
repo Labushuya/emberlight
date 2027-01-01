@@ -1,5 +1,7 @@
 # ADR 0025: Gäste ohne App, Wiederholen, Hinweise und Einstieg (Paket 4.7, AP 1 und 2)
 
+> **Ersetzt (30.12.2026):** Der Weg ohne App ist entfernt ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Status: angenommen mit diesem PR.
 
 ## Kontext

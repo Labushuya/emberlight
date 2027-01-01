@@ -95,6 +95,7 @@ data class MediaRow(
     val previewState: String? = null,
     val viewState: String? = null,
     val videoCodec: String? = null,
+    val originalName: String = "",
 )
 
 @Dao
@@ -115,7 +116,7 @@ interface MediaDao {
         """
         SELECT m.id AS id, m.mime AS mime, m.size_bytes AS sizeBytes, m.created_at AS createdAt,
                m.location_kept AS locationKept, p.display_name AS uploaderName, (p.revoked_at IS NOT NULL) AS uploaderRevoked, m.uploader_id AS uploaderId,
-               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec
+               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec, m.original_name AS originalName
         FROM media m LEFT JOIN participant p ON p.id = m.uploader_id
         WHERE m.space_id = :spaceId AND m.state = 'READY'
         ORDER BY m.created_at DESC, m.id DESC
@@ -131,7 +132,7 @@ interface MediaDao {
         """
         SELECT m.id AS id, m.mime AS mime, m.size_bytes AS sizeBytes, m.created_at AS createdAt,
                m.location_kept AS locationKept, p.display_name AS uploaderName, (p.revoked_at IS NOT NULL) AS uploaderRevoked, m.uploader_id AS uploaderId,
-               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec
+               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec, m.original_name AS originalName
         FROM media m LEFT JOIN participant p ON p.id = m.uploader_id
         WHERE m.space_id = :spaceId AND m.state = 'READY'
           AND (m.created_at < :afterCreatedAt OR (m.created_at = :afterCreatedAt AND m.id < :afterId))
@@ -151,7 +152,7 @@ interface MediaDao {
         """
         SELECT m.id AS id, m.mime AS mime, m.size_bytes AS sizeBytes, m.created_at AS createdAt,
                m.location_kept AS locationKept, p.display_name AS uploaderName, (p.revoked_at IS NOT NULL) AS uploaderRevoked, m.uploader_id AS uploaderId,
-               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec
+               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec, m.original_name AS originalName
         FROM media m LEFT JOIN participant p ON p.id = m.uploader_id
         WHERE m.space_id = :spaceId AND m.id = :id AND m.state = 'READY'
         """,
@@ -176,7 +177,7 @@ interface MediaDao {
         """
         SELECT m.id AS id, m.mime AS mime, m.size_bytes AS sizeBytes, m.created_at AS createdAt,
                m.location_kept AS locationKept, p.display_name AS uploaderName, (p.revoked_at IS NOT NULL) AS uploaderRevoked, m.uploader_id AS uploaderId,
-               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec
+               m.preview_state AS previewState, m.view_state AS viewState, m.video_codec AS videoCodec, m.original_name AS originalName
         FROM media m LEFT JOIN participant p ON p.id = m.uploader_id
         WHERE m.space_id = :spaceId AND m.state = 'READY'
         ORDER BY m.created_at DESC, m.id DESC

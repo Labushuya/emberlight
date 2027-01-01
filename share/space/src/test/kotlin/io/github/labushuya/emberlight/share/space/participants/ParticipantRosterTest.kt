@@ -5,6 +5,7 @@ import io.github.labushuya.emberlight.share.space.BytesSource
 import io.github.labushuya.emberlight.share.space.IngestResult
 import io.github.labushuya.emberlight.share.space.MediaFixtures
 import io.github.labushuya.emberlight.share.space.MediaId
+import io.github.labushuya.emberlight.share.space.ParticipantEntity
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
@@ -84,28 +85,29 @@ class ParticipantRosterTest {
         database.close()
     }
 
-    private fun joinedOrFail(outcome: JoinOutcome): JoinOutcome.Joined {
+    private fun joinedOrFail(outcome: JoinOutcome?): JoinOutcome.Joined {
         assertTrue("Erwartet Joined, war $outcome", outcome is JoinOutcome.Joined)
         return outcome as JoinOutcome.Joined
     }
 
     private fun invite(): String = runBlocking { vault.ensureInvite().secret }
 
+    /** Wie der Gastgeber: erst die Einladung prüfen, dann zulassen. `null`, wenn die Einladung nicht gilt. */
     private fun join(
         secret: String,
         name: String,
-    ): JoinOutcome = runBlocking { vault.join(secret, name) }
+    ): JoinOutcome? = runBlocking { if (vault.inviteMatches(secret)) vault.admit(name) else null }
 
     @Test
     fun joinWithoutAnInviteIsRefused() {
-        assertEquals(JoinOutcome.InviteInvalid, join(Secrets.generate(), "Anna"))
+        assertNull(join(Secrets.generate(), "Anna"))
     }
 
     @Test
     fun malformedAndWrongSecretsAreInviteInvalid() {
         invite()
-        assertEquals(JoinOutcome.InviteInvalid, join("", "Anna"))
-        assertEquals(JoinOutcome.InviteInvalid, join(Secrets.generate(), "Anna"))
+        assertNull(join("", "Anna"))
+        assertNull(join(Secrets.generate(), "Anna"))
     }
 
     @Test
@@ -135,9 +137,34 @@ class ParticipantRosterTest {
     fun nameIsUniqueCaseInsensitiveAndTheSuggestionIsFree() {
         val secret = invite()
         joinedOrFail(join(secret, "Anna"))
-        assertEquals(JoinOutcome.NameTaken("ANNA 2"), join(secret, "ANNA"))
-        joinedOrFail(join(secret, "Anna 2"))
-        assertEquals(JoinOutcome.NameTaken("anna 3"), join(secret, "anna"))
+        assertEquals("ANNA 2", joinedOrFail(join(secret, "ANNA")).displayName)
+        assertEquals("anna 3", joinedOrFail(join(secret, "anna")).displayName)
+    }
+
+    @Test
+    fun accessFromTheBrowserDaysNoLongerCountsButTheGuestStaysListed() {
+        // So schrieb v0.3.0 einen Browser-Gast: der Hash ohne Kennzeichen der App.
+        val oldToken = Secrets.generate()
+        val id = ParticipantId.generate()
+        runBlocking {
+            database.participants().insert(
+                ParticipantEntity(
+                    id = id.value,
+                    spaceId = space.value,
+                    displayName = "Alt",
+                    nameKey = "alt",
+                    role = Role.GUEST.name,
+                    tokenHash = Secrets.hashHex(oldToken),
+                    createdAt = 1L,
+                ),
+            )
+        }
+
+        assertTrue(runBlocking { vault.credentials() }.isEmpty())
+        // Nach einem Neustart (Fortsetzen) gilt dasselbe: der Browser-Gast bleibt ohne Zugang.
+        assertTrue(runBlocking { newVault().credentials() }.isEmpty())
+        assertEquals("Alt", runBlocking { vault.participant(id) }?.displayName)
+        assertEquals(RemoveOutcome.Removed, runBlocking { vault.removeParticipant(id, deleteUploads = false) })
     }
 
     @Test
@@ -147,7 +174,7 @@ class ParticipantRosterTest {
 
         val fresh = runBlocking { vault.rotateInvite() }
 
-        assertEquals(JoinOutcome.InviteInvalid, join(old, "Clara"))
+        assertNull(join(old, "Clara"))
         joinedOrFail(join(fresh, "Clara"))
         assertTrue(runBlocking { vault.credentials() }.any { it.participantId == first.participantId })
     }
@@ -172,7 +199,7 @@ class ParticipantRosterTest {
 
         assertTrue(renewed.renewed)
         assertFalse(renewed.secret == old)
-        assertEquals(JoinOutcome.InviteInvalid, join(old, "Dora"))
+        assertNull(join(old, "Dora"))
         joinedOrFail(join(renewed.secret, "Dora"))
     }
 
@@ -197,7 +224,7 @@ class ParticipantRosterTest {
 
         assertTrue(state.renewed)
         assertFalse(state.secret == other)
-        assertEquals(JoinOutcome.InviteInvalid, join(other, "Dora"))
+        assertNull(join(other, "Dora"))
     }
 
     @Test

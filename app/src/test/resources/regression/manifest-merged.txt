@@ -7,15 +7,19 @@ receiver androidx.profileinstaller.ProfileInstallReceiver exported=true
 receiver androidx.work.impl.background.systemalarm.RescheduleReceiver exported=false
 receiver androidx.work.impl.diagnostics.DiagnosticsReceiver exported=true
 receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=false
+receiver io.github.labushuya.emberlight.debugserver.DebugGuestReceiver exported=true
 receiver io.github.labushuya.emberlight.debugserver.DebugServerReceiver exported=true
 receiver io.github.labushuya.emberlight.feature.space.retention.RetentionReceiver exported=false
+service androidx.camera.core.impl.MetadataHolderService exported=false
 service androidx.room.MultiInstanceInvalidationService exported=false
 service androidx.work.impl.background.systemjob.SystemJobService exported=true
 service androidx.work.impl.foreground.SystemForegroundService exported=false
+service io.github.labushuya.emberlight.feature.space.guest.GuestService exported=false
 service io.github.labushuya.emberlight.share.server.SpaceServerService exported=false
 uses-permission android.permission.ACCESS_LOCAL_NETWORK
 uses-permission android.permission.ACCESS_NETWORK_STATE
 uses-permission android.permission.ACCESS_WIFI_STATE
+uses-permission android.permission.CAMERA
 uses-permission android.permission.CHANGE_NETWORK_STATE
 uses-permission android.permission.CHANGE_WIFI_STATE
 uses-permission android.permission.FOREGROUND_SERVICE

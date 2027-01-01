@@ -33,7 +33,7 @@ data class ParticipantSeed(
  * Einrichtung (ADR 0014, ein aktiver Space pro Serverlauf).
  *
  * Teilnehmer kommen aus der Datenbank (ADR 0018). [participants] ist nur für den Debug-Einstieg gedacht und wird vor dem
- * Start dort eingetragen. Der Gastgeber bekommt beim Start einen frischen Token, Gäste treten über die Einladung bei.
+ * Start dort eingetragen. Gäste treten über die Einladung bei und werden vom Gastgeber zugelassen.
  *
  * [startedAtMillis], [expiresAtMillis] und [persisted] gehören zum Betrieb (Paket 3.3). Der Debug-Einstieg setzt sie nicht.
  */
@@ -62,8 +62,6 @@ data class ServerSetup(
  */
 internal class SpaceRuntime private constructor(
     val access: SpaceAccess,
-    /** Statische Gäste-Dateien aus den App-Assets. */
-    val guestAssets: GuestAssets,
 ) {
     val spaceVault: SpaceVault get() = access.vault
 
@@ -71,7 +69,8 @@ internal class SpaceRuntime private constructor(
         /**
          * Öffnet den Space, registriert die Teilnehmer und stellt Gastgeber und Einladung bereit. Die Vault kommt aus
          * [SpaceVaults.shared]: Wiederaufnahme und Vorschau-Worker laufen dort einmal pro Prozess, nicht bei jedem Start
-         * (Paket 3.5c). Die Einladung bleibt über Pausen im selben Prozess gleich (ADR 0013, Netz).
+         * (Paket 3.5c). Beim Fortsetzen und beim Neustart des Hotspots erneuert der Betrieb die Einladung
+         * ([OpenedServer.renewInvite]).
          */
         suspend fun open(
             context: Context,
@@ -87,14 +86,11 @@ internal class SpaceRuntime private constructor(
                     seed.tokenSha256Hex,
                 )
             }
-            // Der Token des Gastgebers ist zufällig und nur im Speicher. In der Datenbank steht sein Hash (ADR 0018). Mit einem
-            // Gastgeber aus dem Debug-Einstieg gilt dessen Hash. Ein neuer Token würde den Test-Token des PCs ungültig machen.
-            val hostToken =
-                if (setup.participants.any { it.principal.role == Role.HOST }) {
-                    null
-                } else {
-                    Secrets.generate().also { vault.ensureHost(Secrets.hashHex(it)) }
-                }
+            // Der Gastgeber braucht einen Eintrag für seine Uploads aus der App. Über das Netz meldet er sich nicht an: Der Token
+            // zum gespeicherten Hash wird verworfen (ADR 0034). Den Gastgeber aus dem Debug-Einstieg lässt das unberührt.
+            if (setup.participants.none { it.principal.role == Role.HOST }) {
+                vault.ensureHost(Secrets.hashHex(Secrets.generate()))
+            }
             val invite = vault.ensureInvite()
             val access =
                 SpaceAccess(
@@ -106,11 +102,10 @@ internal class SpaceRuntime private constructor(
                     invite = invite.secret,
                     inviteRenewed = invite.renewed,
                     accentColor = SpaceAccentPalette.hexAt(setup.colorIndex),
-                    hostToken = hostToken,
                     endsAtMillis = setup.expiresAtMillis,
                     limits = setup.limits,
                 )
-            return SpaceRuntime(access, AssetGuestAssets(context.applicationContext.assets))
+            return SpaceRuntime(access)
         }
     }
 }

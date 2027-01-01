@@ -1,5 +1,7 @@
 # ADR 0012: Lokaler Server (Meilenstein 3, Paket 3.0)
 
+> **Teilweise ersetzt (30.12.2026):** CIO lauscht seit [ADR 0034](0034-nur-noch-die-app.md) nur noch auf `127.0.0.1`, davor steht die TLS-Front.
+
 Status: angenommen, 18.10.2026. Grundlage sind der Machbarkeits-Spike auf dem Branch `spike/m3-server` (PR #23, Draft) und die Gerätemessungen vom 18.10.2026. Die produktiven Teile stehen auf dem Branch `feature/m3-server-basis` (PR #25). Der Spike-Code bleibt auf seinem Branch und wird nicht gemergt. Nach dem Review vom 18.10.2026 sind die Änderungen in „Änderungen nach dem Review“ festgehalten.
 
 ## Kontext

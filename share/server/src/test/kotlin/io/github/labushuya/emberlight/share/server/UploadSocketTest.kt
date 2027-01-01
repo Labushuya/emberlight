@@ -32,10 +32,7 @@ import java.security.MessageDigest
  * roh an den Server, damit Content-Length, Chunked-Kodierung und Abbrüche real sind.
  */
 @RunWith(RobolectricTestRunner::class)
-open class UploadSocketTest {
-    /** Die Unterklasse unten fährt dieselben Fälle durch die TLS-Front (ADR 0029). */
-    protected open val tls: Boolean = false
-
+class UploadSocketTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -89,7 +86,7 @@ open class UploadSocketTest {
             routes = spaceRoutes(access, gates, UploadTuning(pollMillis = 1)),
             authorizer = authorizer,
             gates = gates,
-            tlsIdentity = testTls(tls),
+            tlsIdentity = testIdentity,
         )
     }
 
@@ -140,8 +137,12 @@ open class UploadSocketTest {
         assertEquals(0, storedFiles())
     }
 
+    /**
+     * `chunked` sendet der Client der App nie, die TLS-Front lehnt es ab (ADR 0013). Die Grenze für Körper ohne
+     * angekündigte Länge prüft `SpaceApiTest.uploadWithoutDeclaredLengthIsCutAtTheLimit`.
+     */
     @Test
-    fun chunkedUploadWithoutContentLengthIsCutAtTheLimit() {
+    fun chunkedUploadIsRefusedByTheTlsFrontAndStoresNothing() {
         val body = chunked(MediaFixtures.jpeg(3_000), chunk = 500)
 
         val response =
@@ -157,9 +158,8 @@ open class UploadSocketTest {
                 ),
             )
 
-        // Die Meldung nennt Status und Antwortanfang, damit ein Fehlschlag im CI erklärbar bleibt.
-        assertEquals("Status ${response.status}, Antwort: ${response.body.take(300)}", 413, response.status)
-        assertTrue(response.body.contains("payload_too_large"))
+        assertEquals("Status ${response.status}, Antwort: ${response.body.take(300)}", 400, response.status)
+        assertEquals("close", response.headers["connection"])
         assertEquals(0, storedFiles())
     }
 
@@ -337,7 +337,13 @@ open class UploadSocketTest {
         runBlocking { server.stop() }
         val gates = ServerGates()
         val tuning = UploadTuning(policy = TransferPolicy(idleNanos = TransferPolicy.seconds(1)), pollMillis = 50)
-        server = KtorLocalServer(routes = spaceRoutes(access, gates, tuning), authorizer = access.live, gates = gates)
+        server =
+            KtorLocalServer(
+                routes = spaceRoutes(access, gates, tuning),
+                authorizer = access.live,
+                gates = gates,
+                tlsIdentity = testIdentity,
+            )
         port = server.startForTest()
         val partial =
             RawHttp.request("POST", "/api/v1/media", headers("Content-Length" to "1000"), MediaFixtures.jpeg(300))
@@ -357,10 +363,4 @@ open class UploadSocketTest {
     /** Eine Antwort ist Pflicht. Fehlt sie, schlägt der Test mit klarer Meldung fehl statt mit einem Nullzeiger. */
     private fun answered(response: RawResponse?): RawResponse =
         checkNotNull(response) { "Keine Antwort vom Server erhalten." }
-}
-
-/** Dieselben Fälle über TLS: frühe Ablehnung, Abbruch und Grenzen müssen durch die Front hindurch gelten. */
-@RunWith(RobolectricTestRunner::class)
-class UploadTlsSocketTest : UploadSocketTest() {
-    override val tls: Boolean = true
 }

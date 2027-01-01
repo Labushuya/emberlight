@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -56,6 +57,44 @@ class PublishedReleaseUpgradeTest {
     /** rc.2 hat dasselbe Schema wie rc.1. Der eigene Fall hält fest, dass auch dieser Tag abgedeckt ist. */
     @Test
     fun updateFromVersion030Rc2KeepsEverything() = assertUpdateKeepsEverything(schemaVersion = 11)
+
+    /**
+     * rc.2 mit einem noch laufenden Space: Die neue Version hat dessen Einladung nicht mehr lesbar, weil der Schlüssel
+     * `emberlight.space.host.v1` fehlt. Die Einladung wird neu ausgestellt (ein gültiger QR-Code), die Medien bleiben.
+     */
+    @Test
+    fun aSpaceThatWasRunningInVersion030Rc2ResumesWithANewInviteAndKeepsItsMedia() {
+        val spacesDir = File(context.noBackupFilesDir, "spaces").apply { mkdirs() }
+        val databaseFile = File(spacesDir, "spaces.db")
+        val spaceDir = File(spacesDir, SPACE).apply { mkdirs() }
+        val content = "Foto eines laufenden Space aus rc.2".toByteArray()
+        val sha = sha256(content)
+        File(spaceDir, sha).writeBytes(content)
+        SQLiteDatabase.openOrCreateDatabase(databaseFile, null).use { db ->
+            createSchema(db, RC2_SCHEMA)
+            insertSamples(db, RC2_SCHEMA, sha, content.size)
+            // Ein laufender Space: aktiv, Ende in der Zukunft. Sonst würde der Start ihn als abgelaufen beenden.
+            db.execSQL("UPDATE space SET status = 'ACTIVE', ended_at = NULL, expires_at = $FAR_FUTURE_MS")
+            db.version = RC2_SCHEMA
+        }
+
+        val opened = SpacesDatabase.open(context, spacesDir).also { database = it }
+        val cipher = FakeInviteSecretCipher().apply { keyLost = true }
+        val vaults = SpaceVaults.create(opened, spacesDir, FakePreviewRenderer())
+        try {
+            runBlocking {
+                val vault = vaults.vaultOf(SpaceId(SPACE), cipher)
+                assertNotNull(vault)
+                val invite = vault!!.ensureInvite()
+                assertTrue(invite.renewed)
+                assertTrue(vault.inviteMatches(invite.secret))
+                assertNotNull("Medium ist nach dem Update nicht lesbar", vault.contentOf(MediaId(MEDIUM)))
+            }
+        } finally {
+            vaults.close()
+        }
+        assertArrayEquals(content, File(spaceDir, sha).readBytes())
+    }
 
     private fun assertUpdateKeepsEverything(schemaVersion: Int) {
         // Der Ort ist Teil des Vertrags mit bestehenden Installationen, deshalb steht er hier ausgeschrieben.
@@ -242,6 +281,8 @@ class PublishedReleaseUpgradeTest {
     private companion object {
         const val SPACE = "AAAAAAAAAAAAAAAAAAAAAA"
         const val MEDIUM = "BAAAAAAAAAAAAAAAAAAAAA"
+        const val RC2_SCHEMA = 11
+        const val FAR_FUTURE_MS = 4_102_444_800_000L
         const val HOST = "CAAAAAAAAAAAAAAAAAAAAA"
         const val GUEST = "DAAAAAAAAAAAAAAAAAAAAA"
     }

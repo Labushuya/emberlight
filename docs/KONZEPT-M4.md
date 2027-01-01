@@ -1,5 +1,7 @@
 # emberlight: Konzept Meilenstein 4 (Netz, Hotspot, Gast-Modus)
 
+> **Teilweise ersetzt (30.12.2026):** Aussagen zu Gästen im Browser gelten nach [ADR 0034](adr/0034-nur-noch-die-app.md) nicht mehr.
+
 > **Teilweise ersetzt (29.12.2026):** Alle Aussagen zum Modus „vorhandenes WLAN“ gelten nach [ADR 0028](adr/0028-nur-eigenes-netz.md) nicht mehr. Ein Space läuft nur im Netz, das das Handy des Gastgebers selbst anbietet. Der Text bleibt zur Nachvollziehbarkeit stehen.
 
 Stand: 25.10.2026, mit den Entscheidungen zu Profilumzug (Abschnitt 11) und Stufe 4 (Abschnitt 4), Messstand 28.12.2026 ([MESSUNG-M4.md](MESSUNG-M4.md)), Entscheidungen vom 28.12.2026 (Abschnitt 14). Dieses Dokument ist ein Konzept, kein Code. Grundlage sind die Nutzervorgaben und Entscheidungen vom 25.10.2026. Sie gelten als verbindlich und sind im Text mit **Vorgabe** gekennzeichnet.
@@ -227,6 +229,8 @@ Vorgabe, Schritte in dieser Reihenfolge:
 **Gemessen (26. bis 28.12.2026):** Abschnitt 9.2, Schritt 3, gelang zwischen Note 20 und Xperia je 10 von 10 Mal (Abschnitt 1, Nr. 16). Ein offenes Netzwahlfenster eines früheren Versuchs blockiert spätere Anfragen (Nr. 17). Die App braucht dafür einen Hinweis.
 
 **Verbesserung (Vorschlag):** Standort-Bereinigung bereits auf dem Gast-Handy, damit der Standort das Gerät nicht verlässt (Vorgabe, Verbesserung). Heute erfolgt die Bereinigung auf dem Server (belegt, ADR 0015).
+
+> **Stand 31.12.2026:** Umgesetzt. Der Gast entfernt den Standort vor dem Senden, der Gastgeber prüft erneut ([ADR 0015, Nachtrag „Bereinigung schon auf dem Gerät des Gastes“](adr/0015-entfernung-von-standortdaten.md)). Gerätetest offen.
 
 ## 10. Verschlüsselung
 

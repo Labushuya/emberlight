@@ -30,7 +30,6 @@ import java.net.Proxy
 import java.net.Socket
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.util.zip.CRC32
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
@@ -134,9 +133,9 @@ class TlsKeystoreProbeTest {
                 tlsIdentity = { identity },
                 tlsFailed = { frontFailure = it },
             )
-        val httpPort = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
+        val started = runCatching { runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) } }
         try {
-            val tlsPort = (server.state.value as ServerState.Running).tlsPort
+            val tlsPort = started.getOrNull()
             report("start", tlsPort != null, "error" to frontFailure?.toString())
             if (tlsPort == null) return
             val fingerprint = hostFingerprint(identity.certificate.publicKey)
@@ -207,35 +206,6 @@ class TlsKeystoreProbeTest {
                 val sha = hex(sink.digest.digest())
                 transfer("download", "tls", sha == expected, bytes, millis, memory)
                 report("checksum", sha == expected, "sha256" to sha, "expected" to expected)
-            }
-            step("httpDownload") {
-                val memory = PssPeak()
-                val sink = DigestSink(memory)
-                val started = System.nanoTime()
-                val answer = plain(httpPort, "GET", "/api/v1/media/$id/content", httpPort, token, sink = sink)
-                val millis = millisSince(started)
-                transfer("download", "http", hex(sink.digest.digest()) == expected, answer.bytes, millis, memory)
-            }
-            // Für den Vergleich beim Senden muss die Datei weg, sonst meldet der Server nur ein Duplikat.
-            step("delete") {
-                runBlocking {
-                    runtime.access.deleteMedia(
-                        guest,
-                        checkNotNull(
-                            runtime.spaceVault
-                                .list(null, 1)
-                                .items
-                                .first()
-                                .id,
-                        ),
-                    )
-                }
-            }
-            step("httpUpload") {
-                val memory = PssPeak()
-                val started = System.nanoTime()
-                plainUpload(httpPort, token, video, memory)
-                transfer("upload", "http", true, video.size, millisSince(started), memory)
             }
             step("deleteAgain") {
                 runBlocking {
@@ -316,97 +286,24 @@ class TlsKeystoreProbeTest {
 
     private class Answer(
         val status: Int,
-        val body: String,
-        val bytes: Long,
     )
 
-    /** Klartext-HTTP über einen Socket (Vergleichswert). Der Körper kommt aus [send], die Antwort geht nach [sink]. */
+    /** Klartext-HTTP über einen Socket, nur für die Probe am inneren Port. */
     private fun plain(
         port: Int,
         method: String,
         path: String,
         hostPort: Int,
         token: String,
-        contentType: String? = null,
-        length: Long = 0,
-        send: (OutputStream) -> Unit = {},
-        sink: OutputStream? = null,
     ): Answer =
         Socket("127.0.0.1", port).use { socket ->
             socket.soTimeout = TIMEOUT_MS
             val head = StringBuilder("$method $path HTTP/1.1\r\nHost: 127.0.0.1:$hostPort\r\nConnection: close\r\n")
-            head.append("Authorization: Bearer $token\r\n")
-            contentType?.let { head.append("Content-Type: $it\r\nContent-Length: $length\r\n") }
-            val out = socket.getOutputStream()
-            out.write(head.append("\r\n").toString().toByteArray())
-            send(out)
-            out.flush()
-            val input = socket.getInputStream().buffered()
-            val answerHead = StringBuilder()
-            while (!answerHead.endsWith("\r\n\r\n")) {
-                val next = input.read()
-                check(next >= 0) { "Keine Antwort." }
-                answerHead.append(next.toChar())
-            }
-            val status = answerHead.split(" ")[1].toInt()
-            if (sink == null) {
-                Answer(status, input.readBytes().decodeToString(), 0)
-            } else {
-                Answer(status, "", input.copyTo(sink, BUFFER))
-            }
+            head.append("Authorization: Bearer $token\r\n\r\n")
+            socket.getOutputStream().write(head.toString().toByteArray())
+            val answer = socket.getInputStream().readBytes().decodeToString()
+            Answer(answer.split(" ")[1].toInt())
         }
-
-    /** Upload in Stücken über HTTP, mit denselben Routen wie der Client. */
-    private fun plainUpload(
-        port: Int,
-        token: String,
-        video: ProbeVideo,
-        memory: PssPeak,
-    ) {
-        val json = "application/json"
-        val begin = """{"name":"probe.mp4","size":${video.size},"fingerprint":"00000002-00000002"}""".toByteArray()
-        val started =
-            plain(port, "POST", "/api/v1/uploads", port, token, json, begin.size.toLong(), { it.write(begin) })
-        val answer = JSONObject(started.body.substring(started.body.indexOf('{'), started.body.lastIndexOf('}') + 1))
-        val id = answer.getString("uploadId")
-        val chunk = answer.getLong("chunkSize")
-        val crc = CRC32()
-        val buffer = ByteArray(BUFFER)
-        video.open().use { input ->
-            var position = 0L
-            while (position < video.size) {
-                val length = minOf(chunk, video.size - position)
-                val path = "/api/v1/uploads/$id?offset=$position"
-                val stored =
-                    plain(port, "PUT", path, port, token, "application/octet-stream", length, { out ->
-                        var left = length
-                        while (left > 0) {
-                            val count = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
-                            check(count > 0)
-                            crc.update(buffer, 0, count)
-                            out.write(buffer, 0, count)
-                            left -= count
-                        }
-                    })
-                check(stored.status == 200) { "Stück abgewiesen: ${stored.status}" }
-                position += length
-                memory.sample()
-            }
-        }
-        val done = """{"crc32":"${crc.value.toString(16).padStart(8, '0')}","keepLocation":false}""".toByteArray()
-        val completed =
-            plain(
-                port,
-                "POST",
-                "/api/v1/uploads/$id/complete",
-                port,
-                token,
-                json,
-                done.size.toLong(),
-                { it.write(done) },
-            )
-        check(completed.status == 201) { "Abschluss abgewiesen: ${completed.status}" }
-    }
 
     /** Kein Geheimnis im Keystore der Probe: Sie tritt nicht über die Einladung bei. */
     private object PlainCipher : InviteSecretCipher {

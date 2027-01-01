@@ -62,7 +62,7 @@ class SpaceHostActionsTest {
         cipher = FakeInviteSecretCipher()
         vaults = SpaceVaults.create(database, spacesDir)
         vault = openVault(vaults)
-        actions = SpaceHostActions(vaults, cipher)
+        actions = SpaceHostActions(vaults, cipher, TestHostKeys)
         runBlocking {
             database.spaces().upsert(
                 SpaceEntity(
@@ -188,7 +188,7 @@ class SpaceHostActionsTest {
     @Test
     fun rotatingTheInviteReplacesTheOldCodeAndKeepsJoinedGuests() {
         val old = runBlocking { vault.ensureInvite().secret }
-        val joined = runBlocking { vault.join(old, "Ben") } as JoinOutcome.Joined
+        val joined = runBlocking { vault.admit("Ben") } as JoinOutcome.Joined
         val before = actions.changes().value
 
         val fresh = runBlocking { actions.rotateInvite(space) }
@@ -196,8 +196,8 @@ class SpaceHostActionsTest {
         assertFalse(fresh == old)
         assertEquals(before + 1, actions.changes().value)
         assertEquals(Secrets.hashHex(fresh), runBlocking { database.spaces().find(space.value) }?.inviteHash)
-        assertEquals(JoinOutcome.InviteInvalid, runBlocking { vault.join(old, "Clara") })
-        assertTrue(runBlocking { vault.join(fresh, "Clara") } is JoinOutcome.Joined)
+        assertFalse(runBlocking { vault.inviteMatches(old) })
+        assertTrue(runBlocking { vault.inviteMatches(fresh) })
         assertTrue(runBlocking { vault.credentials() }.any { it.participantId == joined.participantId })
     }
 
@@ -222,6 +222,26 @@ class SpaceHostActionsTest {
             io.github.labushuya.emberlight.share.space.DeleteOutcome.NotFound,
             runBlocking { actions.deleteMedia(space, MediaId.generate()) },
         )
+    }
+
+    @Test
+    fun aFileErrorWhileRemovingDoesNotReachTheCaller() {
+        // Ein nicht leerer Ordner an der Stelle der Mediendatei lässt das Löschen mit einer IOException scheitern.
+        listOf("a", "b").forEach { hashChar ->
+            val blocked = File(spacesDir, "${space.value}/${hashChar.repeat(64)}")
+            assertTrue(File(blocked, "rest").apply { parentFile?.mkdirs() }.createNewFile())
+        }
+
+        // Zwei verschiedene Medien: Das erste bleibt nach dem Fehlschlag als „wird gelöscht“ im Index.
+        val before = actions.changes().value
+        val media = runBlocking { actions.deleteMedia(space, MediaId.parse(otherUpload)!!) }
+        val removal = runBlocking { actions.removeGuest(space, guest, deleteUploads = true) }
+
+        assertEquals(io.github.labushuya.emberlight.share.space.DeleteOutcome.NotFound, media)
+        assertEquals(RemoveOutcome.NotFound, removal)
+        assertNull(runBlocking { vault.participant(guest) })
+        // Beide Fehlschläge laden die Ansicht des Gastgebers neu.
+        assertEquals(before + 2, actions.changes().value)
     }
 
     @Test

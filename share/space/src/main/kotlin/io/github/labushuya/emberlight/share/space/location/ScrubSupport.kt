@@ -40,6 +40,9 @@ internal object ScrubLimits {
     const val MAX_DEPTH = 8
     const val MAX_ENTRIES = 10_000
 
+    /** Blöcke eines GIF (Bilder und Erweiterungen). Lange Animationen haben zwei je Bild. */
+    const val MAX_GIF_BLOCKS = 100_000
+
     /**
      * Samples eines Metadaten-Tracks und Einträge der Sample-Tabellen (`stsz`, `stsc`, `stco`). Großzügiger als [MAX_ENTRIES],
      * weil ein langes Video viele Samples hat. Auch Videotracks dürfen so viele haben, sie werden aber nicht gelesen.
@@ -50,6 +53,16 @@ internal object ScrubLimits {
     const val MAX_PLANNED = 100_000
     const val MAX_READ = 16 * 1024 * 1024
     const val MAX_TEXT = 8 * 1024 * 1024
+
+    /**
+     * Größtes XMP-Paket und höchste Zahl an Tags und Attributen darin. Der Scanner hält sie im Speicher; darüber gilt
+     * die Datei als `structure`.
+     */
+    const val MAX_XMP = 4 * 1024 * 1024
+    const val MAX_XMP_NODES = 100_000
+
+    /** TIFF-Köpfe je Datei, die die strenge Gegenprobe liest. Echte Aufnahmen haben wenige. */
+    const val MAX_TIFF_HEADERS = 64
 }
 
 /**
@@ -75,7 +88,7 @@ internal interface ByteStore {
         bytes: ByteArray,
     )
 
-    /** Kürzt auf [newLength] Bytes. Speicherpuffer unterstützen das nicht. */
+    /** Kürzt auf [newLength] Bytes. Nicht jeder Speicher unterstützt das. */
     fun truncate(newLength: Long): Unit =
         throw UnsupportedOperationException("Kürzen ist für diesen Speicher nicht vorgesehen.")
 }
@@ -152,6 +165,11 @@ internal class MemoryStore(
         bytes.copyInto(data, offset.toInt())
     }
 
+    /** Ein Puffer behält seine Länge: Ein Anhang hinter dem Dateiende wird mit Nullen geleert. */
+    override fun truncate(newLength: Long) {
+        data.fill(0, newLength.toInt())
+    }
+
     fun bytes(): ByteArray = data
 }
 
@@ -178,6 +196,23 @@ internal class PlanStore(
     private var maxPlannedLength = 0L
     private var plannedBytes = 0L
     private var truncatedTo: Long? = null
+
+    /**
+     * `true`, wenn ein geplanter Schreibbereich oder das Kürzen einen der [ranges] (Start, Ende exklusiv) trifft. Damit
+     * prüft die Bereinigung, dass sie Bild- und Tondaten nicht verändert.
+     */
+    fun touches(ranges: List<Pair<Long, Long>>): Boolean {
+        val cut = truncatedTo
+        return ranges.any { (start, end) ->
+            end > start &&
+                (
+                    (cut != null && end > cut) ||
+                        byStart.subMap(start - maxPlannedLength, true, end, false).values.any { list ->
+                            list.any { it.offset + it.bytes.size > start }
+                        }
+                )
+        }
+    }
 
     /** `true`, wenn etwas zu schreiben oder zu kürzen ist. Ohne Änderung bleibt der Hash des Streams gültig. */
     val hasChanges: Boolean get() = planned.isNotEmpty() || truncatedTo != null
@@ -255,14 +290,17 @@ internal class ScrubPass private constructor(
     val store: ByteStore,
     val mutate: Boolean,
     private val state: State,
+    private val root: Boolean,
 ) {
-    constructor(store: ByteStore, mutate: Boolean) : this(store, mutate, State())
+    constructor(store: ByteStore, mutate: Boolean) : this(store, mutate, State(), root = true)
 
     private class State {
         val findings = sortedSetOf<String>()
         var writes = 0
         val counts = HashMap<String, Int>()
         val claimed = ArrayList<Pair<Long, Long>>()
+        val protected = ArrayList<Pair<Long, Long>>()
+        val tiffBudget = TiffBudget()
     }
 
     val findings: SortedSet<String> get() = state.findings
@@ -271,13 +309,33 @@ internal class ScrubPass private constructor(
     /** Bereiche, die ein Walker als eigene Bilder oder Container bereits verarbeitet hat (MPF-Zusatzbilder). */
     val claimed: MutableList<Pair<Long, Long>> get() = state.claimed
 
-    /** Sicht auf einen anderen Speicher mit gemeinsamen Zählern, Funden und Schreibvorgängen. */
-    fun view(other: ByteStore): ScrubPass = ScrubPass(other, mutate, state)
+    /** Gemeinsames Kontingent der TIFF-Köpfe dieses Durchlaufs. */
+    val tiffBudget: TiffBudget get() = state.tiffBudget
 
-    /** Zählt Einträge einer Art. Über [ScrubLimits.MAX_ENTRIES] gilt die Struktur als unsicher. */
-    fun count(kind: String) {
+    /** Bereiche der Datei mit Bild- oder Tondaten. Kein geplanter Schreibvorgang darf sie treffen. */
+    val protected: List<Pair<Long, Long>> get() = state.protected
+
+    /**
+     * Meldet [start, end) als Bild- oder Tondaten. Gilt nur im Durchlauf über die Datei selbst: In einer Sicht ([view])
+     * wären die Positionen andere.
+     */
+    fun protect(
+        start: Long,
+        end: Long,
+    ) {
+        if (root) state.protected.add(start to end)
+    }
+
+    /** Sicht auf einen anderen Speicher mit gemeinsamen Zählern, Funden und Schreibvorgängen. */
+    fun view(other: ByteStore): ScrubPass = ScrubPass(other, mutate, state, root = false)
+
+    /** Zählt Einträge einer Art. Über [max] gilt die Struktur als unsicher. */
+    fun count(
+        kind: String,
+        max: Int = ScrubLimits.MAX_ENTRIES,
+    ) {
         val next = (state.counts[kind] ?: 0) + 1
-        if (next > ScrubLimits.MAX_ENTRIES) bail(NotRemovableReason.STRUCTURE)
+        if (next > max) bail(NotRemovableReason.STRUCTURE)
         state.counts[kind] = next
     }
 
@@ -389,6 +447,139 @@ internal class ScrubPass private constructor(
 }
 
 /**
+ * Regex-Suche über Bytes (ISO 8859-1), ohne jedes Fenster in Text zu wandeln. Die Muster laufen nur an Stellen, an denen
+ * ein Treffer beginnen kann, und nur auf dem Ausschnitt, den ein Treffer dort höchstens braucht. Jede Alternative der
+ * übergebenen Muster muss so beginnen: Koordinaten nach ISO 6709 mit Vorzeichen, ein bis drei Ziffern, Punkt und
+ * Ziffer, Eigenschaften ohne Groß-/Kleinschreibung mit `lati`, `long`, `gpsp`, `gpsc`, `gpsa`, `gpst`, `gpsd` oder
+ * `exif`. Das Ergebnis gleicht `containsMatchIn` bzw. `findAll` über den ganzen Text.
+ *
+ * Der Ausschnitt ist auf Android entscheidend: `Matcher.region` wandelt dort bei jedem Aufruf die ganze Eingabe neu in
+ * einen String um (ADR 0015, Nachtrag Laufzeit).
+ */
+internal object LocationCandidates {
+    /**
+     * `true`, wenn in den ersten [length] Bytes ein Treffer von [coordinates] oder [property] liegt. Mit
+     * [needsDigitInGroup] zählt ein Treffer von [property] nur, wenn dessen erste Gruppe eine Ziffer enthält.
+     */
+    fun find(
+        bytes: ByteArray,
+        length: Int,
+        coordinates: Regex,
+        property: Regex,
+        needsDigitInGroup: Boolean,
+    ): Boolean {
+        val coordinate = coordinates.toPattern().matcher("")
+        val named = property.toPattern().matcher("")
+        // Wie `findAll`: Die Suche nach dem nächsten Treffer beginnt hinter dem letzten.
+        var namedFrom = 0
+        for (i in 0 until length - 3) {
+            val first = bytes[i].toInt()
+            if (first == '+'.code || first == '-'.code) {
+                val end = coordinateEnd(bytes, length, i)
+                if (end > 0 && coordinate.reset(text(bytes, i, end)).lookingAt()) return true
+                continue
+            }
+            if (i < namedFrom || !startsName(bytes, i)) continue
+            if (!named.reset(text(bytes, i, propertyEnd(bytes, length, i))).lookingAt()) continue
+            if (!needsDigitInGroup || (i + named.start(1) until i + named.end(1)).any { isDigit(bytes[it].toInt()) }) {
+                return true
+            }
+            namedFrom = i + named.end()
+        }
+        return false
+    }
+
+    private const val LOWER_CASE = 0x20
+
+    /** Längster Wert einer Eigenschaft (80 Zeichen) und das Zeichen danach. */
+    private const val VALUE_REACH = 81
+
+    /** Nach den Nachkommastellen der ersten Koordinate: Vorzeichen, drei Ziffern, Punkt, Ziffer. */
+    private const val SECOND_REACH = 6
+
+    private fun text(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+    ): String = String(bytes, start, end - start, Charsets.ISO_8859_1)
+
+    private fun isDigit(value: Int): Boolean = value >= '0'.code && value <= '9'.code
+
+    /**
+     * Ende des Ausschnitts für eine Koordinate bei [at] (Vorzeichen), oder `0`, wenn dort keine beginnen kann: Es fehlen
+     * ein bis drei Ziffern, der Punkt oder die Ziffer danach.
+     */
+    private fun coordinateEnd(
+        bytes: ByteArray,
+        length: Int,
+        at: Int,
+    ): Int {
+        var p = at + 1
+        while (p < length && p <= at + 3 && isDigit(bytes[p].toInt())) p++
+        if (p == at + 1 || p + 1 >= length || bytes[p] != '.'.code.toByte() || !isDigit(bytes[p + 1].toInt())) return 0
+        p++
+        while (p < length && isDigit(bytes[p].toInt())) p++
+        return minOf(length, p + SECOND_REACH)
+    }
+
+    /**
+     * Ende des Ausschnitts für eine Eigenschaft bei [at]: Name, Anführungszeichen, Leerraum, `=` oder `>`, Leerraum,
+     * Anführungszeichen, dann der Wert. Jeder Schritt überspringt mindestens so viel wie die Muster.
+     */
+    private fun propertyEnd(
+        bytes: ByteArray,
+        length: Int,
+        at: Int,
+    ): Int {
+        var p = at
+        while (p < length && isNameChar(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && isQuote(bytes[p].toInt())) p++
+        while (p < length && isSpace(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && (bytes[p] == '='.code.toByte() || bytes[p] == '>'.code.toByte())) p++
+        while (p < length && isSpace(bytes[p].toInt() and 0xFF)) p++
+        if (p < length && isQuote(bytes[p].toInt())) p++
+        return minOf(length, p + VALUE_REACH)
+    }
+
+    private fun isNameChar(value: Int): Boolean = (value or LOWER_CASE) in 'a'.code..'z'.code || value == ':'.code
+
+    private fun isQuote(value: Int): Boolean = value == '"'.code || value == '\''.code
+
+    /** Leerraum, wie `\s` ihn auf Android (ICU) oder der JVM höchstens kennt. */
+    private fun isSpace(value: Int): Boolean = value in 9..13 || value in 28..32 || value == 0x85 || value == 0xA0
+
+    /** Die ersten vier Zeichen eines Eigenschaftsnamens. */
+    private fun startsName(
+        bytes: ByteArray,
+        i: Int,
+    ): Boolean {
+        val first = bytes[i].toInt() or LOWER_CASE
+        if (first != 'l'.code && first != 'g'.code && first != 'e'.code) return false
+        val second = bytes[i + 1].toInt() or LOWER_CASE
+        val third = bytes[i + 2].toInt() or LOWER_CASE
+        val fourth = bytes[i + 3].toInt() or LOWER_CASE
+        return when (first) {
+            'l'.code -> {
+                (second == 'a'.code && third == 't'.code && fourth == 'i'.code) ||
+                    (second == 'o'.code && third == 'n'.code && fourth == 'g'.code)
+            }
+
+            'g'.code -> {
+                second == 'p'.code && third == 's'.code &&
+                    (
+                        fourth == 'p'.code || fourth == 'c'.code || fourth == 'a'.code || fourth == 't'.code ||
+                            fourth == 'd'.code
+                    )
+            }
+
+            else -> {
+                second == 'x'.code && third == 'i'.code && fourth == 'f'.code
+            }
+        }
+    }
+}
+
+/**
  * Textsuche nach Standort-Resten im Byte-Strom. Erkennt ISO-6709-Koordinaten und nicht geleerte GPS-Eigenschaften
  * (ADR 0015, Prüfung danach). Streamend, ohne den Bereich komplett zu laden.
  */
@@ -396,13 +587,50 @@ internal object LocationText {
     private const val WINDOW = 64 * 1024
     private const val OVERLAP = 256
     private val iso6709 = Regex("[+-]\\d{1,3}\\.\\d+[+-]\\d{1,3}\\.\\d+")
+
+    /** Ohne Groß-/Kleinschreibung: Hersteller schreiben `GpsLatitude`, `Latitude` oder auch `GpsLongtitude`. */
     private val gpsProperty =
-        Regex("(?:GPSLatitude|GPSLongitude|exif:GPS[A-Za-z]+)[\"']?\\s*(?:=\\s*[\"']|>)([^\"'<]{0,80})")
+        Regex(
+            "(?:latitude|longitude|longtitude|gpsposition|gpscoordinates|exif:GPS[A-Za-z]+)" +
+                "[\"']?\\s*(?:=\\s*[\"']|>)([^\"'<]{0,80})",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** Prüft einen Text. Ein GPS-Eigenschaft zählt nur, wenn ihr Wert eine Ziffer enthält. */
-    fun containsIn(text: String): Boolean =
-        iso6709.containsMatchIn(text) ||
-            gpsProperty.findAll(text).any { match -> match.groupValues[1].any { it.isDigit() } }
+    fun containsIn(text: String): Boolean {
+        val bytes = text.toByteArray(Charsets.ISO_8859_1)
+        return containsIn(bytes, bytes.size)
+    }
+
+    private fun containsIn(
+        bytes: ByteArray,
+        length: Int,
+    ): Boolean = LocationCandidates.find(bytes, length, iso6709, gpsProperty, needsDigitInGroup = true)
+
+    /**
+     * Stellen der Treffer im Bereich [start, end) als absolute Positionen, höchstens [max] plus einen (mehr heißt: zu
+     * viele). Die Muster sind dieselben wie in [containsIn].
+     */
+    fun hits(
+        store: ByteStore,
+        start: Long,
+        end: Long,
+        max: Int,
+    ): List<LongRange> {
+        val found = LinkedHashSet<LongRange>()
+        var pos = start
+        while (pos < end && found.size <= max) {
+            val count = minOf(WINDOW.toLong(), end - pos).toInt()
+            val text = store.read(pos, count).toString(Charsets.ISO_8859_1)
+            val named = gpsProperty.findAll(text).filter { match -> match.groupValues[1].any { it.isDigit() } }
+            for (match in (iso6709.findAll(text) + named).take(max + 1)) {
+                found.add(pos + match.range.first..pos + match.range.last)
+            }
+            if (pos + count >= end) break
+            pos += WINDOW - OVERLAP
+        }
+        return found.toList()
+    }
 
     /** Prüft den Bereich [start, end) des Speichers in Fenstern. */
     fun containsIn(
@@ -414,8 +642,7 @@ internal object LocationText {
         while (true) {
             val count = minOf(WINDOW.toLong(), end - pos).toInt()
             if (count <= 0) return false
-            val window = String(store.read(pos, count), Charsets.ISO_8859_1)
-            if (containsIn(window)) return true
+            if (containsIn(store.read(pos, count), count)) return true
             if (pos + count >= end) return false
             pos += WINDOW - OVERLAP
         }
@@ -430,14 +657,18 @@ internal object LocationText {
         digest: MessageDigest?,
     ): Boolean {
         var pos = 0L
-        var carry = ""
+        // Ein Puffer für alle Fenster: vorn die letzten Bytes des vorigen Fensters, dahinter das nächste Stück.
+        val window = ByteArray(OVERLAP + WINDOW)
+        var carried = 0
         while (pos < store.length) {
             val count = minOf(WINDOW.toLong(), store.length - pos).toInt()
             val bytes = store.read(pos, count)
             digest?.update(bytes)
-            val window = carry + String(bytes, Charsets.ISO_8859_1)
-            if (containsIn(window)) return true
-            carry = window.takeLast(OVERLAP)
+            bytes.copyInto(window, carried)
+            val length = carried + count
+            if (containsIn(window, length)) return true
+            carried = minOf(OVERLAP, length)
+            window.copyInto(window, 0, length - carried, length)
             pos += count
         }
         return false

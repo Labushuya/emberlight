@@ -71,6 +71,19 @@ class HostMediaStoreTest {
         database.close()
     }
 
+    @Test
+    fun anUnreadableSpaceStoreCountsAsMissingInsteadOfFailing() {
+        // Der Ordner des Space lässt sich nicht öffnen, wie bei einem Speicher, der gerade verschwindet.
+        File(spacesDir, space.value).writeText("kein Ordner")
+        val id = MediaId.generate()
+
+        runBlocking {
+            assertNull(store.previewFile(space, id))
+            assertNull(store.originalFile(space, id))
+            assertNull(store.detailFile(space, id, heic = false))
+        }
+    }
+
     /** Legt ein bereites Medium an und schreibt seine Datei in den Space-Speicher. */
     private fun medium(
         hash: Char,

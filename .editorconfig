@@ -12,3 +12,5 @@ indent_size = 4
 max_line_length = 120
 ktlint_code_style = ktlint_official
 ktlint_function_naming_ignore_when_annotated_with = Composable
+# Ersetzbare Uhr für Knöpfe, die erst kurz nach dem Erscheinen annehmen (ADR 0031, Nachtrag).
+compose_allowed_composition_locals = LocalTapClock

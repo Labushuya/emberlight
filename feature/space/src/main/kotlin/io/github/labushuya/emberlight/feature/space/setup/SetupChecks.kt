@@ -17,7 +17,9 @@ enum class CheckStatus {
     MET,
     OPEN,
     DENIED,
-    PERMANENTLY_DENIED,
+
+    /** Nicht erteilt, keine Begründung mehr: ob das System noch fragt, ist nicht zu unterscheiden. */
+    NOT_ALLOWED,
     CONFIRMED,
     NOT_CHECKABLE,
     INFO,
@@ -54,8 +56,11 @@ interface SetupEnvironment {
     val standbyRestricted: Boolean
     val oemConfirmed: Boolean
 
-    /** `true`, wenn die Berechtigung schon einmal angefragt wurde. Ohne diese Angabe ist „nicht gefragt“ und „dauerhaft abgelehnt“ nicht zu unterscheiden. */
-    fun wasAsked(permission: String): Boolean
+    /**
+     * `true`, wenn das System die Anfrage für diese Berechtigung schon mit „abgelehnt“ beantwortet hat.
+     * Der Start des Dialogs zählt nicht: ohne Antwort ist es „offen“, egal was [canAskAgain] sagt.
+     */
+    fun wasDenied(permission: String): Boolean
 
     /** `false`, wenn das Gerät keinen eigenen Hotspot öffnen kann. */
     val hotspotSupported: Boolean get() = true
@@ -122,6 +127,10 @@ object SetupChecks {
             add(SetupItem(CheckKind.CHARGER, CheckStatus.INFO, required = false))
         }
 
+    /** Was für den Hotspot fehlt: Berechtigung, bis API 32 auch der eingeschaltete Standort. Leer, wenn alles da ist. */
+    fun missingForHotspot(env: SetupEnvironment): Set<CheckKind> =
+        hotspotItems(env).filter { it.status != CheckStatus.MET }.map { it.kind }.toSet()
+
     private fun hotspotItems(env: SetupEnvironment): List<SetupItem> =
         buildList {
             val permission = SetupPermissions.hotspot(env.sdkInt).first()
@@ -161,7 +170,10 @@ object SetupChecks {
     private fun localNetwork(env: SetupEnvironment): CheckStatus =
         permission(env.localNetworkGranted, SetupPermissions.LOCAL_NETWORK, env)
 
-    /** Erteilt, offen, abgelehnt oder dauerhaft abgelehnt. Die letzten beiden unterscheidet `canAskAgain`. */
+    /**
+     * Erteilt, offen, abgelehnt oder nicht erlaubt. Abgelehnt nur mit Begründung (erneut fragbar),
+     * sonst nicht erlaubt ohne Begründung ([canAskAgain] false, siehe ADR 0017).
+     */
     private fun permission(
         granted: Boolean,
         permission: String,
@@ -169,10 +181,10 @@ object SetupChecks {
     ): CheckStatus =
         when {
             granted -> CheckStatus.MET
-            !env.wasAsked(permission) -> CheckStatus.OPEN
+            !env.wasDenied(permission) -> CheckStatus.OPEN
             env.canAskAgain(permission) -> CheckStatus.DENIED
-            else -> CheckStatus.PERMANENTLY_DENIED
+            else -> CheckStatus.NOT_ALLOWED
         }
 
-    private val OPEN_STATES = setOf(CheckStatus.OPEN, CheckStatus.DENIED, CheckStatus.PERMANENTLY_DENIED)
+    private val OPEN_STATES = setOf(CheckStatus.OPEN, CheckStatus.DENIED, CheckStatus.NOT_ALLOWED)
 }

@@ -22,9 +22,9 @@ class LocalOnlyBindingTest {
     fun listensOnTheConfiguredAddressOnly() {
         val others = otherLocalAddresses()
         assumeTrue("Keine zweite lokale Adresse zum Prüfen.", others.isNotEmpty())
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             assertTrue(connects(InetAddress.getByName("127.0.0.1"), port))
             others.forEach { assertFalse("Server auch auf $it erreichbar", connects(it, port)) }

@@ -1,6 +1,10 @@
 package io.github.labushuya.emberlight.share.client
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -25,6 +29,9 @@ private const val MAX_PORT = 65_535
 
 /** Obergrenze für JSON-Antworten. Der Gastgeber ist fremde Software auf der anderen Seite. */
 private const val MAX_JSON_BYTES = 1 shl 20
+
+/** Trägt die Anfragen aus [Transport.request]. Ein abgebrochener Aufrufer wartet nicht auf ihr blockierendes Ende. */
+private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 internal val json =
     Json {
@@ -66,7 +73,7 @@ internal class Transport(
 
     suspend inline fun <reified T> get(path: String): T =
         json.decodeFromString(
-            exchange(path, "GET") {
+            request(path, "GET") {
                 it.expect(200)
                 it.readJson()
             },
@@ -85,13 +92,81 @@ internal class Transport(
         vararg expected: Int,
     ): String {
         val bytes = json.encodeToString(body).toByteArray(Charsets.UTF_8)
-        return exchange(path, "POST") { connection ->
+        return request(path, "POST") { connection ->
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setFixedLengthStreamingMode(bytes.size)
             connection.sendBody { it.write(bytes) }
             connection.expect(*expected)
             if (connection.responseCode == 204) "" else connection.readJson()
+        }
+    }
+
+    private fun open(
+        path: String,
+        method: String,
+    ): HttpsURLConnection {
+        if (closed) throw IOException("Client geschlossen.")
+        val connection =
+            network.open(URL("https", host, port, path)) as? HttpsURLConnection
+                ?: throw IOException("Keine TLS-Verbindung.")
+        connection.sslSocketFactory = sockets
+        connection.hostnameVerifier = tls.hostnames
+        connection.instanceFollowRedirects = false
+        connection.useCaches = false
+        connection.connectTimeout = connectTimeoutMillis
+        connection.readTimeout = readTimeoutMillis
+        connection.requestMethod = method
+        // Fest statt der Kennung des Geräts: Der Gastgeber nimmt nur ASCII an (ADR 0013), und das Modell geht ihn nichts an.
+        connection.setRequestProperty("User-Agent", "emberlight")
+        token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        return connection
+    }
+
+    /**
+     * Ein Datenstrom ab [offset] für den Videoplayer, blockierend. Er zählt zu den laufenden Anfragen: [close] trennt ihn.
+     */
+    fun stream(
+        path: String,
+        offset: Long,
+    ): MediaStream {
+        val connection = open(path, "GET")
+        active.add(connection)
+        val release = {
+            active.remove(connection)
+            connection.disconnect()
+        }
+        var handedOut = false
+        try {
+            if (closed) throw IOException("Client geschlossen.")
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+            connection.expect(if (offset > 0) 206 else 200)
+            val length =
+                connection.getHeaderField("Content-Length")?.toLongOrNull()
+                    ?: throw IOException("Antwort ohne Länge.")
+            val stream = MediaStream(connection.inputStream, length, release)
+            handedOut = true
+            return stream
+        } finally {
+            if (!handedOut) release()
+        }
+    }
+
+    /**
+     * Wie [exchange], aber ein Abbruch kehrt sofort zurück: Trennen beendet nicht jede blockierende Anfrage, etwa
+     * während des Verbindens. Sie läuft dann für sich zu Ende. Nur für Anfragen, deren [block] nichts vom Aufrufer
+     * liest oder beschreibt, sonst griffe er nach dem Abbruch noch darauf zu.
+     */
+    suspend fun <T> request(
+        path: String,
+        method: String,
+        block: (HttpsURLConnection) -> T,
+    ): T {
+        val call = detached.async { exchange(path, method, block) }
+        try {
+            return call.await()
+        } finally {
+            call.cancel()
         }
     }
 
@@ -102,24 +177,14 @@ internal class Transport(
         block: (HttpsURLConnection) -> T,
     ): T =
         withContext(Dispatchers.IO) {
-            if (closed) throw IOException("Client geschlossen.")
-            val connection =
-                network.open(URL("https", host, port, path)) as? HttpsURLConnection
-                    ?: throw IOException("Keine TLS-Verbindung.")
-            connection.sslSocketFactory = sockets
-            connection.hostnameVerifier = tls.hostnames
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.connectTimeout = connectTimeoutMillis
-            connection.readTimeout = readTimeoutMillis
-            connection.requestMethod = method
-            token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            val connection = open(path, method)
             active.add(connection)
             val done = AtomicBoolean(false)
             try {
                 coroutineScope {
+                    // Sofort anlaufen: Ein Abbruch vor dem Start ließe den Block sonst aus, und nichts würde getrennt.
                     val watcher =
-                        launch(Dispatchers.IO) {
+                        launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) {
                             try {
                                 awaitCancellation()
                             } finally {
@@ -132,6 +197,12 @@ internal class Transport(
                     } catch (failure: IOException) {
                         // Nach einem Abbruch ist der Fehler die Folge des Trennens: als Abbruch melden.
                         ensureActive()
+                        throw failure
+                    } catch (failure: RuntimeException) {
+                        // Das JDK wirft beim Trennen aus einem anderen Thread auch NullPointerException statt
+                        // IOException (auf dem CI-Runner gemessen). Ungefangen beendete sie die Sitzung.
+                        ensureActive()
+                        if (closed) throw IOException("Client geschlossen.", failure)
                         throw failure
                     } finally {
                         watcher.cancel()

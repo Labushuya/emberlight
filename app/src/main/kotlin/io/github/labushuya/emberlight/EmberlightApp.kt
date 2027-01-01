@@ -60,9 +60,11 @@ import io.github.labushuya.emberlight.feature.gallery.galleryScreen
 import io.github.labushuya.emberlight.feature.gallery.navigateToGallery
 import io.github.labushuya.emberlight.feature.gallery.viewer.LocalViewerImageSources
 import io.github.labushuya.emberlight.feature.gallery.viewer.ViewerImageSourceContribution
+import io.github.labushuya.emberlight.feature.space.guest.GuestService
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceDetail
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceEdit
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceExport
+import io.github.labushuya.emberlight.feature.space.navigateToSpaceJoin
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceRunning
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceSetup
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceTemplate
@@ -221,6 +223,11 @@ private fun AppNavHost(navController: NavHostController) {
             onEdit = { id -> navController.navigateToSpaceEdit(id) },
             onTemplate = { id -> navController.navigateToSpaceTemplate(id) },
             onExport = { id -> navController.navigateToSpaceExport(id) },
+            onJoin = { navController.navigateToSpaceJoin() },
+            onJoinFinished = {
+                navController.popBackStack()
+                navController.navigateToSpacesList()
+            },
             onStart = { id -> navController.navigateToSpaceSetup(id, startMode = true) },
             onSetup = { id -> navController.navigateToSpaceSetup(id) },
             onOpenRunning = { id -> navController.navigateToSpaceRunning(id) },
@@ -242,6 +249,10 @@ private fun NavHostController.openLaunchRoute(
 
         SpaceServerService.ROUTE_OPEN_SPACE -> {
             navigateToSpaceRunning()
+        }
+
+        GuestService.ROUTE_OPEN_GUEST -> {
+            navigateToSpaceJoin()
         }
 
         else -> {

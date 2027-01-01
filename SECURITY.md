@@ -20,7 +20,7 @@ Unterstützt wird das jeweils neueste GitHub-Release (siehe [Releases](https://g
 
 emberlight ist bewusst klein gehalten: keine Konten, keine Cloud, kein Tracking, keine Abhängigkeit von Google Play Services. Sicherheitsrelevant sind vor allem:
 
-- **Lokaler Space-Server.** Er läuft nur, solange ein Space aktiv ist. Er soll nur über das lokale Netz erreichbar sein und Zugriffe nur mit Zugangsschlüssel zulassen (siehe [ADR 0013](docs/adr/0013-schutz-gegen-manipulation.md)).
+- **Lokaler Space-Server.** Er läuft nur, solange ein Space aktiv ist. Er soll nur im Hotspot des Gastgebers erreichbar sein, nur über TLS, und Zugriffe nur nach Zulassung mit Zugangsschlüssel erlauben (siehe [ADR 0013](docs/adr/0013-schutz-gegen-manipulation.md) und [ADR 0034](docs/adr/0034-nur-noch-die-app.md)).
 - **Trennung von Space und Galerie.** Medien eines Space liegen im app-internen Space-Speicher. Die persönliche Galerie ist für Server und Teilnehmer nicht erreichbar (siehe [KONZEPT](docs/KONZEPT.md)).
 - **Standortdaten.** Beim Teilen werden Standortangaben aus Fotos entfernt (siehe [ADR 0015](docs/adr/0015-entfernung-von-standortdaten.md)).
 

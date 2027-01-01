@@ -6,7 +6,7 @@ Was entschieden ist und warum, steht in [docs/KONZEPT.md](docs/KONZEPT.md). Lies
 ## Verbindliche Produktregeln
 
 - **Eigener Hotspot als einziger Weg.** Der Gastgeber (Host) öffnet mit emberlight einen eigenen Hotspot (`LocalOnlyHotspot`): kein vorhandenes WLAN, kein Hotspot aus den Systemeinstellungen, kein Wi-Fi Direct. Ohne Hotspot-Fähigkeit kann ein Handy kein Gastgeber sein.
-- **Gäste brauchen emberlight.** Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in der App. Gäste ohne App werden nicht unterstützt; der alte Stand liegt im Branch `archiv/gast-ohne-app`. Der verbliebene Browser-Code wird entfernt und bis dahin nicht weiterentwickelt.
+- **Gäste brauchen emberlight.** Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in der App. Gäste ohne App werden nicht unterstützt; der alte Stand liegt im Branch `archiv/gast-ohne-app`.
 - Ein Handy ist entweder Gastgeber oder Gast, nie beides gleichzeitig.
 - Herein kommen nur anwesende Personen, die der Gastgeber einzeln zulässt.
 - Private Medien gehen ausschließlich direkt zwischen den Beteiligten: kein öffentliches Netz, keine Cloud, kein fremder Server.
@@ -30,7 +30,6 @@ Was entschieden ist und warum, steht in [docs/KONZEPT.md](docs/KONZEPT.md). Lies
 - Bilder und Video-Vorschauen: Coil 3; Wiedergabe: Media3/ExoPlayer
 - Eingebetteter Server: Ktor Server (CIO)
 - QR-Codes erzeugen und scannen: ZXing (core) plus CameraX
-- Gäste-Webseite: statisch, im App-Assets-Ordner, ohne Build-Kette im Browser; schlank, responsiv, Deutsch und Englisch
 
 ## Struktur
 
@@ -39,13 +38,13 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
 - `app`: Einstieg, Navigation, Theme
 - `core:*`: z. B. `core:media` (MediaStore-Zugriff), `core:design`, `core:data`
 - `feature:gallery`, `feature:space`
-- `share:server` (Ktor, Gäste-Web), `share:network` (LocalOnlyHotspot, NSD/mDNS)
+- `share:server` (Ktor hinter der TLS-Front), `share:client` (Client der Gast-App), `share:network` (LocalOnlyHotspot, NSD/mDNS)
 
 ## Release und Versionen
 
 - SemVer. Version kommt aus dem Git-Tag `vX.Y.Z` oder `vX.Y.Z-(alpha|beta|rc).N`. `versionName` ist die Version ohne `v`, `versionCode = (X*10000 + Y*100 + Z)*100 + Stufe` (ADR 0004, Nachtrag).
 - Conventional Commits (`feat:`, `fix:`, `chore:` …), damit Release-Notes daraus entstehen können.
-- `.github/workflows/ci.yml`: bei Push und PR auf main. Zwei Jobs plus Gate: „Tests und Lint“ (`./gradlew check koverXmlReport`: Lint, Tests, Screenshots, Coverage, Isolationsprüfungen, `browserTest`) und „APK bauen“ (`assembleDebug`, `assembleRelease`) laufen parallel. Der Job „Build, Lint und Tests“ wartet auf beide und ist der Pflicht-Check für main (Name unverändert, Branch-Schutz). Caches: Gradle über `setup-gradle` je Job, Robolectric-Systemabbilder über `actions/cache` (Schlüssel aus Robolectric-Version und Test-SDK), Werkzeuge für Gegenprobe und Browser-Tests nur im Test-Job. Limits: Tests 60 min, APK 45 min, Gate 5 min. Kalte Läufe ohne Build-Cache: Dispatch mit Input `ohne_build_cache=true` (`gh workflow run ci.yml --ref <branch> -f ohne_build_cache=true`) setzt `--no-build-cache` für alle Gradle-Aufrufe; zusätzlich läuft wöchentlich (`schedule`, sonntags 02:17 UTC) ein Lauf auf main ohne Build-Cache. Caches werden dafür nie gelöscht.
+- `.github/workflows/ci.yml`: bei Push und PR auf main. Zwei Jobs plus Gate: „Tests und Lint“ (`./gradlew check koverXmlReport`: Lint, Tests, Screenshots, Coverage, Isolationsprüfungen) und „APK bauen“ (`assembleDebug`, `assembleRelease`) laufen parallel. Der Job „Build, Lint und Tests“ wartet auf beide und ist der Pflicht-Check für main (Name unverändert, Branch-Schutz). Caches: Gradle über `setup-gradle` je Job, Robolectric-Systemabbilder über `actions/cache` (Schlüssel aus Robolectric-Version und Test-SDK), Werkzeuge für die Gegenprobe nur im Test-Job. Limits: Tests 60 min, APK 45 min, Gate 5 min. Kalte Läufe ohne Build-Cache: Dispatch mit Input `ohne_build_cache=true` (`gh workflow run ci.yml --ref <branch> -f ohne_build_cache=true`) setzt `--no-build-cache` für alle Gradle-Aufrufe; zusätzlich läuft wöchentlich (`schedule`, sonntags 02:17 UTC) ein Lauf auf main ohne Build-Cache. Caches werden dafür nie gelöscht.
 - `.github/workflows/release.yml`: bei Tag `vX.Y.Z` oder Vorab-Tag signierte Release-APK bauen, als `emberlight-vX.Y.Z.apk` benennen, SHA-256 berechnen, GitHub-Release mit APK, `.sha256`-Datei und Prüfsumme in den Notes anlegen. Vorerst in diesem Repo, später im öffentlichen `emberlight-releases`.
 - Signierung über Repository-Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Keystore niemals committen. Fehlen die Secrets, bricht der Release-Job mit klarer Meldung ab.
 - Probelauf per Dispatch (`workflow_dispatch`, Version eingeben): baut, signiert und prüft, legt aber kein Release und keinen Tag an. Zertifikats-Pinning über die Repository-Variable `RELEASE_CERT_SHA256`. Anleitung: [docs/RELEASE.md](docs/RELEASE.md).
@@ -72,7 +71,6 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
 - Paket-PRs werden bei grüner CI gemergt (Freigabe der Nutzerin bzw. des Nutzers vom 21.10.2026).
 - Endtest durch die Nutzerin bzw. den Nutzer beim Vorab-Release (Testkatalog in `docs/TESTKATALOG-M3.md`).
 - Gerätetests durch Agenten, wenn das Gerät angeschlossen ist.
-- Chrome bzw. Edge für Browser-Tests nur headless starten (`--headless=new`), auch nicht `--version` ohne Headless-Flags.
 - Gradle-Temp für Agenten einheitlich `C:/Users/Christopher/AppData/Local/Temp/emberlight-work/gradle-tmp` (`GRADLE_OPTS=-Djava.io.tmpdir=…`), vermeidet viele Daemons.
 
 ## Meilensteine

@@ -29,7 +29,7 @@ const val SERVER_API_VERSION = 1
 /**
  * Ktor-Implementierung von [LocalServer] mit der CIO-Engine (ADR 0012, ADR 0013).
  *
- * Bindet an die Adresse der WLAN-Schnittstelle aus [ServerConfig.subnet], nie an `0.0.0.0`. Die Zugriffskette
+ * Der Server ist an der Adresse der WLAN-Schnittstelle aus [ServerConfig.subnet] erreichbar, nie an `0.0.0.0`. Die Zugriffskette
  * (Protokoll, Host, Netz, Authorization, Parallelität) läuft vor jedem Plugin und jeder Route, auch vor `/health` und
  * unbekannten Pfaden. Die übergebenen [routes] liegen hinter dieser Kette.
  *
@@ -40,9 +40,9 @@ const val SERVER_API_VERSION = 1
  * [requestLog] erhält Eingang und Abschluss jeder Anfrage. Der Eintrag nennt das Route-Template, nie den rohen Pfad, und
  * nie Header oder Tokens (ADR 0013, Logging).
  *
- * Mit [tlsIdentity] läuft zusätzlich die TLS-Front (ADR 0029) an derselben Adresse, mit eigenem Port. Sie braucht einen
- * zweiten Connector auf dem Loopback, der nur ihre eigenen Verbindungen bedient. Scheitert die Front (kein Schlüssel,
- * kein TLS 1.3), läuft der Server wie bisher ohne sie.
+ * An der Hotspot-Adresse lauscht ausschließlich die TLS-Front (ADR 0029), mit dem Schlüssel aus [tlsIdentity]. CIO
+ * selbst hört nur auf dem Loopback und bedient dort nur die Verbindungen der Front. Scheitert die Front (kein Schlüssel,
+ * kein TLS 1.3, Port belegt), startet der Server nicht.
  */
 class KtorLocalServer(
     private val routes: Route.() -> Unit,
@@ -52,8 +52,7 @@ class KtorLocalServer(
     private val closure: SpaceClosure = SpaceClosure.Open,
     private val joinLimiter: JoinLimiter = JoinLimiter(),
     private val drainMaxBytes: Long = DRAIN_MAX_BYTES,
-    private val signedMedia: SignedMediaAuthorizer? = null,
-    private val tlsIdentity: (() -> TlsIdentity)? = null,
+    private val tlsIdentity: () -> TlsIdentity,
     private val tlsFailed: (Exception) -> Unit = {},
     /** Läuft bei jedem Stopp, auch bei einer Pause. Offene Beitrittsanfragen verfallen damit (ADR 0031). */
     private val onStop: () -> Unit = {},
@@ -62,18 +61,19 @@ class KtorLocalServer(
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Stopped)
     private var running: EmbeddedServer<*, *>? = null
 
-    /** Für Tests: die laufende Front und der innere Port hinter ihr. */
+    /** Für Tests: die laufende Front, der innere Port hinter ihr und was CIO selbst bindet. */
     internal var front: TlsFront? = null
         private set
     internal var innerPort: Int? = null
         private set
+    internal var innerHosts: List<String> = emptyList()
+        private set
 
-    /** Ports und Front des laufenden Servers. Erst nach dem Start gesetzt. */
+    /** Front und innerer Port des laufenden Servers. Erst nach dem Start gesetzt. */
     private class Endpoints(
-        val httpHost: String,
-        val innerPort: Int?,
-        val tlsHost: String?,
-        val front: TlsFront?,
+        val innerPort: Int,
+        val host: String,
+        val front: TlsFront,
     )
 
     override val state: StateFlow<ServerState> = mutableState.asStateFlow()
@@ -94,7 +94,6 @@ class KtorLocalServer(
                     closure = closure,
                     joinLimiter = joinLimiter,
                     drainMaxBytes = drainMaxBytes,
-                    signedMedia = signedMedia,
                 )
             val server =
                 embeddedServer(
@@ -103,48 +102,35 @@ class KtorLocalServer(
                     configure = {
                         connectionIdleTimeoutSeconds = IDLE_TIMEOUT_SECONDS
                         connector {
-                            host = config.subnet.address
-                            port = config.port
-                        }
-                        if (identity != null) {
-                            connector {
-                                host = TlsFront.LOOPBACK
-                                port = 0
-                            }
+                            host = TlsFront.LOOPBACK
+                            port = 0
                         }
                     },
                 ) {
                     installEmberlightModule(env, routes)
                 }
-            val ports =
-                try {
-                    server.startSuspend(wait = false)
-                    server.engine.resolvedConnectors().map { it.port }
-                } catch (failure: Throwable) {
-                    // Auch nach einem Abbruch muss der Port frei werden. Der Abbruch wird danach weitergereicht.
-                    withContext(NonCancellable) {
-                        server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
-                    }
-                    throw failure
+            val inner: Int
+            val tls: TlsFront
+            try {
+                server.startSuspend(wait = false)
+                val bound = server.engine.resolvedConnectors()
+                innerHosts = bound.map { it.host }
+                inner = bound.single().port
+                tls = openFront(identity, config, inner)
+            } catch (failure: Throwable) {
+                // Auch nach einem Abbruch muss der Port frei werden. Der Abbruch wird danach weitergereicht.
+                withContext(NonCancellable) {
+                    server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
                 }
-            // Die Reihenfolge ist die der Connectoren: erst die Adresse des Netzes, dann der Loopback.
-            val port = ports[0]
-            val innerPort = ports.getOrNull(1)
-            val tls = if (identity != null && innerPort != null) openFront(identity, config, innerPort) else null
+                throw failure
+            }
             // Erst jetzt stehen die Ports fest. Davor ist jede Anfrage mit 403 abgewiesen.
-            endpoints.set(
-                Endpoints(
-                    httpHost = "${config.subnet.address}:$port",
-                    innerPort = innerPort,
-                    tlsHost = tls?.let { "${config.subnet.address}:${it.port}" },
-                    front = tls,
-                ),
-            )
+            endpoints.set(Endpoints(inner, "${config.subnet.address}:${tls.port}", tls))
             running = server
             front = tls
-            this.innerPort = innerPort
-            mutableState.value = ServerState.Running(port, tls?.port)
-            port
+            innerPort = inner
+            mutableState.value = ServerState.Running(tls.port)
+            tls.port
         }
 
     override suspend fun stop() {
@@ -160,40 +146,38 @@ class KtorLocalServer(
         }
     }
 
-    /** Lädt Schlüssel und Zertifikat. Ein Fehler kostet nur die TLS-Front, nie den Space. */
-    private suspend fun loadIdentity(): TlsIdentity? {
-        val provider = tlsIdentity ?: return null
-        return try {
-            withContext(Dispatchers.IO) { provider() }
+    /** Lädt Schlüssel und Zertifikat. Ohne sie gibt es keinen Server. */
+    private suspend fun loadIdentity(): TlsIdentity =
+        try {
+            withContext(Dispatchers.IO) { tlsIdentity() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             tlsFailed(failure)
-            null
+            throw failure
         }
-    }
 
     private fun openFront(
         identity: TlsIdentity,
         config: ServerConfig,
         innerPort: Int,
-    ): TlsFront? =
+    ): TlsFront =
         try {
             TlsFront(
                 identity = identity,
                 bindAddress = InetAddress.getByName(config.subnet.address),
-                port = 0,
+                port = config.port,
                 innerPort = innerPort,
                 senderAllowed = { remote -> config.subnet.contains(remote) },
             )
         } catch (failure: Exception) {
             tlsFailed(failure)
-            null
+            throw failure
         }
 
     /**
-     * Über den inneren Port kommt nur durch, wessen Verbindung die Front selbst aufgebaut hat: Quelle ist genau
-     * `127.0.0.1` (andere Loopback-Adressen könnten denselben Quellport nutzen) und der Quellport ist eingetragen.
+     * Durch kommt nur, wessen Verbindung die Front selbst aufgebaut hat: Quelle ist genau `127.0.0.1` (andere
+     * Loopback-Adressen könnten denselben Quellport nutzen) und der Quellport ist eingetragen.
      */
     private fun arrivalOf(
         call: ApplicationCall,
@@ -201,12 +185,9 @@ class KtorLocalServer(
     ): Arrival? {
         if (endpoints == null) return null
         val origin = call.request.origin
-        if (endpoints.innerPort == null || origin.localPort != endpoints.innerPort) {
-            return Arrival(endpoints.httpHost, origin.remoteAddress)
-        }
-        if (origin.remoteAddress != TlsFront.LOOPBACK) return null
-        val sender = endpoints.front?.senderOf(origin.remotePort) ?: return null
-        return Arrival(checkNotNull(endpoints.tlsHost), sender, viaTls = true)
+        if (origin.localPort != endpoints.innerPort || origin.remoteAddress != TlsFront.LOOPBACK) return null
+        val sender = endpoints.front.senderOf(origin.remotePort) ?: return null
+        return Arrival(endpoints.host, sender)
     }
 
     companion object {

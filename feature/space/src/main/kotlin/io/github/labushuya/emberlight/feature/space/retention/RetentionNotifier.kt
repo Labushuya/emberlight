@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.share.server.SpaceServerService
+import io.github.labushuya.emberlight.share.server.neutralOnLockScreen
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.retention.RetentionReminder
 import io.github.labushuya.emberlight.share.space.retention.RetentionReminderKind
@@ -75,6 +76,7 @@ class RetentionNotifier
                     .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true)
+                    .neutralOnLockScreen(context, CHANNEL_ID, android.R.drawable.stat_sys_warning)
             activityIntent(RetentionRoutes.open(id.value), requestFor(RetentionRoutes.open(id.value)))?.let {
                 builder.setContentIntent(it)
             }

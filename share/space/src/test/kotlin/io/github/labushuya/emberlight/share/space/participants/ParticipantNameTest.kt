@@ -115,4 +115,26 @@ class ParticipantNameTest {
         assertTrue("Erwartet gültig: $raw, war $result", result is Result.Valid)
         assertEquals(expected, (result as Result.Valid).display)
     }
+
+    @Test
+    fun hostNamesAreNeverAvailableToGuests() {
+        listOf("Gastgeber", "gastgeber", " GASTGEBER ", "Host", "hOsT", "Ｈｏｓｔ", "Ho\u034Fst", "Gast\uFE0Fgeber")
+            .forEach { assertTrue("angenommen: $it", ParticipantName.normalize(it) is Result.Invalid) }
+        assertValid("Hostess", "Hostess")
+    }
+
+    @Test
+    fun invisibleCharactersAreRemovedSoLookalikesCollide() {
+        val invisible = listOf(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180D, 0x180F, 0x3164, 0xFFA0)
+        (invisible + (0xFE00..0xFE0F) + listOf(0xE0100, 0xE01EF)).forEach { cp ->
+            val mark = String(Character.toChars(cp))
+            assertValid("Anna", "An${mark}na$mark")
+            assertTrue("U+%04X allein".format(cp), ParticipantName.normalize(mark) is Result.Invalid)
+        }
+    }
+
+    @Test
+    fun keycapDigitsStayUsableWithoutTheVariationSelector() {
+        assertValid("1\u20E3", "1\uFE0F\u20E3")
+    }
 }

@@ -4,12 +4,14 @@ Stand: 27.12.2026 (Vorab-Release `v0.3.0-rc.2`, Vorgänger `v0.3.0-rc.1`). Diese
 
 ## Endtest in Kürze
 
+> **Stand 30.12.2026 ([ADR 0034](adr/0034-nur-noch-die-app.md)):** Gäste ohne App gibt es nicht mehr. Die Liste unten beschreibt `v0.3.0-rc.2`. Für den Quellstand gelten die Abschnitte 21 bis 24; wo ältere Schritte außerhalb davon „im Browser“ sagen, ist die Gast-App gemeint oder der Schritt entfällt.
+
 Vorab-Version `v0.3.0-rc.2`, Testversion für die Gastgeber-Seite. **`v0.3.0-rc.1` nicht mehr verwenden**, ein Update auf rc.2 wird empfohlen. **`v0.3.0-alpha.1` nicht mehr verwenden**: Dort blieb bei manchen Kamera-Fotos (z. B. Honor, zweiter Exif-Block APP10) der Standort erhalten. Die Reihenfolge ist nach Priorität geordnet. „**neu seit rc.1**“ kennzeichnet, was in `v0.3.0-rc.2` gegenüber `v0.3.0-rc.1` neu oder geändert ist. „**neu seit alpha.2**“ bezieht sich auf den Stand vor rc.1. Ohne Kennzeichen: unverändert gegenüber rc.1.
 
-1. **Standort, zuerst** (unverändert): Ein eigenes Foto der Honor-Kamera mit Standort über den Browser hochladen (9.7). Die Kopie in einer Foto-App auf Standort prüfen: kein Standort.
+1. **Standort, zuerst** (unverändert): Ein eigenes Foto der Honor-Kamera mit Standort über die Gast-App hochladen (9.7). Die Kopie in einer Foto-App auf Standort prüfen: kein Standort.
 2. **Fortsetzen mit neuer Adresse** (neu seit rc.1, Ausnahme zur Entwicklerregel wie 10.40): Den festen Port während einer Pause durch einen anderen Prozess belegen lassen (Entwicklerweg), dann WLAN wieder an. Erwartet: Der Space läuft weiter, der Hinweis „Neue Adresse. Gäste brauchen den neuen QR-Code.“ steht im Space, der QR-Code zeigt die neue Adresse (4.13a).
 3. **Gäste im Browser nach dem Ktor-Update** (neu seit rc.1): Ein Gast öffnet den Link, gibt einen gültigen Namen ein, lädt ein Foto hoch und sieht die Medienliste (5.16, 7.1, 6.1).
-4. **Standort in MP4, HEIC und PNG** (neu seit alpha.2): Eigene Dateien über den Browser hochladen: Video mit GoPro-Spur (9.9), Video mit DJI- oder camm-Spur (9.10), HEIC mit Zusatzbild (9.11), PNG mit komprimiertem Textfeld (9.12). Erwartet: Die Dateien öffnen sich, der Standort ist entfernt.
+4. **Standort in MP4, HEIC und PNG** (neu seit alpha.2): Eigene Dateien über die Gast-App hochladen: Video mit GoPro-Spur (9.9), Video mit DJI- oder camm-Spur (9.10), HEIC mit Zusatzbild (9.11), PNG mit komprimiertem Textfeld (9.12). Erwartet: Die Dateien öffnen sich, der Standort ist entfernt.
 5. **Standort in der Gastgeber-App** (unverändert): Die Kopie im Detail ansehen, ohne Markierung „Standort enthalten“ (8.12, 9.6).
 6. **Faltdisplay: „Space starten“** (neu seit alpha.2): Aufgeklapptes Gerät, Detail eines Entwurfs, „Space starten“ reagiert sofort (4.28).
 7. **Start innerhalb des Nachlaufs und Abbrechen** (neu seit alpha.2): Neuer Start innerhalb von 60 Sekunden zeigt „Start abbrechen“ statt „Space beenden“ (4.27). Wartenden Start abbrechen, auf dem Telefon und auf dem Faltdisplay: „Start abgebrochen.“, der Space ist wieder Entwurf (4.29).
@@ -131,117 +133,37 @@ Quellen: die Testkataloge aus den PR-Beschreibungen von #30 (Paket 3.2), #32 (Pa
 - [ ] **4.19 [Entwickler] Ablauf.** Handlung: Frist (10 Minuten im Testlauf) abwarten, danach eine Gast-Anfrage per curl. Erwartet: Antwort `410` mit `space_closed`, der Status ist „Beendet“. *(seit 3.3, PR #32 Punkt 11, Entwickler-Prüfung)*
 - [ ] **4.20 Uhr vorstellen.** Handlung: Bei laufendem Space die Systemuhr um eine Stunde vorstellen. Erwartet: Der Space endet früher, sofort bzw. vor seiner Frist. Es gilt das frühere Ergebnis aus Wand-Uhr-Frist und gemessener Laufzeit. *(seit 3.3, PR #32 Punkt 12, korrigiert)*
 - [ ] **4.21 Uhr zurückstellen.** Handlung: Bei laufendem Space die Systemuhr um eine Stunde zurückstellen. Erwartet: Der Space endet nicht später als seine gemessene Frist. Es gilt das frühere Ergebnis. *(seit 3.3, PR #32 Punkt 12, korrigiert)*
-- [ ] **4.22 Speicherwarnung ab 80 %.** Handlung: Upload über den Browser bis 80 % des Limits. Erwartet: Warnung im laufenden Space. *(seit 3.3, PR #32 Punkt 17; Upload im Browser seit 3.5b)*
+- [ ] **4.22 Speicherwarnung ab 80 %.** Handlung: Upload über die Gast-App bis 80 % des Limits. Erwartet: Warnung im laufenden Space. *(seit 3.3, PR #32 Punkt 17; Upload im Browser seit 3.5b)*
 - [ ] **4.23 Vorwarnung 10 Minuten vorher.** Handlung: Einen Space mit festem Ende starten und bis 10 Minuten vor dem Ende warten. Erwartet: Eine Benachrichtigung „Space ‚Name‘ endet in 10 Minuten.“, genau eine. *(seit 3.5a-3, Unit-Tests `EndNoticesTest`; Gerät offen)*
 - [ ] **4.24 Meldung beim Ende.** Handlung: Den Space beenden oder ablaufen lassen. Erwartet: Eine Benachrichtigung „Space ‚Name‘ wurde beendet – Aufbewahrung bis <Datum>“, genau eine, auch nach einem Neustart der App. *(seit 3.5a-3, Unit-Tests `PrefsEndNoticeStoreTest`; Gerät offen)*
 - [ ] **4.25 Ohne Benachrichtigungsrecht.** Handlung: Benachrichtigungen für emberlight verbieten, den Space bis zur Vorwarnung laufen lassen. Erwartet: Keine Benachrichtigung. Die Statuszeile im laufenden Space zeigt die Restzeit. *(seit 3.5a-3; Gerät offen)*
 - [ ] **4.26 Hinweis im Beenden-Dialog.** Handlung: „Space beenden“ wählen. Erwartet: Der Dialog sagt, dass Gäste mit offener Seite den Hinweis sofort sehen und andere beim nächsten Versuch sehen, dass der Space nicht mehr erreichbar ist. *(seit 3.5a-3, Golden `SpaceRunEndDialog_phone_de` und `_en`)*
 
-## 5 Einladung und Beitritt (App und Browser)
+## 5 Einladung und Beitritt
 
-### In der App
+Der Beitritt selbst steht in den Abschnitten 21 und 22. Die Punkte zum Link und zum Browser (5.1, 5.3, 5.11, 5.13 bis 5.25) sind mit [ADR 0034](adr/0034-nur-noch-die-app.md) entfallen.
 
-- [ ] **5.1 Einladung anzeigen.** Handlung: Space starten, den Bereich „Einladung“ ansehen. Erwartet: QR-Code mit dem Link darunter. Der QR-Code ist mindestens 70 % der Breite breit. *(seit 3.4, PR #35 Punkt 1)*
 - [ ] **5.2 Bildschirm bleibt hell.** Handlung: QR-Ansicht offen lassen, dann verlassen. Erwartet: Der Bildschirm bleibt während der QR-Anzeige an und hell. Danach gelten die früheren Einstellungen wieder. *(seit 3.4, PR #35 Punkt 2)*
-- [ ] **5.3 Teilen und Kopieren.** Handlung: „Link teilen“, dann „Kopieren“ antippen. Erwartet: Das Teilen-Menü öffnet sich mit dem Link. „Kopieren“ zeigt „Link kopiert“, der Link liegt in der Zwischenablage. *(seit 3.4, PR #35 Punkt 3)*
 - [ ] **5.4 Gastgeber in der Liste.** Handlung: Teilnehmerliste ansehen. Erwartet: Der Gastgeber trägt das Kennzeichen „Gastgeber“ und hat keinen Entfernen-Knopf. *(seit 3.4, PR #35 Punkt 8)*
-- [ ] **5.5 Gast entfernen ohne Häkchen.** Handlung: Gast entfernen, das Häkchen „Auch alle Uploads … löschen“ bleibt aus. Erwartet: Der Gast verschwindet. Seine Uploads bleiben und zeigen „(entfernt)“. Seine nächste Anfrage im Browser meldet, dass die Sitzung nicht mehr gültig ist. *(seit 3.4, PR #35 Punkt 12)*
+- [ ] **5.5 Gast entfernen ohne Häkchen.** Handlung: Gast entfernen, das Häkchen „Auch alle Uploads … löschen“ bleibt aus. Erwartet: Der Gast verschwindet. Seine Uploads bleiben und zeigen „(entfernt)“. Sein Handy meldet, dass er entfernt wurde.
 - [ ] **5.6 Gast entfernen mit Uploads.** Handlung: Gast entfernen, das Häkchen „Auch alle Uploads … löschen“ setzen. Erwartet: Seine Medien verschwinden aus der Liste und aus dem Speicher. *(seit 3.4, PR #35 Punkt 13)*
-- [ ] **5.7 Einladung manuell erneuern.** Handlung: „Einladung erneuern“, bestätigen. Erwartet: Der alte Link meldet „nicht mehr gültig“. Der neue QR-Code funktioniert. Beigetretene Gäste bleiben angemeldet. Der Hinweis „Einladung wurde erneuert“ erscheint dabei nicht. *(seit 3.4, PR #35 Punkt 14, bestätigt mit 3.4b)*
+- [ ] **5.7 Einladung manuell erneuern.** Handlung: „Einladung erneuern“, bestätigen. Erwartet: Der alte Code wird abgewiesen, der neue QR-Code funktioniert. Zugelassene Gäste bleiben. Der Hinweis „Einladung wurde erneuert“ erscheint dabei nicht.
 - [ ] **5.8 Hinweis nach automatischer Erneuerung.** Handlung: Die Einladung wurde automatisch erneuert (nur nach Restore oder Gerätewechsel, sonst Unit-Test `aLostKeyRenewsTheInviteAndSaysSo`). Erwartet: Der Hinweis „Einladung wurde erneuert – bitte neuen QR teilen“ mit dem Knopf „Verstanden“ bleibt stehen, auch wenn man die Ansicht wechselt. *(seit 3.4b, PR #35 Punkt 19, angepasst)*
 - [ ] **5.9 Hinweis bestätigen.** Handlung: Bei dem Hinweis aus 5.8 „Verstanden“ antippen, dann die App neu starten. Erwartet: Der Hinweis verschwindet sofort, nach dem Neustart erscheint er nicht wieder. *(seit 3.4b, Ergänzung)*
 - [ ] **5.10 Hinweis durch manuelle Erneuerung.** Handlung: Bei dem Hinweis aus 5.8 „Einladung erneuern“ wählen und bestätigen, ohne vorher „Verstanden“ zu tippen. Erwartet: Der Hinweis verschwindet, der neue QR-Code gilt. *(seit 3.4b, Ergänzung)*
-- [ ] **5.11 Link nach Neustart der App.** Handlung: Gastgeber startet den Space, Gast tritt bei, Gastgeber beendet die App und öffnet sie wieder (Space gegebenenfalls über „Fortsetzen“), dann der alte Link im Browser. Erwartet: Der Link funktioniert weiterhin, die Vorschau zeigt den Space. *(seit 3.4b, Einladung übersteht den Neustart, PR #35 Umfang)*
 - [ ] **5.12 Sprache und Tablet.** Handlung: Telefon auf Deutsch und auf Englisch, Tablet im Querformat. Erwartet: Texte, Dialoge und Hinweise in der Sprache des Geräts. Auf dem Tablet ist die QR-Ansicht vollständig sichtbar. *(seit 3.4, PR #35 Punkt 20)*
 
-### Im Browser
+## 6 Medien im Browser
 
-- [ ] **5.13 Link am PC öffnen.** Handlung: Link `http://<ip>:<port>/#i=…` im Browser öffnen. Erwartet: Zuerst der Hinweis „Verbindung läuft direkt im WLAN zum Handy des Gastgebers, nicht über das Internet. Verschlüsselung folgt in einer späteren Version.“, dann „Du trittst ‚<Name>‘ bei“ in der Akzentfarbe. In der Adresse steht danach kein `#i=` mehr. *(seit 3.4, PR #35 Punkt 4)*
-- [ ] **5.14 Vorschau mit ungültigem Link.** Handlung: Link mit einem anderen Geheimnis (43 Zeichen) öffnen. Erwartet: „Diese Einladung ist nicht (mehr) gültig.“ Der Fehlversuch zählt für die Drosselung. *(seit 3.4, PR #35 Punkt 5)*
-- [ ] **5.15 Namensprüfung.** Handlung: Beitritt mit leerem Namen, mit `<` oder `>` im Namen, dann mit 25 Zeichen versuchen. Erwartet: Je Fall erscheint ein Hinweis, der Beitritt gelingt nicht. *(seit 3.4, PR #35 Punkt 6)*
-- [ ] **5.16 Gültiger Name.** Handlung: Gültigen Namen eingeben, beitreten. Erwartet: „Du bist dabei, <Name>“ und der Name des Space. Auf dem Gerät erscheint der Gast in der Teilnehmerliste, ohne dass die Laufansicht neu geöffnet wird, und die Zahl der Teilnehmer steigt mit. *(seit 3.4, PR #35 Punkt 7; Hotfix alpha.1: Liste live aus dem Index, Test `HostLiveUpdatesTest`)*
-- [ ] **5.17 Name schon vergeben.** Handlung: Zweiter Browser oder Inkognito, mit „ANNA“ beitreten, wenn „Anna“ schon vergeben ist. Erwartet: „schon vergeben“, der Vorschlag „Anna 2“ steht im Feld. *(seit 3.4, PR #35 Punkt 9)*
-- [ ] **5.18 Seite neu laden.** Handlung: Nach dem Beitritt die Seite neu laden. Erwartet: Der Gast bleibt angemeldet, ohne neuen QR-Code. *(seit 3.4, PR #35 Punkt 10)*
-- [ ] **5.19 Abmelden.** Handlung: „Abmelden“ antippen. Erwartet: „Du bist abgemeldet.“. Neuladen ohne Einladung ermöglicht keinen Beitritt. *(seit 3.4, PR #35 Punkt 11)*
-- [ ] **5.20 Zu viele Versuche.** Handlung: Zehn falsche Einladungen hintereinander von einem Gerät (Beitritt oder Vorschau), dann einen elften Versuch. Erwartet: „Zu viele Versuche“. Nach zehn Minuten ist der Beitritt wieder möglich. *(seit 3.4, PR #35 Punkt 15)*
-- [ ] **5.21 Seite ohne Einladung.** Handlung: Die Adresse ohne `#i=` öffnen. Erwartet: Der Text „Dem Space beitreten“, keine Daten des Space. *(seit 3.4b, Ergänzung aus ADR 0018)*
-- [ ] **5.23 Wiederaufnahme bei kurzer Störung.** Handlung: Gast hat einen Space offen, dann die Seite neu laden, während der Server kurz belegt oder das WLAN kurz getrennt ist. Erwartet: „Verbindung wird hergestellt…“, danach wechselt die Seite in den Space, sobald der Server wieder antwortet. Der Hinweis „Scanne den QR-Code…“ erscheint dabei nicht. *(seit Fix Gäste-Wiederaufnahme, ADR 0018 Nachtrag, Browser-Test `resume.test.mjs`; Gerät offen)*
-- [ ] **5.24 Gastgeber dauerhaft nicht erreichbar.** Handlung: Gast hat einen Space offen, dann die Seite neu laden, während die App des Gastgebers geschlossen oder das WLAN getrennt ist. Warten, bis nach etwa 30 Sekunden der Hinweis erscheint. Erwartet: Unter „Verbindung wird hergestellt…“ steht „Gastgeber nicht erreichbar. Bist du im selben WLAN? Ist die App des Gastgebers geöffnet?“ mit dem Knopf „Neu beitreten“. Der Knopf fragt nach, nach „Abbrechen“ bleibt alles wie es ist. Nach „Neu beitreten“ ist die gespeicherte Sitzung weg, die Seite zeigt den Beitritt (mit Einladung) bzw. den QR-Hinweis. Kommt die Verbindung vor dem Klick zurück, verschwinden Hinweis und Knopf, und die Seite wechselt in den Space. *(seit Fix Gäste-Wiederaufnahme, ADR 0018 Nachtrag, Browser-Test `resume-host.test.mjs` mit verkürzter Frist; Gerät offen)*
-- [ ] **5.25 [Entwickler] Fremder Space.** Handlung: Am Gerät nicht herstellbar, weil ein Token nur in seinem Space gilt. Der Fall wird im Browser mit abgefangener Antwort geprüft (`200` mit anderer Space-ID). Erwartet: Die Seite verwirft die gespeicherte Sitzung und zeigt den Beitritt bzw. den QR-Hinweis. Sie fragt danach nicht weiter nach `/api/v1/me`. *(seit Fix Gäste-Wiederaufnahme, ADR 0018 Nachtrag, Browser-Test `resume-host.test.mjs`; Entwickler-Prüfung offen)*
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Die Medienansicht des Gasts prüft Abschnitt 23.
 
-### Entwickler
+## 6b Ende-Hinweise im Browser
 
-- [ ] **5.22 [Entwickler] curl-Prüfung.** Handlung: Die Befehle aus `docs/DEBUG-SERVER.md` ausführen. Erwartet: Beitritt mit gültiger Einladung `201`. Vorschau mit gültigem Geheimnis `200` mit genau `spaceName` und `accentColor`. Falsche Einladung bei Beitritt und Vorschau `403` (`invite_invalid`). Falscher Content-Type `415`. Gast auf `/participants` `403`. *(seit 3.4, PR #35 Punkt 21, Entwickler-Prüfung)*
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Ende und Restzeit beim Gast prüfen 23.7 und 24.
 
-## 6 Medien im Browser (3.5a-1, 3.5a-2 und 3.5a-3 umgesetzt, Gerätetests offen)
+## 7 Upload im Browser
 
-Die Punkte gelten für den Browser des Gasts, einmal auf dem Telefon (390 px breit) und einmal am PC (1280 px). Die Browser-Tests (`GuestBrowserTest`, Node mit Chrome headless) decken die Fälle ab, die sich ohne Gerät prüfen lassen. Der Gerätetest bleibt offen.
-
-**Handy-Browser (Telefon, Hochformat)**
-
-- [ ] **6.1 Medienliste.** Handlung: Gast öffnet den Space im Browser des Telefons. Erwartet: Raster mit „von <Name>“, bei entferntem Uploader „(entfernt)“. Der Name steht auch im Gastgeber-Raster der App, ohne Name steht „Unbekannt“ statt „von “. Ohne Vorschau zeigen Videos und HEIC den Platzhalter „Vorschau folgt“. *(3.5a-3 umgesetzt, Browser-Test „Galerie auf dem Telefon“; Gerät offen)*
-- [ ] **6.2 Filter „Meine“.** Handlung: „Meine“ antippen, dann „Alle“. Erwartet: Nur eigene Uploads, danach wieder alles. *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6.3 Foto im Detail.** Handlung: Ein Foto antippen, „Herunterladen“ antippen. Erwartet: Das Bild ist groß zu sehen. Der Download startet als Datei, nicht als Ansicht. *(3.5a-3, Browser-Test mit Download-Kopf; Gerät offen)*
-- [ ] **6.4 Video im Detail.** Handlung: Video antippen, abspielen, pausieren, vorspulen. Erwartet: Die Wiedergabe läuft mit den üblichen Bedienelementen. Kann der Browser das Format nicht, steht dort „Nur Download“. *(3.5a-3, Browser-Test mit Metadaten; Gerät offen)*
-- [ ] **6.5 Zurückziehen mit Bestätigung.** Handlung: Eigenes Foto öffnen, „Zurückziehen“, zuerst „Abbrechen“, dann erneut, dann „Zurückziehen“. Erwartet: Erst nach der Bestätigung verschwindet das Medium für alle. *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6.6 [Entwickler] Video über 30 Minuten.** Handlung: Video länger als 30 Minuten spielen oder die Gültigkeit der Adresse verkürzen. Erwartet: Die Wiedergabe läuft ohne Unterbrechung weiter, die Adresse erneuert sich still. *(3.5a-3 im Code, Browser-Test nur für die Metadaten; Entwickler-Prüfung offen)*
-- [ ] **6.7 Verbindungsverlust.** Handlung: WLAN am Telefon des Gasts ausschalten, Seite bedienen, dann WLAN wieder einschalten. Erwartet: Der Text „Keine Verbindung zum Space …“ erscheint, ohne Fehlerseite. Nach der Rückkehr lädt die Seite weiter. *(3.5a-3, Browser-Test mit Serverstopp; Gerät offen)*
-- [ ] **6.8 Layout und Tippziele.** Handlung: Seite auf dem Telefon öffnen, Schriftgröße des Systems hochstellen. Erwartet: Kein Querscrollen, die Tippziele sind groß genug (mindestens 44 px). *(3.5a-3, Browser-Test ohne Schriftvergrößerung; Gerät offen)*
-
-**PC-Browser (1280 px)**
-
-- [ ] **6.9 Raster am PC.** Handlung: Seite am PC öffnen. Erwartet: Mehrere Spalten, kein Querscrollen, Namen und Platzhalter wie auf dem Telefon. *(3.5a-3, Browser-Test „Galerie am PC“; Gerät offen)*
-- [ ] **6.10 Tastatur.** Handlung: Nur mit Tab und Umschalt-Tab durch Filter, Kacheln, Detail und Dialog gehen. Esc im Dialog „Zurückziehen“ schließen. Erwartet: Der Fokus ist sichtbar, bleibt im offenen Dialog und kehrt danach an den Auslöser zurück. *(3.5a-3, Browser-Test für Fokus und Esc; Tastatur am Gerät offen)*
-
-**Beide**
-
-- [ ] **6.11 Sprache.** Handlung: Die Seite auf Englisch stellen und öffnen. Erwartet: Alle Texte sind englisch, die Pluralformen stimmen („1 minute left“, „9 minutes left“). *(3.5a-3, Browser-Test auf Englisch; Gerät offen)*
-- [ ] **6.12 Aktualisierung der Liste.** Handlung: Die Seite offen lassen, während ein anderer Gast etwas hochlädt. Erwartet: Der neue Upload erscheint innerhalb von 10 bis 15 Sekunden, ohne Neuladen. *(3.5a-3 im Code; Gerät offen; Upload im Browser seit 3.5b, siehe 7)*
-- [ ] **6.13 [Entwickler] Nachlauf 60 Sekunden.** Handlung: Kurz nach dem Ende eine Anfrage senden, dann nach 60 Sekunden erneut. Erwartet: In den ersten 60 Sekunden antwortet der Server mit `410`, danach beendet er sich. Die Seite zeigt die Ende-Ansicht ohne Verbindungsfehler. *(3.5a-1 umgesetzt, Server-Tests `SpaceClosureSocketTest` und `SpaceEndGraceSocketTest` für das Ende durch den Gastgeber; Entwickler-Prüfung am Gerät offen)*
-- [ ] **6.14 HEIC im Browser.** Handlung: Ein HEIC-Foto öffnen. Erwartet: Mit Vorschau (1600 px) sichtbar. Ohne Vorschau steht „Vorschau nicht verfügbar – herunterladen“. *(seit 3.5a-2)*
-- [ ] **6.15 [Entwickler] Signierte Medien-URLs.** Handlung: Eine Medien-URL abrufen, nach Ablauf erneut abrufen. Erwartet: Eine abgelaufene URL wird abgewiesen, eine neue Abfrage liefert eine neue, gültige URL. *(3.5a-1 umgesetzt, Server-Tests `MediaUrlSignerTest`, `SignedMediaApiTest`; Entwickler-Prüfung am Gerät offen)*
-- [ ] **6.16 HEIC-Ansicht.** Handlung: Ein HEIC-Foto (vom iPhone) hochladen, entweder über den Browser eines Gasts (Abschnitt 7) oder über die App des Gastgebers (8.1). Im Browser eines Gasts die Liste neu laden, bis die Vorschau bereit ist, dann das Foto öffnen. Erwartet: Die Ansicht zeigt das Foto als JPEG, nicht als leeres Bild. Der Download liefert weiterhin das Original. Geprüft wird im Browser; die Vorschau entsteht auf dem Gerät des Gastgebers. *(3.5a-2 Server umgesetzt, Test `PreviewApiTest`; Gerätetest mit echten HEIC-Dateien offen)*
-- [ ] **6.17 Video-Vorschaubild.** Handlung: Ein MP4 hochladen (wie in 6.16), dann die Liste im Browser eines Gasts ansehen. Erwartet: Ein Vorschaubild aus dem Video, etwa bei 1 s (bei kurzen Videos bei 10 % der Länge). Die Drehung stimmt. Geprüft wird im Browser; das Vorschaubild entsteht auf dem Gerät des Gastgebers. *(3.5a-2 Server umgesetzt; Frame-Auswahl und Drehung am Gerät offen)*
-- [ ] **6.18 Platzhalter bei `failed`.** Handlung: Ein Bild mit mehr als 100 Megapixeln hochladen (wie in 6.16) oder ein AVIF-Bild auf einem Gastgeber-Gerät mit Android 12. Erwartet: Im Browser erscheint der Platzhalter statt des Bildes, kein Dauerladen. Das Original lässt sich im Browser weiterhin herunterladen. *(3.5a-2 umgesetzt, Test `SpaceVaultPreviewTest`; Gerätetest offen)*
-- [ ] **6.19 Speicherzählung mit Vorschauen.** Handlung: Space mit kleinem Speicherlimit füllen, dann Medien löschen. Erwartet: Die Speicheranzeige zählt die Vorschauen mit. Nach dem Löschen sinkt sie um Original und Vorschau. *(3.5a-2 umgesetzt, Tests `SpaceVaultPreviewTest`, `SpacesDatabaseMigrationToVersionSevenTest`)*
-- [ ] **6.20 [Entwickler] Vorschau-Route.** Handlung: `GET /api/v1/media/{id}/preview` mit Header abrufen, vor und nach dem Rendern. Erwartet: Vorher `404` mit `preview_unavailable`, danach `200` mit `image/jpeg`. Das Medien-Gate bremst die Vorschau nicht. *(3.5a-2 Server-Test `PreviewApiTest`; Entwickler-Prüfung am Gerät offen)*
-- [ ] **6.21 Vorschau ohne neuen Upload.** Handlung: Gast öffnet den Space im Browser, dann lädt der Gastgeber ein Foto hoch. Die Liste offen lassen, bis die Vorschau fertig ist, ohne dass jemand erneut etwas hochlädt. Erwartet: Das Vorschaubild erscheint innerhalb von 10 bis 15 Sekunden, ohne Neuladen. *(seit 3.6d, Entwickler-Test `SignedMediaApiTest`; Gerät offen)*
-- [ ] **6.22 Scrollen und Abfragen mit vielen Medien.** Handlung: Gast öffnet den Space am Telefon mit mindestens 30 Medien und scrollt länger hin und her, während der Gastgeber etwas hochlädt. Erwartet: Das Scrollen ruckelt nicht. Bereits geladene Bilder verschwinden nicht und laden nicht neu. Der neue Eintrag erscheint ohne Neuladen. Die Verbindung wird nicht als „weg“ gemeldet. *(3.5a-4, Browser-Tests `tiles.test.mjs` für Raster, Scrollen, neuen Stand und Bildfehler; Gerät offen)*
-
-## 6b Ende-Hinweise im Browser (3.5a-3)
-
-- [ ] **6b.1 Restzeit.** Handlung: Die Space-Seite öffnen. Erwartet: Im Kopf steht „Noch X h Y min“, „Noch X Minuten“ bzw. „Noch X Sekunden“. Die Restzeit bleibt auch in der Detailansicht sichtbar. *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6b.2 Banner ab 10 Minuten.** Handlung: Warten, bis noch 10 Minuten übrig sind, am Telefon und am PC. Erwartet: Banner „Der Space endet in 10 Minuten – lade jetzt herunter, was du behalten möchtest.“. Die Restzeit ist hervorgehoben, die Seite bleibt benutzbar, es erscheint noch kein Dialog. *(3.5a-3, Browser-Test mit Restzeit 9 Minuten; Wartezeit am Gerät offen)*
-- [ ] **6b.3 Dialog ab 1 Minute.** Handlung: Warten, bis noch 1 Minute übrig ist. Erwartet: Dialog „Der Space endet in einer Minute“. Der Fokus liegt im Dialog, Tab bleibt darin. Nur „Verstanden“ schließt ihn, Esc nicht. *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6b.4 Ende bei Ablauf.** Handlung: Das Ende abwarten. Erwartet: Ganzseitige Ansicht „Space ‚<Name>‘ wurde um <Zeit> beendet. Was du heruntergeladen hast, bleibt bei dir.“ *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6b.5 Ende nach Neuladen.** Handlung: Nach dem Ende die Seite neu laden, am Telefon auch den Browser schließen und wieder öffnen. Erwartet: Die Ende-Ansicht bleibt. *(3.5a-3, Browser-Test für das Neuladen; Browser-Neustart am Gerät offen)*
-- [ ] **6b.6 Ende durch den Gastgeber.** Handlung: Der Gastgeber beendet den Space vor der Frist, während der Gast die Seite offen hat. Erwartet: Die Ende-Ansicht erscheint beim nächsten Abruf, spätestens nach 15 Sekunden. Die Uhrzeit ist die Stoppzeit des Gastgebers (`endedAt`, seit dem Fix nach 3.5b). *(3.5a-3, Browser-Test mit `410`, `closed.test.mjs` prüft die Stoppzeit; Gerät offen)*
-- [ ] **6b.7 Verbindungsverlust ohne Ende.** Handlung: Der Server ist nicht erreichbar, das Ende ist nicht bekannt. Erwartet: „Keine Verbindung zum Space. Vielleicht wurde er beendet …“, die Seite versucht es automatisch erneut und zeigt danach den Space wieder. *(3.5a-3, Browser-Test; Gerät offen)*
-- [ ] **6b.8 Manuelles Ende: Gäste sehen die Ende-Seite mit Uhrzeit.** Handlung: Der Gastgeber beendet den Space in der App vor der Frist („Beenden“ mit Bestätigung), während der Gast die Seite offen hat. Erwartet: Die Ende-Ansicht erscheint mit der Uhrzeit des Beendens (nicht mit einer Verbindungsfehlermeldung). Die Gäste-Seite bleibt bis zum Nachlauf von 60 Sekunden erreichbar. Medien lassen sich dann nicht mehr öffnen. Die Uhrzeit stimmt mit der Stoppzeit auf dem Gastgeber-Handy überein. *(Fix Nachlauf beim manuellen Beenden: Socket-Test `SpaceEndGraceSocketTest`, Browser-Test `closed.test.mjs`; Gerät offen)*
-
-
-## 7 Upload im Browser (3.5b umgesetzt, Gerätetests offen)
-
-Die Browser-Tests decken Fortschritt, Warteschlange, Dublette, Vorabprüfung ohne Anfrage, Standort-Rückfrage, Abbrechen, Wiederholung bei 429, Ablage am PC, Speicher voll, Ende während des Uploads und den Gleichlauf der Signaturen ab. Die Punkte unten prüfen, was die Browser-Tests nicht erreichen (Telefon, WLAN, echte Dateien aus der Galerie).
-
-- [ ] **7.1 Mehrere Fotos auswählen (Handy).** Handlung: Im Space „Dateien auswählen“ antippen, mehrere Fotos wählen. Erwartet: Jede Datei erscheint als Zeile in der Warteschlange, höchstens zwei laufen gleichzeitig, die übrigen zeigen „Wartet“. *(seit 3.5b)*
-- [ ] **7.2 Fortschritt je Datei (Handy).** Handlung: Ein großes Video hochladen. Erwartet: Die Zeile zeigt „Wird hochgeladen, x %“ mit wachsendem Balken, darüber der Gesamtfortschritt. *(seit 3.5b)*
-- [ ] **7.3 Ablage am PC.** Handlung: Am PC Dateien aus dem Explorer auf die Ablagezone ziehen. Erwartet: Die Dateien kommen in die Warteschlange. Fallen sie daneben, öffnet der Browser sie nicht. *(seit 3.5b)*
-- [ ] **7.4 Tastatur am PC.** Handlung: Mit Tab zum Knopf „Dateien auswählen“, Enter drücken. Erwartet: Der Auswahldialog öffnet sich, der Fokus ist sichtbar, die Zeilen sind per Tab erreichbar. *(seit 3.5b)*
-- [ ] **7.5 Vorabprüfung Format.** Handlung: Eine Textdatei mit der Endung „.jpg“ auswählen. Erwartet: Die Zeile zeigt „Dieses Dateiformat ist nicht erlaubt.“, es entsteht keine Anfrage (Entwickler: Netzwerkprotokoll der Seite). *(seit 3.5b, Entwickler-Prüfung)*
-- [ ] **7.6 Vorabprüfung Größe und Speicher.** Handlung: Eine Datei über der Größengrenze für Bilder bzw. Videos auswählen. Dann mehrere Dateien wählen, deren Summe den freien Speicher übersteigt. Erwartet: Die Datei wird mit Grund abgewiesen, bzw. die überzähligen Dateien passen nicht mehr in den Speicher. Kein Upload startet dafür. *(seit 3.5b)*
-- [ ] **7.7 Standort-Rückfrage pro Datei.** Handlung: Ein Video mit Standort hochladen, dessen Standort nicht entfernt werden kann. Erwartet: Rückfrage je Datei mit „Mit Standort hochladen“ und „Nicht hochladen“, die Rückfrage gilt nur für diese Datei. *(seit 3.5b, ADR 0015)*
-- [ ] **7.8 Nicht hochladen.** Handlung: Bei 7.7 „Nicht hochladen“ wählen, bei einer zweiten Datei „Mit Standort hochladen“. Erwartet: Die erste Datei wird nicht gespeichert, die zweite erscheint mit dem Kennzeichen „Standort enthalten“. *(seit 3.5b)*
-- [ ] **7.9 Bereits vorhanden.** Handlung: Ein Foto hochladen, das schon im Space liegt. Erwartet: „Bereits vorhanden“ ohne Fehler, Knopf „Zum Eintrag“ springt zum Eintrag im Raster. *(seit 3.5b)*
-- [ ] **7.10 Abbrechen.** Handlung: Eine wartende oder laufende Datei mit „Abbrechen“ entfernen. Erwartet: Die Zeile zeigt „Abgebrochen“, die Datei erscheint nicht im Raster. *(seit 3.5b)*
-- [ ] **7.11 Netzabbruch während des Uploads (Handy).** Handlung: Während eines Uploads das WLAN ausschalten, nach kurzer Zeit wieder einschalten. Erwartet: Die Zeile wartet, wiederholt den Upload nach 1, 3 und 10 Sekunden und erscheint danach einmal im Raster. Bleibt das WLAN aus, zeigt die Zeile „Keine Verbindung …“ nach dem dritten Versuch. *(seit 3.5b, nicht automatisiert)*
-- [ ] **7.12 Speicher voll während des Uploads.** Handlung: Auf dem Gastgeber-Handy den Space bis zum Limit füllen, dann einen Upload starten. Erwartet: Die Warteschlange hält an, der Hinweis „Der Space ist voll.“ erscheint, „Fortsetzen“ ist sichtbar. *(seit 3.5b)*
-- [ ] **7.13 Ende während des Uploads.** Handlung: Den Space beenden, während ein Upload wartet. Erwartet: Die Ende-Ansicht zeigt die Uhrzeit des Endes. Die Zeit stimmt mit der Stoppzeit auf dem Gastgeber-Handy überein, sofern der Gast das Ende über die Abfrage erfährt (ADR 0014, Nachtrag endedAt). *(seit 3.5b; die Abweichung beim manuellen Beenden ist durch den Nachlauf behoben, Gerät offen)*
-- [ ] **7.14 Seite offen lassen.** Handlung: Während eines Uploads den Browser in den Hintergrund schalten. Erwartet: Der Hinweis „Bitte die Seite offen lassen …“ ist sichtbar, nach dem Zurückkehren laufen die Uploads weiter oder melden einen Fehler. *(seit 3.5b, Verhalten des Browsers)*
-- [ ] **7.15 Eigene Uploads zurückziehen.** Handlung: Den eigenen Upload zurückziehen. Erwartet: Kurze Bestätigung, danach verschwindet der Upload. Fremde Uploads lassen sich nicht zurückziehen. *(seit 3.5a-3, Designentscheidung (e))*
-- [ ] **7.16 Endung folgt dem Inhalt.** Handlung: Ein JPEG-Foto in „test.exe“ umbenennen, am PC hochladen, wieder herunterladen und in die Galerie übernehmen. Erwartet: Beide Male heißt die Datei „test.jpg“. *(Server-Härtung 29.12.2026, `UploadFileNameTest`, `SpaceApiTest`, `SpaceExporterTest`; Gerät offen)*
-- [ ] **7.17 [Entwickler] Langsame und stillstehende Körper.** Handlung: `JoinBodySocketTest` und die Tests `slowButSteadyUploadIsStored` und `stalledUploadIsAbortedAsIdleAndLeavesNoFile` in `UploadSocketTest` ausführen. Erwartet: Alle grün. *(Server-Härtung 29.12.2026)*
-- [ ] **7.18 [Entwickler] Falsche Einladungen sperren keine fremden Gäste.** Handlung: `JoinLimiterTest` ausführen. Erwartet: Alle grün; nach 60 Fehlversuchen anderer Adressen bleibt eine Adresse ohne Fehlversuch frei, eine mit Fehlversuch ist gesperrt. *(Server-Härtung 29.12.2026)*
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Den Upload des Gasts prüft Abschnitt 23.
 
 ## 8 Gastgeber-Upload und Medien in der App (3.5c umgesetzt, Gerätetests offen)
 
@@ -272,15 +194,22 @@ Die Punkte gelten für das Telefon des Gastgebers im laufenden Space. Die Unit-T
 - [ ] **9.1 Titelbild mit Standort.** Handlung: Eigenes Foto mit aktiviertem Standort als Titelbild wählen, speichern. Erwartet: Das Titelbild wird übernommen. *(seit 3.2, PR #30 Punkt 10, Titelbild-Pipeline)*
 - [ ] **9.2 [Entwickler] Titelbild ohne Standort.** Handlung: Titelbild im Space-Speicher des Debug-Builds prüfen (`adb shell run-as …`, dann ExifTool). Erwartet: Keine GPS-Angaben in EXIF und XMP. *(seit 3.2, Entwickler-Prüfung)*
 - [ ] **9.3 Nicht bereinigbares Titelbild.** Handlung: Titelbild mit einem Standort wählen, den die Bereinigung nicht entfernen kann (falls verfügbar). Erwartet: Meldung mit Hinweis. Eine Einwilligungsoption gibt es nicht. *(seit 3.2, PR #30 Punkt 11)*
-- [ ] **9.4 Video mit Standort.** Handlung: Eigenes Video mit Standort über den Browser hochladen. Erwartet: Der Standort ist entfernt, das Video bleibt abspielbar. *(seit 3.1b, Upload im Browser seit 3.5b)*
+- [ ] **9.4 Video mit Standort.** Handlung: Eigenes Video mit Standort über die Gast-App hochladen. Erwartet: Der Standort ist entfernt, das Video bleibt abspielbar. *(seit 3.1b, Upload im Browser seit 3.5b)*
 - [ ] **9.5 [Entwickler] Foto mit Standort.** Handlung: Eigenes Foto mit Standort über den Gast-Upload oder 8.1 hochladen, dann die Kopie prüfen. Erwartet: Keine GPS-Angaben, die Bildgröße bleibt erhalten. *(seit 3.1b, Gast-Upload seit 3.5b, Gastgeber-Upload seit 3.5c, Entwickler-Prüfung)*
 - [ ] **9.6 Markierung „Standort enthalten“.** Handlung: Bei nicht bereinigbarer Datei „Mit Standort hochladen“ wählen. Erwartet: Die Datei trägt in der Medienliste die Markierung „Standort enthalten“. *(seit 3.5b, ADR 0015)*
-- [ ] **9.7 Honor-Kamerafoto mit Standort (APP10).** Handlung: Ein Foto der Honor-Kamera mit Standort über den Browser-Upload hochladen (Abschnitt 7). Die Kopie anschließend in einer Foto-App oder mit einer Exif-App am PC auf Standort prüfen. Erwartet: Kein Standort in EXIF, XMP und im Rest der Datei (auch nicht im zweiten Exif-Block in APP10). Die Bildgröße ändert sich nur durch das Abschneiden eines Anhangs. *(seit Hotfix 2, ADR 0015; Gerät offen)*
+- [ ] **9.7 Honor-Kamerafoto mit Standort (APP10).** Handlung: Ein Foto der Honor-Kamera mit Standort über die Gast-App-Upload hochladen (Abschnitt 7). Die Kopie anschließend in einer Foto-App oder mit einer Exif-App am PC auf Standort prüfen. Erwartet: Kein Standort in EXIF, XMP und im Rest der Datei (auch nicht im zweiten Exif-Block in APP10). Die Bildgröße ändert sich nur durch das Abschneiden eines Anhangs. *(seit Hotfix 2, ADR 0015; Gerät offen)*
 - [ ] **9.8 [Entwickler] Binäre Standort-Fälle.** Handlung: `./gradlew :share:space:testDebugUnitTest --tests "*BinaryLocation*"` ausführen. Erwartet: Alle 28 Fälle grün (`BinaryLocationScrubTest`): MP4-Datenspuren (`gpmd`, `camm`, `djmd`, Textspur) werden auch ohne GPS-Befund geleert, fragmentierte Datenspur und unlesbare Tabellen werden abgelehnt, unbekannte udta-Kinder und HEIF-Items werden ohne Befund geleert, PNG-Text und -Chunks mit unbekanntem Inhalt werden neutralisiert und sind mit gültigen CRCs lesbar, komprimierter Text wird neutralisiert, und die Gegenproben (Video mit `GPS5`, Bild-Items und IDAT mit zufälligem TIFF-Kopf, Viele-Samples-Regression) bleiben unverändert. *(Fix-Paket Restrisiken, ADR 0015 Nachträge 21.10.2026 und 3.6d; Entwickler-Prüfung)*
-- [ ] **9.9 Video mit GoPro-Spur.** Handlung: Eigenes GoPro-Video mit aktivierter GPS-Aufzeichnung über den Browser hochladen, einmal ohne und einmal mit „Standort behalten“. Erwartet: Ohne Einwilligung spielt das Video in der App ab, und die Kopie enthält in `gpmd` keine Position mehr (ExifTool `-ee` findet keine `GPS5`/`GPS9`-Werte). Mit Einwilligung ist die Datei byteidentisch zum Original. *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
-- [ ] **9.10 Video mit DJI- oder camm-Spur.** Handlung: Video einer DJI-Drohne oder einer Insta360-Kamera mit Standort über den Browser hochladen. Erwartet: Das Video spielt ab, der Upload meldet keine Ablehnung. Die Datenspur ist geleert, ihre Länge bleibt gleich. Ein Video mit fragmentierter Datenspur (`moof`) wird mit „Standort kann nicht entfernt werden“ abgelehnt, mit Einwilligung unverändert gespeichert. *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
+- [ ] **9.9 Video mit GoPro-Spur.** Handlung: Eigenes GoPro-Video mit aktivierter GPS-Aufzeichnung über die Gast-App hochladen, einmal ohne und einmal mit „Standort behalten“. Erwartet: Ohne Einwilligung spielt das Video in der App ab, und die Kopie enthält in `gpmd` keine Position mehr (ExifTool `-ee` findet keine `GPS5`/`GPS9`-Werte). Mit Einwilligung ist die Datei byteidentisch zum Original. *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
+- [ ] **9.10 Video mit DJI- oder camm-Spur.** Handlung: Video einer DJI-Drohne oder einer Insta360-Kamera mit Standort über die Gast-App hochladen. Erwartet: Das Video spielt ab, der Upload meldet keine Ablehnung. Die Datenspur ist geleert, ihre Länge bleibt gleich. Ein Video mit fragmentierter Datenspur (`moof`) wird mit „Standort kann nicht entfernt werden“ abgelehnt, mit Einwilligung unverändert gespeichert. *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
 - [ ] **9.11 Foto mit Zusatz-Item (HEIC).** Handlung: HEIC-Foto mit Standort hochladen, das ein Hersteller-Zusatzbild oder eigene Metadaten enthält. Erwartet: Das Foto öffnet sich, der Standort ist entfernt, die Dateigröße bleibt gleich. Das Hauptbild ist unverändert. *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
-- [ ] **9.12 PNG mit Standort im Textfeld.** Handlung: PNG mit Standort im Textfeld (Export aus einer Bildbearbeitung mit Metadaten), einmal als normaler Text und einmal komprimiert (zTXt), über den Browser hochladen. Erwartet: Das Bild öffnet sich, der Standort ist entfernt. Die komprimierte Variante wird ohne Rückfrage neutralisiert, die Dateigröße bleibt gleich. Die Rückfrage „Standort kann nicht entfernt werden“ erscheint nur, wenn ein Standort nicht sicher entfernbar ist (z. B. ein unbekannter kritischer PNG-Chunk). *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
+- [ ] **9.12 PNG mit Standort im Textfeld.** Handlung: PNG mit Standort im Textfeld (Export aus einer Bildbearbeitung mit Metadaten), einmal als normaler Text und einmal komprimiert (zTXt), über die Gast-App hochladen. Erwartet: Das Bild öffnet sich, der Standort ist entfernt. Die komprimierte Variante wird ohne Rückfrage neutralisiert, die Dateigröße bleibt gleich. Die Rückfrage „Standort kann nicht entfernt werden“ erscheint nur, wenn ein Standort nicht sicher entfernbar ist (z. B. ein unbekannter kritischer PNG-Chunk). *(Fix-Paket Restrisiken, Nachtrag 3.6d; Gerät offen)*
+- [ ] **9.13 Video vom iPhone oder als MOV.** Handlung: Eine MOV-Aufnahme mit Standort über die Gast-App hochladen und beim Gastgeber abspielen. Erwartet: Bild und Ton wie im Original, kein Standort. *(ADR 0015, Nachtrag 30.12.2026; Gerät offen)*
+- [ ] **9.14 Motion Photo.** Handlung: Ein Motion Photo mit Standort hochladen. Erwartet: Standbild und Bewegtbild unverändert sichtbar, kein Standort. *(ADR 0015, Nachtrag 30.12.2026; Gerät offen)*
+- [ ] **9.15 Drohnenfoto.** Handlung: Ein JPEG einer DJI-Drohne hochladen und die Kopie mit ExifTool prüfen. Erwartet: Keine Koordinaten und Höhen in EXIF und XMP. *(ADR 0015, Nachtrag 30.12.2026; Gerät offen)*
+- [ ] **9.16 Motion Photo von Samsung und Pixel.** Handlung: Je ein Motion Photo eines Samsung- und eines Pixel-Handys über die Gast-App hochladen, beim Gastgeber öffnen und in Google Fotos bzw. der Samsung-Galerie ansehen. Erwartet: Standbild und Bewegtbild spielen, kein Standort. *(ADR 0015, Nachtrag „Befunde aus echten Dateien“; Gerät offen)*
+- [ ] **9.17 Langes iPhone-Video.** Handlung: Ein iPhone-Video über 10 Sekunden mit Standort hochladen. Erwartet: Keine Rückfrage, Bild und Ton wie im Original, kein Standort (ExifTool `-ee` und Textsuche). *(ADR 0015, Nachtrag „Befunde aus echten Dateien“; Gerät offen)*
+- [ ] **9.18 Panorama- oder Cardboard-Foto.** Handlung: Ein Foto mit mehrteiligem Extended XMP (Panorama, Porträt mit Tiefe, Cardboard-Kamera) mit Standort hochladen. Erwartet: Keine Ablehnung, der Zusatzinhalt (3D-Ansicht, Ton) funktioniert weiter, kein Standort, auch nicht im eingebetteten Ton oder Bild. *(ADR 0015, Nachtrag „Befunde aus echten Dateien“; Gerät offen)*
+- [ ] **9.19 Kameravideos.** Handlung: Videos einer Sony-Kamera (XAVC S, MSNV), einer Dashcam (`nvr1`) und eine `.m4v`-Datei hochladen. Erwartet: Die Dateien werden angenommen und spielen wie das Original. Bei Sony XAVC S kann die Rückfrage „Standort kann nicht entfernt werden“ erscheinen. *(ADR 0015, Nachtrag „Befunde aus echten Dateien“; Gerät offen)*
 
 ## 10 Ende bzw. Aufbewahrung bzw. Verlängern bzw. Vorlage (3.6a, 3.6b und 3.6c umgesetzt, Gerätetests offen)
 
@@ -350,13 +279,28 @@ Die Übernahme kopiert die gespeicherte Space-Datei nach `Pictures/Emberlight/<S
 - [ ] **11.9 Standort enthalten.** Handlung: Ein Foto mit „Standort enthalten“ auswählen. Erwartet: Die Kachel ist deutlich als „Standort enthalten“ markiert. Die Kopie hat keinen GPS-Eintrag (Prüfung mit einer EXIF-App).
 - [ ] **11.10 Erinnerung „Ansehen“.** Handlung: Die Erinnerung zur Aufbewahrung antippen, dann die Aktion „Ansehen“. Erwartet: Die Auswahl dieses Space öffnet sich direkt.
 - [ ] **11.11 Faltdisplay innen.** Handlung: Das Gerät aufklappen, das Space-Detail und die Auswahl öffnen. Erwartet: Alle Knöpfe reagieren auf Antippen (auch „Alle“, „Nichts“, „Übernehmen“, „Abbrechen“). Das Raster bricht nicht ab. *(offener Fehler „Knopf reagiert auf dem aufgeklappten Faltdisplay nicht“)*
-- [ ] **11.12 Keine Speicher-Berechtigung.** Handlung: Auf dem Note 20 (Android 10) übernehmen. Erwartet: Es erscheint keine Berechtigungsabfrage, die Dateien landen unter `Pictures/Emberlight/<Space>` und erscheinen in der Galerie. *(Ersetzt den Fall für Android 9, das seit ADR 0030 nicht mehr unterstützt wird)*
-- [ ] **11.13 [Entwickler] Prüfungen.** Handlung: Die Tests `SpaceExporterTest`, `ExportPurgeInteractionTest`, `SpacesDatabaseMigrationToVersionElevenTest`, `ExportNamesTest`, `ExportSelectionTest`, `CaptureTimeTest` (share:space), `MediaStoreExportSinkTest`, `MediaStoreExportEndToEndTest` (share:export), `SpaceExportViewModelTest`, `SpaceExportWorkerTest`, `RetentionExportRouteTest`, `SpaceExportFoldInnerTouchTest`, `SpaceExportTabletTouchTest` (feature:space) und die Goldens `SpaceExport_phone_de`, `SpaceExport_phone_en`, `SpaceExport_tablet_de` ausführen. Erwartet: Alle grün.
+- [ ] **11.12 Keine Speicher-Berechtigung.** Handlung: Auf dem Note 20 (Android 10) übernehmen. Erwartet: Es erscheint keine Berechtigungsabfrage, Fotos landen unter `Pictures/Emberlight/<Space>`, Videos (MP4 und MOV) unter `Movies/Emberlight/<Space>`, beides erscheint in der Galerie. Der Hinweistext nennt beide Ordner. *(Ersetzt den Fall für Android 9, das seit ADR 0030 nicht mehr unterstützt wird)*
+- [ ] **11.13 [Entwickler] Prüfungen.** Handlung: Die Tests `SpaceExporterTest`, `ExportPurgeInteractionTest`, `SpacesDatabaseMigrationToVersionElevenTest`, `ExportNamesTest`, `ExportSelectionTest`, `CaptureTimeTest` (share:space), `MediaStoreExportSinkTest`, `MediaStoreDirectoryTest` (Zielordner je Android-Version), `MediaStoreExportEndToEndTest` (share:export), `SpaceExportViewModelTest`, `SpaceExportWorkerTest`, `RetentionExportRouteTest`, `SpaceExportFoldInnerTouchTest`, `SpaceExportTabletTouchTest` (feature:space) und die Goldens `SpaceExport_phone_de`, `SpaceExport_phone_en`, `SpaceExport_tablet_de` ausführen. Erwartet: Alle grün.
 - [ ] **11.14 Vorschaubilder in der Auswahl.** Handlung: Einen beendeten Space mit Fotos und einem Video öffnen, „In Galerie übernehmen“ antippen. Erwartet: Jede Kachel zeigt die Vorschau des Mediums, das Video trägt das Kennzeichen „Video“. Fehlt eine Vorschau, steht „Vorschau folgt“ bzw. das verkleinerte Original. *(Härtung vor rc.1, Gerät offen)*
 - [ ] **11.15 [Entwickler] Vorschauen der Auswahl.** Handlung: Die Tests `SpaceExportViewModelTest` (Vorschau bei FAILED als Rückfall, PENDING ohne Datei, Video ohne Rückfall) und die Goldens `SpaceExport_phone_de`, `SpaceExport_phone_en`, `SpaceExport_tablet_de` (Platzhalter, Kennzeichen) ausführen. Erwartet: Alle grün.
 - [ ] **11.16 Ausstehende Reste nach Absturz.** Handlung: Eine Übernahme starten und die App während des Kopierens beenden (Gerät mit `adb` oder Entwicklerweg). Danach eine neue Übernahme starten. Erwartet: In der Galerie erscheinen keine halben Dateien mit Namen aus dem Abbruch. Die neue Übernahme läuft durch. *(Härtung vor rc.1, Gerät offen)*
 - [ ] **11.17 [Entwickler] Bereinigung ausstehender Kopien.** Handlung: Die Tests `MediaStoreExportSinkTest` (verwaiste eigene Kopie entfernt, fremde und laufende bleiben, veröffentlichte bleiben) und `SpaceExportWorkerTest` ausführen. Erwartet: Alle grün.
 - [ ] **11.18 [Entwickler] Modulgrenze `share:export`.** Handlung: `./gradlew checkExportIsolation` und `ExportIsolationPluginTest` ausführen. Erwartet: Nur `:share:space` ist erreichbar, `:share:server`, `:core:media` und `:feature:*` brechen den Build. *(Härtung vor rc.1)*
+
+## Nachtrag Gerätetest Runde 7 (30.12.2026)
+
+- [ ] **R7.1 Entfernen während der Ansicht.** Handlung: Der Gastgeber hält die Medienansicht offen. Ein Gast lädt 8 Bilder hoch und entfernt sie sofort wieder, dreimal nacheinander. Erwartet: Die Gastgeber-App läuft weiter, der Space bleibt aktiv, entfernte Kacheln verschwinden.
+- [ ] **R7.2 Videos auf Android 10.** Handlung: Auf Android 10 als Gast ein MP4 und ein MOV herunterladen, als Gastgeber ein Video „In Galerie übernehmen“. Erwartet: Alle gelingen und liegen unter `Movies/Emberlight/<Space>`.
+- [ ] **R7.3 Kamera-Frage.** Handlung: Den Scanner öffnen, die Kamera-Frage mit Zurück schließen; außerdem einen Beitritt abbrechen. Erwartet: Keine zweite Frage von selbst, ein Hinweis mit „Kamera erlauben“ und „Einstellungen öffnen“.
+- [ ] **R7.4 Benachrichtigungs-Frage.** Handlung: Ab Android 13 als Gast beitreten, die Frage mit Zurück schließen, die Ansicht verlassen und erneut öffnen, App neu starten. Erwartet: Keine weitere Frage von selbst, Beitritt und Übertragungen laufen.
+- [ ] **R7.5 [Entwickler] Prüfungen.** Handlung: `SpaceStorageTest`, `SpaceStorageCoversTest`, `SpaceExporterTest` (share:space), `HostMediaStoreTest`, `SpaceHostActionsTest`, `JoinPermissionTest` (feature:space), `MediaStoreDirectoryTest` (share:export) ausführen. Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 7-3 (31.12.2026)
+
+- [ ] **R8.1 Keine Meldung ohne Anfrage.** Handlung: Beim Gastgeber mindestens drei andere Meldungen der App stehen lassen (Space läuft, Hinweise), dann einen Gast anfragen lassen und zulassen. Erwartet: Danach meldet `DEBUG_NOTIFICATIONS` keinen Eintrag `space_join_requests`, auch nicht nach Ende des Space.
+- [ ] **R8.2 Meldung nach Prozess-Ende.** Handlung: Während eine Anfrage wartet, den App-Prozess vom System beenden lassen (kein „Stopp erzwingen“, das räumt selbst), dann die App öffnen. Erwartet: Keine Meldung zur Anfrage.
+- [ ] **R8.3 Neuer Entwurf sichtbar.** Handlung: Bei einer Liste, die länger als der Bildschirm ist, einen Space anlegen (einmal von oben, einmal nach unten gescrollt, einmal „Als Vorlage für neuen Space“). Erwartet: Der neue Eintrag ist nach dem Speichern sichtbar. Ohne neuen Eintrag (Detail öffnen und zurück) bleibt die Position.
+- [ ] **R8.4 [Entwickler] Prüfungen.** `SpaceServerServiceTest`, `JoinApiTest` (share:server, Dateifehler beim Entfernen), `SpacesListNewEntryTest` (feature:space), `StaleJoinNoticeTest` (app). Erwartet: Alle grün.
 
 ## 12 Über & Lizenzen (vorgezogen aus 3.7, umgesetzt, Gerätetests offen)
 
@@ -457,48 +401,17 @@ Messung am 29.12.2026, Debug-App, Honor Magic V2 (Android 16, am USB-Ladekabel) 
 - 15.7: Der Hotspot läuft bei WLAN aus weiter, Hinweis zum eigenen WLAN.
 - 15.8: fünf Starts im selben Prozess, 5 von 5. 15.10: wie erwartet. 4.31 bzw. „Space beenden“ bei unterbrochenem Space: wirkt.
 
-## 16 Gäste ohne App: Wiederholen, Hinweise, Einstieg (Paket 4.7)
+## 16 Gäste ohne App: Wiederholen, Hinweise, Einstieg
 
-Beschreibung: [ADR 0025](adr/0025-guest-browser-retry-and-entry.md). Automatisch: `GuestBrowserTest` (`retry`, `entry`), `GuestSiteTest`. Gast jeweils mit Android (Chrome, Samsung Internet) und, falls vorhanden, iPhone (Safari).
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Kein Nachfolger.
 
-- [ ] **16.1 WLAN weg während des Uploads.** Handlung: großes Video senden, beim Gast 60 s das WLAN ausschalten, wieder verbinden, nichts antippen. Erwartet: Der Upload läuft von selbst weiter und endet mit „Fertig“, ohne neue Auswahl.
-- [ ] **16.2 Display aus und App-Wechsel.** Handlung: während eines großen Uploads Display 2 Minuten aus, danach entsperren; ebenso andere App. Festhalten: läuft er weiter, scheitert er, kommt er von selbst zurück?
-- [ ] **16.3 Erneut.** Handlung: Gastgeber-Server beenden, bis eine Datei fehlschlägt, fortsetzen, „Erneut“ bzw. „Alle fehlgeschlagenen erneut“. Erwartet: Dateien laufen ohne neue Auswahl.
-- [ ] **16.4 Verlassen.** Handlung: während eines Uploads Tab schließen und neu laden. Erwartet: Der Browser fragt nach. Auf dem iPhone festhalten, ob eine Nachfrage kommt.
-- [ ] **16.5 Mobile Daten.** Handlung: Hotspot, Gast mit mobilen Daten, QR mit der Kamera scannen. Erwartet: Hinweis steht beim Gastgeber unter beiden QR-Codes; lädt die Seite nicht, hilft er.
-- [ ] **16.6 Alter Browser.** Handlung: Seite auf einem sehr alten Gerät öffnen. Erwartet: Klartext statt leerer Seite.
-- [ ] **16.7 QR-Scanner mit eingebetteter Ansicht.** Erwartet: Hinweis auf Safari bzw. Chrome. Festhalten, welche Scanner ihn zeigen und welche fälschlich nicht.
+## 17 Gäste ohne App: Senden in Stücken
 
-## 17 Gäste ohne App: Senden in Stücken (Paket 4.7)
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Das Senden in Stücken nutzt die Gast-App, Abschnitt 23.
 
-Beschreibung: [ADR 0026](adr/0026-chunked-upload.md). Automatisch: `ChunkedUploadsTest`, `ChunkedUploadApiTest`, `GuestBrowserTest` (`chunked`, `stall`). Gast mit Android (Chrome, Samsung Internet) und iPhone (Safari), Datei ab 500 MiB.
+## 18 Gäste ohne App: Nachweis des Gastgebers
 
-- [ ] **17.1 Display aus.** Handlung: großes Video senden, Display 5 Minuten aus, entsperren. Erwartet: Der Upload läuft weiter oder setzt ab dem Stand fort, nie bei null.
-- [ ] **17.2 WLAN aus.** Handlung: während des Sendens WLAN 2 Minuten aus. Erwartet: Fortsetzen ab dem Stand.
-- [ ] **17.3 Pause und Fortsetzen** je Datei und für alle, auch nach 30 Minuten.
-- [ ] **17.4 Neuladen.** Handlung: Seite bei etwa 50 % neu laden, dieselbe Datei wählen. Erwartet: „Wird fortgesetzt“. Auf dem iPhone festhalten, ob Fotos beim erneuten Wählen umgewandelt werden (dann beginnt es neu).
-- [ ] **17.5 App des Gastgebers neu gestartet.** Handlung: bei 50 % den App-Prozess beenden, Space fortsetzen. Erwartet: Fortsetzen.
-- [ ] **17.6 Abschluss großer Dateien.** Handlung: 2 GiB senden. Erwartet: Nach 100 % folgt „Fertig“; festhalten, wie lange die Prüfung dauert.
-- [ ] **17.7 Speicher.** Erwartet: Der Browser des Gastes und die App bleiben bedienbar, kein Neuladen durch Speichermangel.
-- [ ] **17.8 Ende während eines angehaltenen Uploads.** Erwartet: Ende-Ansicht; im Space-Speicher bleibt nichts Angefangenes.
-- [ ] **17.9 Angefangenes sperrt nicht.** Handlung: Space-Limit knapp über der Dateigröße. Gast A beginnt ein großes Video und pausiert früh, Gast B und der Gastgeber laden kleine Fotos. Erwartet: Beides gelingt.
-- [ ] **17.10 Speicher läuft unterwegs voll.** Handlung: Gast A pausiert bei etwa 50 %, der Gastgeber füllt den Space, Gast A setzt fort. Erwartet: „Der Space ist voll.“, kein selbsttätiger neuer Versuch. Nach dem Löschen von Medien „Erneut“: weiter ab dem Stand.
-- [ ] **17.11 [Entwickler] Viele offene Uploads anderer.** Automatisch: `ChunkedUploadsTest` (vier Teilnehmer an ihrer Grenze, ein fünfter beginnt trotzdem, fremde Teilstände bleiben). `GuestBrowserTest` (`chunked`): Verschwindet der Teilstand beim Gastgeber, in der Pause oder während des Sendens, beginnt die Seite von selbst neu.
-- [ ] **17.12 Hinweis bei stehendem Upload.** Handlung: Hotspot bzw. WLAN des Gastgebers, großes Video und in einem zweiten Lauf ein kleines Foto senden, das Handy des Gasts währenddessen in ein anderes WLAN wechseln, nichts antippen. Erwartet: Nach etwa 15 bis 20 s steht „Keine Verbindung zum Gastgeber. … Es geht danach von selbst weiter.“ Zurück im WLAN verschwindet der Hinweis und der Upload endet mit „Fertig“, ohne neue Auswahl. Festhalten: Dauer bis zum Hinweis und bis zum Weiterlaufen, auch nach mehr als 5 Minuten Abwesenheit.
-- [ ] **17.13 Langsame Verbindung.** Handlung: weit vom Gastgeber entfernt ein großes Video senden. Erwartet: Solange der Fortschritt steigt, kein Hinweis und kein Neubeginn.
-
-## 18 Gäste ohne App: Nachweis des Gastgebers (Paket 4.7)
-
-Beschreibung: [ADR 0027](adr/0027-guest-host-proof.md). Automatisch: `HostProofApiTest`, `GuestBrowserTest` (`proof`), `GuestSiteTest`.
-
-- [ ] **18.1 Anderer Space unter derselben Adresse.** Handlung: Gast-Seite offen lassen, Space beenden, neuen Space starten. Erwartet: Die Seite erklärt, dass sie nichts sendet; nach Scan des neuen Codes normaler Beitritt.
-- [ ] **18.2 Anderes WLAN mit gleicher Adresse.** Handlung: offene Seite, Gast wechselt das WLAN. Erwartet: nichts wird gesendet; zurück im alten WLAN läuft alles ohne neuen Scan weiter.
-- [ ] **18.3 Normalbetrieb.** Erwartet: Die Erklärung erscheint nie, auch nicht nach Display aus, WLAN kurz weg oder App-Neustart des Gastgebers.
-- [ ] **18.4 Entfernen und Ende.** Erwartet: wie bisher („Sitzung nicht mehr gültig“ bzw. Ende-Ansicht).
-- [ ] **18.5 Älteres iPhone und Android.** Erwartet: Seite und Upload funktionieren; keine spürbare Verzögerung.
-- [ ] **18.6 Über & Lizenzen** zeigt unter „Gäste-Webseite“ js-sha256 mit Lizenztext.
-- [ ] **18.7 Gedrosselter Beitritt.** Handlung: Gast tritt bei. Auf demselben Gerät im privaten Fenster einen alten QR-Code elfmal abschicken, bis „Zu viele Versuche“ erscheint. Erwartet: Die angemeldete Seite zeigt, lädt hoch und lädt herunter wie zuvor.
-- [ ] **18.8 [Entwickler] Hängende Anfragen.** Automatisch: `JoinBodySocketTest` (tröpfelnde Beitritts- und Nachweis-Körper). Erwartet: Der Nachweis antwortet weiter.
+Entfallen ([ADR 0034](adr/0034-nur-noch-die-app.md)). Die Gast-App prüft den Schlüssel des Gastgebers (20.1).
 
 ## 19 Nur eigenes Netz (ADR 0028)
 
@@ -528,14 +441,13 @@ Ohne Oberfläche, für Nutzer ändert sich nichts Sichtbares.
 - [x] **20.2 Übertragung.** `TlsClientTest`: Upload und Download mit `Range`, Fortsetzen nach Abbruch auch mit neuem Client, 256 MiB ohne Puffern im Speicher, Abbrechen und Schließen beenden hängende Anfragen.
 - [x] **20.3 Innerer Port.** `TlsClientTest`: ohne Eintrag `403`, auch mit richtigem `Host` und Token; eine andere Loopback-Adresse mit dem Quellport der Front ebenso. Grenzen und Protokoll sehen den echten Absender.
 - [x] **20.4 Grenzen der Front.** `TlsFrontTest`: stehender und tröpfelnder Handshake, Abbruch mitten darin, viele stehende Verbindungen, Klartext, TLS 1.2, fremder Absender, Leerlauf, Stopp gibt Ports und Threads frei.
-- [x] **20.5 Vorhandene Socket-Tests durch die Front.** `LingeringCloseTlsSocketTest`, `JoinBodyTlsSocketTest`, `UploadTlsSocketTest`.
+- [x] **20.5 Socket-Tests durch die Front.** `LingeringCloseSocketTest`, `JoinBodySocketTest`, `UploadSocketTest`, `KtorLocalServerTest`, `SpaceClosureSocketTest`, `SpaceEndGraceSocketTest`.
 - [x] **20.6 Wächter.** `NetworkIsolationGuardTest`.
 
 ### 20b Gerätetests (offen)
 
-- [ ] **20.7 [Entwickler] Probe auf einem Handy** (`TlsKeystoreProbeTest`, `./gradlew :share:server:assembleDebugAndroidTest`): Keystore-Schlüssel, Handshake mit TLS 1.3, falscher Fingerabdruck, 100 MiB je Richtung mit Vergleich zu HTTP. Auf Android 10, 14 und 16.
-- [ ] **20.8 [Entwickler] Zwei Handys im Hotspot.** 500 MiB je Richtung, höchstens 20 % langsamer als HTTP am selben Gerätepaar. Erst mit dem Beitritt per App ohne Testhilfen möglich.
-- [ ] **20.9 Browser-Weg unverändert.** Space starten, Gast per Browser: Beitritt, Hochladen, Ansehen, Beenden wie bisher.
+- [ ] **20.7 [Entwickler] Probe auf einem Handy** (`TlsKeystoreProbeTest`, `./gradlew :share:server:assembleDebugAndroidTest`): Keystore-Schlüssel, Handshake mit TLS 1.3, falscher Fingerabdruck, 100 MiB je Richtung. Auf Android 10, 14 und 16.
+- [ ] **20.8 [Entwickler] Zwei Handys im Hotspot.** 500 MiB je Richtung, Zeiten notieren.
 
 ## Mindestens Android 10 (ADR 0030)
 
@@ -562,4 +474,253 @@ Ein Gast per App gibt es erst mit Paket 3. Bis dahin lassen sich 21.5 bis 21.9 n
 - [ ] **21.8 Hotspot aus und neu.** Offene Anfrage verschwindet, zugelassener Gast kommt nach neuem Scan ohne neue Zustimmung zurück.
 - [ ] **21.9 Entfernen beim Download.** Großes Video laden, Gast entfernen: Übertragung bricht ab.
 - [ ] **21.10 Entfernen-Dialog.** Note 20, Xperia, Honor: Häkchen „Neuen Code erzeugen“ erneuert den Code.
-- [ ] **21.11 Browser-Weg unverändert.** Space starten, Gast per Browser: Beitritt, Hochladen, Ansehen, Beenden wie bisher.
+
+## 22 Beitritt als Gast (ADR 0032, Paket 3a)
+
+Der Gastgeber zeigt nur den App-Code. Die Schritte mit WLAN-Code aus Abschnitt 15 sind in der App nicht mehr erreichbar.
+
+### 22a Automatisierte Tests (`./gradlew check`)
+
+- `share:client`: `WifiAttemptsTest`, `GuestSessionTest` (Zustandsmaschine mit falschem WLAN-Rand).
+- `share:server`: `GuestSessionServerTest` (gegen den echten Server mit TLS), `DeviceRoleTest`, `SpaceServerServiceTest`, `JoinRequestsTest`.
+- `share:space`: `GuestAccessStoreTest`.
+- `feature:space`: `ReadScanTest`, `HostInviteTest`, `JoinPageTest`, `DecodeQrTest`, `AndroidGuestWifiTest`, `JoinScreenVisibilityTest`, `HotspotSectionsTest`, `SpaceStarterTest`, `Join*ScreenshotTest`.
+
+### 22b Automatisierter Gerätetest (Debug-Build, offen)
+
+Geräte: G = Gastgeber, A und B = Gäste. Paket `io.github.labushuya.emberlight.debug`. Der Inhalt des Codes ist geheim: nicht in Protokolle oder Dateien schreiben.
+
+```
+R=io.github.labushuya.emberlight.debug/io.github.labushuya.emberlight.debugserver.DebugGuestReceiver
+# 1 Auf G in der App einen Space starten (UI-Automation).
+# 2 Code holen, nur in eine Variable:
+LINK=$(adb -s G shell am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_HOST_INVITE | sed -n 's/.*data="\(.*\)".*/\1/p')
+# 3 Auf A übergeben, dann in der App Spaces > "Space beitreten" öffnen:
+adb -s A shell "am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_GUEST_SCAN --es link '$LINK'"
+# 4 "Beitreten" tippen, im Systemdialog "Verbinden" (UiAutomator), auf G "Zulassen".
+# 5 Zustand lesen: ruht, verbindet, wartet, wartet-voll, drin, weg, weg-wlan-aus, "fehler N", "ende N"
+adb -s A shell am broadcast -n $R -a io.github.labushuya.emberlight.DEBUG_GUEST_STATUS
+```
+
+Die Nummern hinter `fehler` und `ende` sind die Reihenfolge in `GuestProblem` bzw. `GuestEnd`.
+
+Fälle:
+
+1. Alle Paarungen G/A: Beitritt mit einem Scan, einem Systemdialog, einem „Zulassen“. Bis `drin` Zeit messen.
+2. Android-10-Gast an Gastgeber mit WPA2/WPA3-Übergang: erster Versuch gelingt. Nach Abbruch im Dialog nimmt „Erneut versuchen“ die andere Art.
+3. A mit mobilen Daten und Heim-WLAN: kein Byte der App über ein anderes Netz (`dumpsys netstats`).
+4. WLAN von A aus und wieder an: ohne neuen Scan und ohne neue Zulassung `drin` (Xperia ohne Dialog, Note 20 mit einem Dialog).
+5. A außer Reichweite und zurück; App von A beendet und neu gestartet (Code neu übergeben, ohne Zulassung).
+6. G startet den Hotspot neu: A meldet verlorene Verbindung, neuer Code führt ohne Zulassung hinein.
+7. Mit A und B: B wartet, während A drin ist; G lehnt B ab, entfernt A, beendet den Space. Je eigene Meldung.
+8. Sperre: als Gast auf A „Space starten“; als Gastgeber auf G „Space beitreten“; Fortsetzen aus der Benachrichtigung.
+9. Echte Kamera: Code bei verschiedenen Abständen und Helligkeit scannen; Berechtigung ablehnen und über die Einstellungen erlauben.
+10. Android 17 (falls vorhanden): Berechtigung für das lokale Netz.
+
+## 23 Space des Gasts (ADR 0033, Paket 3b)
+
+### 23a Automatisierte Tests (`./gradlew check`)
+
+- `GuestSessionServerTest` (echter Server, TLS): Liste, Vorschau, Original, Video ab einer Stelle, Hoch- und Herunterladen mit Prüfsumme, Fortsetzen in beide Richtungen, Entfernen während beider, Abbrechen, Speicher voll, nicht unterstützte Datei, Pause mit neuem Code, Ende bei verdeckter Ansicht, kein Zugriff nach `onLost`, Anwesenheit beim Gastgeber.
+- `GuestRuntimeTest`, `GuestServiceTest`, `GuestDownloadsTest`, `GuestDataSourceTest`, `GuestMediaTest`, `JoinScreenVisibilityTest`, Goldens `GuestSpace*` und `JoinJoined`.
+
+### 23b Automatisierter Gerätetest auf drei Handys (Debug-Build, offen)
+
+G = Gastgeber, A und B = Gäste. Beitritt wie in 22b. Testmedien erzeugt die App selbst, private Fotos werden nicht gelesen.
+
+```
+R=io.github.labushuya.emberlight.debug/io.github.labushuya.emberlight.debugserver.DebugGuestReceiver
+P=io.github.labushuya.emberlight
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind image      # JPEG
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind clip       # abspielbares Video
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_UPLOAD --es kind video --ei kib 2000000   # knapp 2 GiB
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_TRANSFERS   # Nummer Richtung Stand Problem getan/gesamt Abschluss-ms
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_DOWNLOAD    # nur Testmedien
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "quelle name sha256"
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS   # "galerie name sha256"
+adb -s A shell am broadcast -n $R -a $P.DEBUG_NOTIFICATIONS     # Kanal=Anzahl, als Gast "guest_space=1"
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_LEAVE
+adb -s G shell am broadcast -n $R -a $P.DEBUG_HOST_UPLOAD --es kind image          # Gastgeber, ohne Fotoauswahl; auch clip, video (--ei kib, bis 200 MiB)
+adb -s G shell am broadcast -n $R -a $P.DEBUG_GUEST_CHECKSUMS                      # beim Gastgeber nur "quelle name sha256"
+adb -s B shell am broadcast -n $R -a $P.DEBUG_GUEST_DOWNLOADS                      # "Eintrag<TAB>Zielpfad<TAB>sha256", nur Testmedien
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG                           # Zeitpunkte der WLAN-Anfragen
+adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_DIAG --ez clear true           # ausgeben und leeren; auf dem Gastgeber: abgelehnte-koepfe=n (400/431)
+```
+
+Zurückziehen eigener Medien: Gast A lädt ein Testmedium hoch, B sieht es und lädt es herunter. Dann `adb -s A shell am broadcast -n $R -a $P.DEBUG_GUEST_REMOVE_OWN` („entfernt 1, fehlgeschlagen 0“): Es verschwindet beim Gastgeber und bei B von selbst, B behält die heruntergeladene Datei. In der Oberfläche: Vollbild und Mehrfachauswahl bieten „Entfernen“ nur bei „von dir“ und fragen nach.
+
+Aufräumen: nur die von `DEBUG_GUEST_DOWNLOADS` gemeldeten Einträge löschen, je Zeile `adb -s B shell content delete --uri <Eintrag>`.
+
+**WLAN-Diagnose (Rückkehr nach WLAN-Verlust).** `DIAG` liefert je Zeile Uhrzeit und Ereignis: `anfrage quelle=beitritt|auto|knopf|vordergrund wpa=2|3 wlan=an|aus vordergrund=an|aus`, `onAvailable`, `onUnavailable`, `onLost`, `eigenes-zeitlimit`, `geloest` (je mit `nach=…ms` seit der Anfrage), `wlan=an|aus`, `vordergrund=an|aus`. Jede Zeile endet mit `dienst=an|aus` (Vordergrunddienst des Gasts) und `wlan-netze=n` (Zahl der WLAN-Netze, etwa 1 = nur das normale WLAN). Keine Netznamen, Adressen oder Geheimnisse. Den Grund eines Fehlschlags kennt nur das System; er steht im Log von `WifiNetworkFactory`. Dessen Zeilen enthalten Netznamen, deshalb nur die festen Wortlaute ausgeben:
+
+```
+adb -s A logcat -v time -d -s WifiNetworkFactory | grep -oE "^[0-9-]+ [0-9:.]+|Bypassing user dialog|Approved (network|access point) found|No approved access point|Failed to trigger network connection|Timed-out connecting|Failed to connect to network|Retrying connection attempt, attempt# [0-9]|Connection failures, cancelling|Request not from foreground|wifi is off|App released (active|connected) request" 
+```
+
+Zusätzlich `adb -s A shell cmd wifi set-verbose-logging enabled` vorher, `disabled` danach (ändert eine Entwickler-Einstellung des Geräts).
+
+Fälle:
+
+1. A lädt `image` und `clip`, B sieht beide ohne Zutun im Raster, öffnet das Foto, spielt das Video und spult.
+2. B lädt herunter: Stand `DONE`, Dateien in `Pictures/Emberlight/<Space>` (Videos auf Android 10 in `Movies/Emberlight/<Space>`), Prüfsummen gleich denen von A (Video; das JPEG darf sich nur unterscheiden, wenn der Gastgeber Angaben entfernt hat). Zweites DOWNLOAD meldet `vorhanden`.
+3. 2 GiB von A: Fortschritt, Abschluss in Millisekunden notieren. Währenddessen Display 5 Minuten aus: Upload läuft weiter.
+4. WLAN von A während Upload und Download aus und an (Android 10: ein Dialog): beide setzen fort, keine zweite Datei. Auf dem Xperia mindestens dreimal, je mit `DIAG` und dem Log oben. Zu klären: Endet ein Versuch mit `onUnavailable` (nach wie vielen ms, wie oft `Retrying connection attempt`) oder mit `eigenes-zeitlimit`? Gelingt der erste Versuch, nachdem `dienst=aus` ist (nach „Erneut versuchen“), wo die mit `dienst=an` scheitern? Unterscheidet sich `wlan-netze`?
+4a. Gastgeber 8 Minuten außer Reichweite oder Hotspot aus: A versucht es in Abständen weiter, ohne Dialog, „Erneut versuchen“ wirkt sofort.
+5. `adb shell dumpsys netstats` auf A: kein Byte der App über Mobilfunk oder ein anderes WLAN.
+6. Im Gastzustand Galerie, Alben, Einstellungen öffnen: `dumpsys netstats` wächst nur um die kleine Nachfrage.
+7. G entfernt A während eines Downloads; G beendet den Space bei B im Hintergrund: je eigene Meldung, `guest_space` verschwindet, keine halbe Datei, `run-as … ls cache/guest-space` leer.
+8. `LEAVE` ohne WLAN: G zeigt nach 30 s „Gerade nicht verbunden“.
+9. Speicherlimit klein, A lädt zu viel: „Der Space ist voll“.
+10. G verlängert, während A getrennt ist und das alte Ende verstreicht: neuer Scan ohne Zulassung.
+11. G stellt mit `HOST_UPLOAD` ein `clip` ein: A sieht es, spielt und zieht die Suchleiste.
+12. Fotoansicht und Video bei A und G decken den ganzen Bildschirm ab (besonders Android 10). „Verlassen“ und „OK“ führen zur Übersicht, ohne Kamera-Frage.
+
+## 24 Nur noch die App (ADR 0034, Paket 4)
+
+### 24a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **24.1 Alle Routen.** `AdmissionApiTest`: der Server meldet genau die bekannten Routen, keine liefert ohne Zulassung Inhalt; die Wege der Gäste-Seite gibt es nicht mehr.
+- [ ] **24.2 Nur TLS.** `AdmissionApiTest.theHotspotAddressSpeaksTlsOnly`: CIO bindet nur den Loopback, Klartext-HTTP an die Hotspot-Adresse bekommt keine Antwort.
+- [ ] **24.3 Alte Zugänge.** `AdmissionApiTest`, `ParticipantRosterTest`: der Zugang eines früheren Browser-Gasts gilt nicht, der Eintrag bleibt sichtbar.
+- [ ] **24.4 Alte Stände.** `PublishedReleaseUpgradeTest`, `SpacesDatabaseMigration*Test`.
+
+### 24b Gerätetests (offen)
+
+- [ ] **24.5 Alter Space.** Ein Space mit früheren Browser-Gästen (aus `v0.3.0-rc.2`) nach `install -r`: öffnet sich, Medien mit Uploader sichtbar, Teilnehmer entfernbar.
+- [ ] **24.6 Klartext.** Vom Gast im Hotspot `http://<adresse>:<port>/`: keine Antwort mit Inhalt.
+- [ ] **24.7 Alte Einladung.** Ein `#i=`-Code (Ausdruck oder Bild) in emberlight gescannt: Meldung statt Beitritt.
+
+## 25 Härtung Gast und Gastgeber (ADR 0013, 0018, 0019, 0033, Nachträge 30.12.2026)
+
+### 25a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **25.1 Gastgeber-Namen und unsichtbare Zeichen.** `ParticipantNameTest`, `HostNameReservedTest` (vergleicht die reservierten Namen mit den Texten).
+- [ ] **25.2 Größengrenzen beim Gast.** `GuestDownloadBoundsTest`, `GuestMediaTest`: größer als gemeldet oder erlaubt wird nicht gespeichert, doppelte Kennungen und Seiten ohne Neues beenden das Blättern.
+- [ ] **25.3 Downloads je Teilnehmer.** `ServerGatesMediaTest`, `MediaApiTest`: höchstens zwei zugleich, der dritte erhält `503`; Vorschauen zählen nicht.
+- [ ] **25.4 Gehäufte Ablehnungen.** `JoinRequestsTest`, `SpaceJoinRequestsTest`.
+- [ ] **25.5 Entfernen während eines Uploads.** `SpaceVaultTest`: der Abschluss eines Entfernten kommt nicht in den Space.
+- [ ] **25.6 Sperrbildschirm.** `GuestServiceTest`, `SpaceServerServiceTest`, `RetentionRemindersTest`: Meldungen mit Space-Namen sind vertraulich und haben eine neutrale öffentliche Fassung.
+
+### 25b Gerätetests (offen)
+
+G = Gastgeber, A und B = Gäste.
+
+- [ ] **25.7 Vom Gastgeber.** G stellt ein Medium ein. Erwartet: Bei A steht „vom Gastgeber“, auch in der Bildbeschreibung für die Bedienungshilfen.
+- [ ] **25.8 Reservierter Name.** A tritt mit „Gastgeber“ bzw. „host“ bei. Erwartet: Der Name wird mit Hinweis abgelehnt, kein „Beitreten“.
+- [ ] **25.9 Drei Ablehnungen.** G lehnt innerhalb von fünf Minuten dreimal ab (von mindestens zwei Geräten, je Gerät höchstens zweimal). Erwartet: Bei der nächsten offenen Anfrage stehen Hinweis und „Einladung erneuern“ an der Anfragekarte; nach dem Erneuern sind Hinweis und alter Code weg.
+- [ ] **25.10 Laden und Spulen zugleich.** A lädt ein großes Video herunter und spielt und spult währenddessen ein anderes. Erwartet: Beides läuft weiter; ein kurzes `503` unterbricht die Wiedergabe nicht sichtbar.
+- [ ] **25.11 Entfernen während Upload.** G entfernt A kurz vor dem Ende eines Uploads. Erwartet: Das Medium erscheint nicht im Space.
+- [ ] **25.12 Sperrbildschirm.** Sperrbildschirm so eingestellt, dass vertrauliche Inhalte verborgen sind: Meldungen von Gast und Gastgeber zeigen keinen Space-Namen.
+
+## 26 Grenze für den Anfragekopf (ADR 0013, Nachtrag 30.12.2026)
+
+### 26a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **26.1 Regeln des Lesers.** `RequestGateTest`: jede Grenze knapp darunter und darüber, auch in Einzelbytes, mehrere Anfragen je Verbindung.
+- [ ] **26.2 Gegenprobe gegen CIO.** `RequestGateCioTest`: CIO sieht dieselben Anfragen mit denselben Körperlängen.
+- [ ] **26.3 Durch die echte Front.** `RequestLimitSocketTest`, `TlsFrontTest`: riesiger Kopf wird abgelehnt, auch als zweite Anfrage; langsame Köpfe enden; andere werden weiter bedient.
+- [ ] **26.4 Echter Client.** `ClientWireTest`, `TlsClientTest`, `AdmissionApiTest`, `GuestSessionServerTest`.
+
+### 26b Gerätetests (offen)
+
+- [ ] **26.5 Alles über die Front.** Gast auf Android 10 und auf aktuellem Android: Beitritt, Liste, Vorschau, Video abspielen und spulen, großes Video senden (mit Abbruch und Fortsetzen), herunterladen, löschen, verlassen. Erwartet: nichts wird mit „400“ oder „431“ abgewiesen. Damit ist belegt, dass auch der HTTP-Stack von Android nur die erlaubte Teilmenge sendet. Gegenprobe auf dem Gastgeber (Debug-Build): `DEBUG_GUEST_DIAG` endet mit `abgelehnte-koepfe=0`.
+- [ ] **26.6 Ruhende Verbindung.** Gast-Ansicht länger als eine Minute offen lassen bzw. verdecken, dann ein Medium öffnen. Erwartet: ohne Fehlermeldung.
+- [ ] **26.7 Tempo.** Großes Video senden und laden: Dauer wie vorher.
+
+## 27 Tempo des Abschlusses (ADR 0015, ADR 0026, Nachträge 30.12.2026)
+
+### 27a Automatisierte Tests (`./gradlew check`)
+
+- [ ] **27.1 Gleiche Funde.** `LocationTextEquivalenceTest`: Die Suche auf Ausschnitten findet genau das, was die Suche über den ganzen Text findet, auch an Fenstergrenzen.
+- [ ] **27.2 Ruhigeres Nachfragen.** `TlsClientTest`: Während eines langen Abschlusses fragt der Client mit wachsender Pause.
+
+### 27b Messung am Gerät (Debug- oder Mess-Build)
+
+- [ ] **27.3 Abschluss messen.** App im Vordergrund, `adb shell am broadcast -n $R -a $P.DEBUG_MEASURE_COMPLETE --ei kib 1048576` (bzw. `--es name <datei>` für eine vorhandene Testdatei), Ergebnis in `adb logcat -s EmberlightMeasure`. Erwartet bei 1 GiB auf dem Note 20: Abschluss unter 30 s. Die Testdatei liegt in `cache/debug-media` und wird danach gelöscht.
+
+## Nachtrag Gerätetest Runde 8-1 (31.12.2026)
+
+- [ ] **R9.1 Vordergrund nach zweitem Start.** Handlung: Als Gast die App erneut starten (`am start -f 0x10008000` bzw. mit Launcher-Intent), WLAN 30 s aus und wieder an. Erwartet: Der Gast ist ohne HOME und zurück wieder `drin`.
+- [ ] **R9.2 Doppeltipp beim Start.** Handlung: In „Nicht gestartet“ zweimal schnell „Space starten“. Erwartet: ein Start, kein Abbruch. Nach gut einer Sekunde bricht „Start abbrechen“ ab.
+- [ ] **R9.3 Doppeltipp bei Anfragen.** Handlung: Zwei Gäste fragen an, der Gastgeber tippt zweimal schnell „Zulassen“ (ebenso „Ablehnen“). Erwartet: genau eine Antwort, die zweite Anfrage wartet weiter.
+- [ ] **R9.4 [Entwickler] Prüfungen.** `ForegroundWatcherTest`, `TapGuardTest`, `SpaceHostActionsTest` (feature:space), `MainActivityLaunchModeTest` (app). Erwartet: Alle grün.
+- [ ] **R9.5 Akkutest ohne Kabel.** Handlung: Gastgeber und zwei Gäste, Gäste mit `DEBUG_SOAK_START` (`--ei minutes 20 --ei pause 60 --ei kib 32768`, Höchstwerte 60 min, 600 s, 256 MiB), Kabel ab, Displays aus, 20 min. Danach `run-as $APP cat cache/debug-media/soak.log`, `DEBUG_GUEST_DIAG`, `dumpsys battery`. Erwartet: jede Runde `fertig` ohne `FAILED`, Zustand durchgehend `Joined`, Abstände der Runden rund 60 bis 90 s. `DEBUG_SOAK_STOP` beendet vorzeitig.
+
+## Nachtrag Gerätetest Runde 12 (31.12.2026)
+
+- [ ] **R12.1 Doppeltipp auf „Space starten“.** Handlung: In der Einrichtung mit offenen Empfehlungen zweimal schnell „Space starten“ tippen, mehrmals wiederholen. Erwartet: Die Rückfrage „Trotzdem starten?“ bleibt offen. Zurück und „Abbrechen“ schließen sie.
+- [ ] **R12.2 Tipp neben eine Rückfrage.** Handlung: Rückfragen mit „Abbrechen“ (Beenden, Löschen, Entfernen, Zurückziehen, Verlassen, Verlängern) öffnen und neben den Dialog tippen. Erwartet: Der Dialog bleibt offen. Zurück und „Abbrechen“ schließen ihn.
+- [ ] **R12.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.
+
+## Nachtrag Upload-Liste nach dem Entfernen (31.12.2026)
+
+- [ ] **R13.1 Zurückgezogener Upload.** Handlung: Ein Gast lädt ein Testbild hoch und zieht es nach „Im Space“ über die Oberfläche zurück. Erwartet: Der Eintrag verschwindet auch aus seiner Upload-Liste.
+- [ ] **R13.2 Vom Gastgeber entfernt.** Handlung: Ein Gast lädt ein Testbild hoch, der Gastgeber entfernt es. Erwartet: Beim Gast verschwinden Medium und Upload-Eintrag, ohne dass er etwas antippt.
+- [ ] **R13.3 Verbindung weg.** Handlung: Nach einem Upload beim Gast das WLAN aus und wieder an. Erwartet: Der Eintrag „Im Space“ bleibt. Entfernt der Gastgeber das Medium währenddessen, verschwindet der Eintrag nach der Rückkehr.
+- [ ] **R13.4 [Entwickler] Prüfungen.** `GuestUploadListTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 14 (31.12.2026)
+
+- [ ] **R14.1 Tipp neben die Standort-Rückfrage.** Handlung: Als Gastgeber zwei Dateien hochladen, deren Standort sich nicht entfernen lässt, neben die Rückfrage tippen. Erwartet: Der Dialog bleibt offen, keine Datei wird übersprungen. Zurück und „Nicht hochladen“ überspringen die Datei.
+- [ ] **R14.2 Meldung beim Gast.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt. Erwartet: Die Meldung sagt, dass sie nicht im Space ist und die Kopie beim Gastgeber gelöscht wird, wenn sie nicht mit Standort gesendet wird. „Mit Standort senden“ ist in der Liste erreichbar.
+- [ ] **R14.3 [Entwickler] Prüfungen.** `ConfirmDialogDismissTest` (feature:space) ausführen. Erwartet: Alle grün.
+
+## Nachtrag Beitritt: Suchzeit und Verschlüsselung (31.12.2026)
+
+Ersetzt in 22b, Fall 2, den Satz zu „Erneut versuchen“ (ADR 0032, Nachtrag 31.12.2026).
+
+- [ ] **R15.1 Zweite Suche im Android-Fenster.** Handlung: Gast auf Android 10 tritt bei. Meldet Android, dass nichts gefunden wurde, im Fenster die Suche erneut starten und beim Erscheinen des Netzes verbinden. Erwartet: Der Beitritt gelingt, die App bricht nicht vor 120 s ab.
+- [ ] **R15.2 Zeitablauf.** Handlung: Beitritt, ohne im Fenster zu verbinden, Suche dort jeweils neu starten. Erwartet: Nach 120 s meldet die App den Fehlschlag mit „Erneut versuchen“.
+- [ ] **R15.3 Abbrechen.** Handlung: Während der Suche abbrechen, einmal im Android-Fenster, einmal in der App (soweit das Fenster sie freigibt). Erwartet: Sofort zurück, keine zweite Anfrage.
+- [ ] **R15.4 Reihenfolge der Verschlüsselung.** Handlung: Gast auf Android 10 an Gastgeber mit WPA2/WPA3-Übergang, die erste und zweite Anfrage ablaufen lassen, je „Erneut versuchen“. Erwartet (`adb`, Debug-Verlauf `anfrage … wpa=`): 3, 3, 2.
+- [ ] **R15.5 Hinweistext.** Handlung: Vorschau und Suche auf einem kleinen Display, auch mit großer Schrift. Erwartet: Text vollständig lesbar, „Beitreten“ bzw. „Abbrechen“ durch Scrollen erreichbar.
+- [ ] **R15.6 [Entwickler] Prüfungen.** `GuestSessionTest`, `WifiAttemptsTest` (share:client), `JoinPreview*ScreenshotTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Runde 16: Standort schon beim Gast (31.12.2026)
+
+Zwei Handys mit dem Debug-Build, G = Gastgeber, A = Gast. Testdateien ohne private Inhalte (ADR 0015, Nachtrag).
+
+- [ ] **R16.1 Video mit Standort.** Handlung: A sendet ein selbst aufgenommenes Testvideo mit Standort (Kamera mit Standort-Markierung, neutraler Ort). Erwartet: Kurz „Wird vorbereitet“, dann „Im Space“; die Datei bei G enthält keinen Standort und ist nicht als „Standort enthalten“ markiert, Bild und Ton laufen.
+- [ ] **R16.2 Datei ohne Standort.** Handlung: `DEBUG_GUEST_UPLOAD --es kind video --ei kib 1048576`, danach `DEBUG_GUEST_DIAG`. Erwartet: `vorbereitung dauer=…ms groesse=…` ohne Dateinamen (Richtwert unter 30 s), keine Kopie (`run-as … ls cache/guest-upload` leer), Prüfsumme bei G gleich der Quelle.
+- [ ] **R16.3 Nicht entfernbar.** Handlung: A sendet eine Datei, deren Standort sich nicht entfernen lässt. Erwartet: „… Sie wurde nicht gesendet.“, bei G kommt nichts an (kein Teilstand); „Mit Standort senden“ sendet sie, bei G als „Standort enthalten“ markiert.
+- [ ] **R16.4 Abbrechen beim Vorbereiten.** Handlung: Große Datei senden, während „Wird vorbereitet“ abbrechen. Erwartet: Sofort „Abgebrochen“, `cache/guest-upload` leer, die nächste Datei beginnt.
+- [ ] **R16.5 Verbindungsabbruch.** Handlung: Großes Video mit Standort, beim Senden WLAN aus und wieder ein. Erwartet: Fortsetzen ohne Neubeginn, bei G ohne Standort.
+- [ ] **R16.6 Prozess-Ende.** Handlung: Beim Senden mit Kopie die App beenden (`am force-stop`), neu starten. Erwartet: `cache/guest-upload` leer.
+- [ ] **R16.7 Wenig Speicher.** Handlung: Datei mit Standort bei fast vollem Speicher senden. Erwartet: „Speichern nicht möglich. Ist auf deinem Handy genug Platz?“, nichts gesendet.
+- [ ] **R16.8 Android 10 und Fotoauswahl.** Handlung: Foto und Video mit Standort über „Hochladen“ wählen. Erwartet: Bei G ohne Standort, auch wenn Android selbst nichts schwärzt.
+- [ ] **R16.9 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 17 (31.12.2026)
+
+- [ ] **R17.1 Alte Einladung nach Fortsetzen.** Handlung: Gast A zulassen, QR-Code bzw. Einladung festhalten, Gastgeber-Prozess beenden, „Fortsetzen“. Mit der alten Einladung anfragen (Debug-Client). Erwartet: 403 `invite_invalid`, beim Gastgeber erscheint keine Anfrage.
+- [ ] **R17.2 Alte Einladung nach Hotspot-Neustart.** Handlung: WLAN bzw. Hotspot so ausschalten, dass der Space pausiert, „Hotspot neu starten“, alte Einladung wie in R17.1. Erwartet: 403.
+- [ ] **R17.3 Zugelassener Gast.** Handlung: Nach R17.1 und R17.2 scannt Gast A den neuen QR-Code. Erwartet: ohne neue Zulassung wieder `drin`. Ein vorher entfernter Gast kommt nur über eine neue Anfrage.
+- [ ] **R17.4 Kurzer WLAN-Verlust.** Handlung: Beim Gast WLAN 30 s aus und wieder an, Hotspot läuft weiter. Erwartet: automatisch zurück, der QR-Code beim Gastgeber ist unverändert.
+- [ ] **R17.5 Berechtigung fehlt.** Handlung: Die Hotspot-Berechtigung entziehen, „Fortsetzen“. Erwartet: Die Meldung nennt nur die Berechtigung. „Einrichtung öffnen“, erteilen, zurück: Die Meldung ist weg, der Space läuft nicht, „Fortsetzen“ startet ihn.
+- [ ] **R17.6 Standort aus (bis Android 12).** Handlung: Wie R17.5 mit ausgeschaltetem Standort, auch über die Schnelleinstellungen statt über die Einrichtung einschalten. Erwartet: Die Meldung nennt nur den Standort und verschwindet nach der Rückkehr. Meldet Android hier etwas anderes als eine fehlende Berechtigung, den Wortlaut notieren.
+- [ ] **R17.7 [Entwickler] Prüfungen.** `SpaceRunnerTest`, `SpaceServerServiceTest`, `GuestSessionServerTest`, `AdmissionApiTest` (share:server), `SpaceRunningViewModelTest`, `HostFlowStateTest`, `HotspotSetupChecksTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 18 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R18.1 Erneut versuchen nach „Mit Standort senden“.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt, „Mit Standort senden“ wählen, dann die Verbindung mitten im Senden unterbrechen, bis der Eintrag scheitert, und „Erneut versuchen“ tippen. Erwartet: Die Datei wird mit Standort zu Ende gesendet, es folgt keine erneute Ablehnung wegen des Standorts. Bei G ist sie als „Standort enthalten“ markiert.
+- [ ] **R18.2 Zustimmung nur für den Eintrag.** Handlung: Wie R18.1, danach eine zweite Datei mit nicht entfernbarem Standort auswählen, außerdem dieselbe Datei erneut auswählen. Erwartet: Die zweite und die neue Auswahl verlangen erneut „Mit Standort senden“, nichts davon wird ohne Zustimmung gesendet.
+- [ ] **R18.3 Berechtigung fehlt, Rückkehr ohne fehlende Voraussetzung.** Handlung: Gastgeber mit Meldung „Der Hotspot braucht …“ (Berechtigung ist da), Zurück aus dem Space und wieder öffnen. Erwartet: Die Meldung bleibt stehen, bis bei der Rückkehr die genannte Voraussetzung erfüllt ist (dann verschwindet sie) oder der Hotspot neu gestartet wurde. Das bloße Lesen beendet sie nicht.
+- [ ] **R18.4 Berechtigung fehlt, nach der Einrichtung erteilt.** Handlung: Wie R17.5, „Einrichtung öffnen“, erteilen, zurück. Erwartet: Die Meldung ist weg, der Space startet nicht, „Fortsetzen“ startet ihn. Wiederholt R17.5 mit dem Stand nach diesem Paket.
+- [ ] **R18.5 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadSourceWireTest`, `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space), `SpaceRunningViewModelTest` (feature:space). Erwartet: Alle grün.
+- [x] **R18.6 [Entwickler, reiner Unit-Test, kein Gerätetest] Einladung kann nicht erneuert werden.** `SpaceRunnerTest.aResumeThatCannotRenewTheInvitationBindsNothingAndCanBeTriedAgain` (Fortsetzen) und `aRestartAfterAFailedRenewalStaysPausedWithoutHotspotAndCanBeTriedAgain` (Hotspot-Neustart), share:server. Erwartet: Kein Server bindet mit der alten Einladung, kein Hotspot bleibt offen, der Space bleibt aktiv bzw. pausiert, ein zweiter Versuch gelingt.
+
+## Nachtrag Runde 19: Grenzen bei großen Dateien (01.01.2027)
+
+- [x] **R19.1 [Entwickler, reiner Unit-Test, kein Gerätetest] Große Dateien bleiben bereinigbar, Grenzen sind gemessen.** `ScrubBudgetTest` (share:space, synthetische Dateien): HEIC mit 40 MB Kachel-Items, 20 MB Bild-Item und 21 MB Motion-Video; JPEG mit 20 MB Bilddaten und 15 MB COM; MP4 mit 1 h bei 60 fps und 2 h bei 240 fps. Erwartet: bereinigt. Gemessene Ablehnungen: JPEG-COM ab 17 MB, Samsung-SEF-Fremdblock 20 MB, MP4 mit über 1 Mio. Chunks, `free`-Box 9 MB. Begründung und Tabelle in ADR 0015, Nachtrag 01.01.2027.
+
+## Nachtrag Gerätetest Runde 20 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Android 14. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R20.1 Android-Fenster, Tipp nach 20 s.** Handlung: Gast ist drin, Upload läuft. WLAN-Verbindung zum Gastgeber unterbrechen, 20 s warten, im Android-Fenster das angezeigte Netz antippen und dann „Verbinden“. Erwartet: Gast ist ohne neue Zulassung wieder drin, der Upload läuft am selben Byte weiter, kein Eintrag „Fehler“.
+- [ ] **R20.2 Android-Fenster, Tipp nach 70–100 s.** Handlung: Wie R20.1, der Tipp erst nach 70 bis 100 s. Erwartet: Wie R20.1. Die App gibt vorher nicht auf.
+- [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
+- [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
+- [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.

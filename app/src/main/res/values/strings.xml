@@ -17,8 +17,6 @@
     <string name="about_library_version">Version %1$s</string>
     <string name="about_library_show_license">Show license</string>
     <string name="about_license_unknown">License unknown</string>
-    <string name="about_guest_page_title">Guest web page</string>
-    <string name="about_guest_page_license">MIT license</string>
     <string name="about_fonts_title">Fonts</string>
     <string name="about_font_license">SIL Open Font License 1.1</string>
     <string name="about_license_title">License</string>

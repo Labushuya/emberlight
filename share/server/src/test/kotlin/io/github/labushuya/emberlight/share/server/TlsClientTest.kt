@@ -73,7 +73,6 @@ class TlsClientTest {
     private val identity = TlsTestIdentity.default
     private val log = CopyOnWriteArrayList<String>()
     private val clients = mutableListOf<SpaceClient>()
-    private var httpPort = 0
     private var tlsPort = 0
     private val spaceId = SpaceId.generate()
     private val guestToken = "tok-guest-tls-0123456789"
@@ -118,10 +117,8 @@ class TlsClientTest {
                 requestLog = { log.add(it) },
                 tlsIdentity = { tls },
             )
-        runBlocking {
-            httpPort = started.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8), debugLogging = true))
-        }
-        tlsPort = checkNotNull((started.state.value as ServerState.Running).tlsPort)
+        tlsPort =
+            runBlocking { started.startTls(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8), debugLogging = true)) }
         return started
     }
 
@@ -215,7 +212,8 @@ class TlsClientTest {
 
     @Test
     fun thereIsNoFallbackToHttp() {
-        val failure = failureOf { client(port = httpPort).space() }
+        // Der innere Port spricht Klartext. Der Client spricht dort trotzdem nur TLS und kommt nicht durch.
+        val failure = failureOf { client(port = checkNotNull(server.innerPort)).space() }
 
         assertTrue("$failure", failure is IOException && failure !is SpaceApiException)
         assertTrue(log.isEmpty())
@@ -312,6 +310,15 @@ class TlsClientTest {
         completionHeld(holdMillis = 1_500, retryDelayMillis = 2_000)
 
     @Test
+    fun theClientAsksLessOftenTheLongerTheCompletionTakes() {
+        completionHeld(holdMillis = 4_000, retryDelayMillis = 100)
+
+        // Mit fester Pause wären es rund 40 Nachfragen, mit wachsender (100 bis 600 ms) rund 10.
+        val asked = log.count { it.startsWith("req method=POST") && "complete" in it }
+        assertTrue("Nachfragen: $asked", asked in 3..16)
+    }
+
+    @Test
     fun aCompletionThatNeverEndsFailsWithAClearError() {
         val video = SyntheticMp4(64L shl 10)
         val release = CountDownLatch(1)
@@ -376,39 +383,14 @@ class TlsClientTest {
             val sink = DigestSink { memory.sample() }
             client.download(done.id, sink)
             val downloaded = System.nanoTime()
-            val plain = downloadPlain(done.id)
-            val finished = System.nanoTime()
 
             assertArrayEquals(video.sha256(), sink.sha256())
-            assertEquals(video.size, plain)
             println(
                 "TLS-MESSUNG mib=${video.size shr 20} upload_ms=${(uploaded - started) / 1_000_000} " +
                     "download_ms=${(downloaded - uploaded) / 1_000_000} " +
-                    "http_download_ms=${(finished - downloaded) / 1_000_000} " +
                     "heap_plus_mib=${memory.growthBytes() shr 20}",
             )
             assertTrue("Zu viel im Speicher: ${memory.growthBytes()}", memory.growthBytes() < LARGE_BYTES / 2)
-        }
-
-    /** Derselbe Inhalt ohne TLS, als Vergleichswert. */
-    private fun downloadPlain(id: String): Long =
-        Socket("127.0.0.1", httpPort).use { socket ->
-            socket.getOutputStream().write(
-                RawHttp.request(
-                    "GET",
-                    "/api/v1/media/$id/content",
-                    listOf("Host" to "127.0.0.1:$httpPort", "Authorization" to "Bearer $guestToken"),
-                ),
-            )
-            val input = socket.getInputStream()
-            var last = 0
-            // Kopf bis zur Leerzeile überlesen.
-            while (last != END_OF_HEAD) {
-                val next = input.read()
-                check(next >= 0)
-                last = (last shl 8) or next
-            }
-            input.copyTo(DigestSink())
         }
 
     @Test
@@ -480,7 +462,8 @@ class TlsClientTest {
     fun theTlsPortExpectsItsOwnHostHeader() {
         val status =
             TlsWire.tls(tlsPort, identity).use { socket ->
-                val headers = listOf("Host" to "127.0.0.1:$httpPort", "Authorization" to "Bearer $guestToken")
+                val inner = checkNotNull(server.innerPort)
+                val headers = listOf("Host" to "127.0.0.1:$inner", "Authorization" to "Bearer $guestToken")
                 socket.getOutputStream().write(RawHttp.request("GET", "/api/v1/space", headers))
                 socket.getInputStream().bufferedReader().readLine()
             }
@@ -492,14 +475,14 @@ class TlsClientTest {
     fun theInnerPortServesNobodyButTheFront() {
         val inner = checkNotNull(server.innerPort)
 
-        for (host in listOf(tlsPort, httpPort, inner)) {
+        for (host in listOf(tlsPort, inner)) {
             val response =
                 RawHttp.get(inner, "/health", "Host" to "127.0.0.1:$host", "Authorization" to "Bearer $guestToken")
             assertEquals(403, response.status)
             assertTrue(response.body, !response.body.contains("apiVersion"))
         }
         // Ein abgewiesener Fremder zählt nirgends und belegt nichts.
-        assertEquals(200, RawHttp.get(httpPort, "/health", *auth(httpPort)).status)
+        assertEquals(200, RawHttp.get(tlsPort, "/health", *auth(tlsPort)).status)
     }
 
     @Test
@@ -542,7 +525,7 @@ class TlsClientTest {
     @Test
     fun stoppingFreesEveryPortAndThread() {
         val inner = checkNotNull(server.innerPort)
-        val ports = listOf(httpPort, tlsPort, inner)
+        val ports = listOf(tlsPort, inner)
         val idle = TlsWire.tls(tlsPort, identity)
 
         runBlocking { server.stop() }
@@ -561,7 +544,7 @@ class TlsClientTest {
     }
 
     @Test
-    fun withoutAKeyTheServerRunsAsBefore() {
+    fun withoutAKeyTheServerDoesNotStart() {
         runBlocking { server.stop() }
         var reported: Exception? = null
         server =
@@ -571,12 +554,13 @@ class TlsClientTest {
                 tlsIdentity = { error("Kein Keystore.") },
                 tlsFailed = { reported = it },
             )
-        httpPort = runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) }
 
-        assertNull((server.state.value as ServerState.Running).tlsPort)
+        val failure = runCatching { runBlocking { server.start(ServerConfig(subnet = Ipv4Subnet("127.0.0.1", 8))) } }
+
+        assertTrue(failure.isFailure)
+        assertEquals(ServerState.Stopped, server.state.value)
         assertNull(server.innerPort)
         assertEquals("Kein Keystore.", reported?.message)
-        assertEquals(200, RawHttp.get(httpPort, "/health", *auth(httpPort)).status)
     }
 
     private fun auth(port: Int) = arrayOf("Host" to "127.0.0.1:$port", "Authorization" to "Bearer $guestToken")

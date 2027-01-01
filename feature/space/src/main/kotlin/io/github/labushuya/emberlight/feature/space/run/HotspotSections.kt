@@ -1,52 +1,30 @@
 package io.github.labushuya.emberlight.feature.space.run
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
-import io.github.labushuya.emberlight.share.network.HotspotCredentials
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
 import io.github.labushuya.emberlight.share.network.HotspotFailure
-import io.github.labushuya.emberlight.share.network.WifiQrCode
 
-/** Schritte der Einladung im eigenen Hotspot. Es steht immer nur ein QR-Code auf dem Bildschirm. */
-internal enum class HotspotStep {
-    WIFI,
-    INVITE,
-}
-
-/**
- * Einladung im eigenen Hotspot: zuerst der WLAN-QR-Code mit Netzname und Passwort zum Abtippen, dann die Einladung
- * (`#i=`). Neue Zugangsdaten beginnen wieder beim WLAN.
- */
+/** Die Einladung im eigenen Hotspot: genau ein QR-Code. Nach einem Neustart des Hotspots ist es ein neuer. */
 @Composable
 internal fun HotspotInviteSection(
-    credentials: HotspotCredentials,
     link: String,
     restarted: Boolean,
     addressChanged: Boolean,
@@ -54,9 +32,7 @@ internal fun HotspotInviteSection(
     onRotate: () -> Unit,
     onAcknowledgeInvite: () -> Unit,
     modifier: Modifier = Modifier,
-    initialStep: HotspotStep = HotspotStep.WIFI,
 ) {
-    var step by remember(credentials) { mutableStateOf(initialStep) }
     Column(modifier = modifier.fillMaxWidth()) {
         if (restarted) {
             Text(
@@ -67,82 +43,23 @@ internal fun HotspotInviteSection(
             )
             Spacer(Modifier.height(8.dp))
         }
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            HotspotStep.entries.forEachIndexed { index, entry ->
-                SegmentedButton(
-                    selected = step == entry,
-                    onClick = { step = entry },
-                    shape = SegmentedButtonDefaults.itemShape(index, HotspotStep.entries.size),
-                ) {
-                    Text(
-                        stringResource(
-                            if (entry == HotspotStep.WIFI) {
-                                R.string.space_hotspot_step_wifi
-                            } else {
-                                R.string.space_hotspot_step_invite
-                            },
-                        ),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (step == HotspotStep.WIFI) {
-            WifiStep(credentials)
-        } else {
-            InviteSection(
-                link = link,
-                addressChanged = addressChanged,
-                inviteRenewed = inviteRenewed,
-                onRotate = onRotate,
-                onAcknowledgeInvite = onAcknowledgeInvite,
-            )
-        }
-    }
-}
-
-@Composable
-private fun WifiStep(credentials: HotspotCredentials) {
-    KeepScreenBrightWhileShown()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            InviteQrImage(
-                content = remember(credentials) { WifiQrCode.of(credentials) },
-                description = stringResource(R.string.space_hotspot_qr_description),
-                modifier = Modifier.fillMaxWidth(WIFI_QR_WIDTH_FRACTION),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        SelectionContainer {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.space_hotspot_ssid, credentials.ssid),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.space_hotspot_passphrase, credentials.passphrase),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.space_hotspot_wifi_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+        InviteSection(
+            link = link,
+            addressChanged = addressChanged,
+            inviteRenewed = inviteRenewed,
+            onRotate = onRotate,
+            onAcknowledgeInvite = onAcknowledgeInvite,
         )
-        Spacer(Modifier.height(4.dp))
-        GuestPageHint()
     }
 }
 
 @Composable
-internal fun HotspotFailureText(failure: HotspotFailure) {
+internal fun HotspotFailureText(
+    failure: HotspotFailure,
+    missing: Set<CheckKind> = emptySet(),
+) {
     Text(
-        text = stringResource(failureRes(failure)),
+        text = stringResource(failureRes(failure, missing)),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(bottom = 8.dp),
@@ -153,10 +70,11 @@ internal fun HotspotFailureText(failure: HotspotFailure) {
 internal fun HotspotFailedCard(
     failure: HotspotFailure,
     onRetry: () -> Unit,
+    missing: Set<CheckKind> = emptySet(),
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_failed_title)) {
         Text(
-            text = stringResource(failureRes(failure)),
+            text = stringResource(failureRes(failure, missing)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
@@ -170,6 +88,7 @@ internal fun HotspotLostCard(
     failure: HotspotFailure?,
     onRestart: () -> Unit,
     onSetup: (() -> Unit)? = null,
+    missing: Set<CheckKind> = emptySet(),
 ) {
     HotspotCard(title = stringResource(R.string.space_hotspot_lost_title)) {
         Text(
@@ -180,7 +99,7 @@ internal fun HotspotLostCard(
         failure?.let {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(failureRes(it)),
+                text = stringResource(failureRes(it, missing)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -215,7 +134,11 @@ private fun HotspotCard(
     }
 }
 
-private fun failureRes(failure: HotspotFailure): Int =
+/** [missing] nennt bei fehlender Berechtigung, was wirklich fehlt ([SetupChecks.missingForHotspot]). */
+private fun failureRes(
+    failure: HotspotFailure,
+    missing: Set<CheckKind>,
+): Int =
     when (failure) {
         HotspotFailure.NO_CHANNEL -> R.string.space_hotspot_error_no_channel
 
@@ -223,7 +146,7 @@ private fun failureRes(failure: HotspotFailure): Int =
 
         HotspotFailure.TETHERING_DISALLOWED -> R.string.space_hotspot_error_disallowed
 
-        HotspotFailure.PERMISSION_DENIED -> R.string.space_hotspot_error_permission
+        HotspotFailure.PERMISSION_DENIED -> permissionRes(missing)
 
         HotspotFailure.ALREADY_ACTIVE -> R.string.space_hotspot_error_already_active
 
@@ -235,4 +158,17 @@ private fun failureRes(failure: HotspotFailure): Int =
         -> R.string.space_hotspot_error_generic
     }
 
-private const val WIFI_QR_WIDTH_FRACTION = 0.8f
+private fun permissionRes(missing: Set<CheckKind>): Int {
+    val permission = CheckKind.HOTSPOT_PERMISSION in missing
+    val location = CheckKind.LOCATION_SERVICE in missing
+    return when {
+        permission && !location -> R.string.space_hotspot_error_needs_permission
+
+        location && !permission -> R.string.space_hotspot_error_needs_location
+
+        permission -> R.string.space_hotspot_error_needs_both
+
+        // Nichts Fehlendes erkennbar, Android hat den Start trotzdem abgelehnt.
+        else -> R.string.space_hotspot_error_permission
+    }
+}

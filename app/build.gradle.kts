@@ -26,7 +26,8 @@ android {
         create("benchmark") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".benchmark"
+            // Für Messungen am Gerät: `-Pemberlight.benchmarkSuffix=.debug` baut ihn als Update der Debug-App (ADR 0011).
+            applicationIdSuffix = providers.gradleProperty("emberlight.benchmarkSuffix").getOrElse(".benchmark")
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }
@@ -69,6 +70,8 @@ dependencies {
     implementation(project(":share:server"))
     // Typen des Space für den Debug-Einstieg (src/devtools). Die Abhängigkeit von share:server ist nur implementation.
     implementation(project(":share:space"))
+    // Sitzung des Gasts: Hilt baut sie im Modul der Spaces, der Debug-Einstieg liest ihren Zustand.
+    implementation(project(":share:client"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)

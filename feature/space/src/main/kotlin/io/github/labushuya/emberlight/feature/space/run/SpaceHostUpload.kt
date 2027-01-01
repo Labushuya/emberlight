@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadRules
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.StopReason
@@ -150,13 +152,14 @@ private fun rejectedText(
     reason: RejectReason,
     limit: String,
 ): String =
+    // `UploaderRemoved` tritt hier nicht auf, der Gastgeber lässt sich nicht entfernen.
     when (reason) {
         RejectReason.UnsupportedType -> stringResource(R.string.space_upload_rejected_format)
         is RejectReason.TooLarge -> stringResource(R.string.space_upload_rejected_size, limit)
         RejectReason.StorageFull -> stringResource(R.string.space_upload_rejected_storage)
         RejectReason.DeviceStorageLow -> stringResource(R.string.space_upload_rejected_device)
         is RejectReason.LocationNotRemovable -> stringResource(R.string.space_upload_rejected_location)
-        RejectReason.SpaceDeleting -> stringResource(R.string.space_upload_deleting)
+        RejectReason.SpaceDeleting, RejectReason.UploaderRemoved -> stringResource(R.string.space_upload_deleting)
     }
 
 /** Größe für die Grenzmeldung. Nur die Größengrenze nennt eine Zahl. */
@@ -179,15 +182,19 @@ internal fun LocationQuestionDialog(
     onKeep: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    // Die Frage zur nächsten Datei erscheint an derselben Stelle: Ein Doppeltipp darf sie nicht mitbeantworten.
+    val keep = rememberTapGuard(fileName, action = onKeep)
+    val skip = rememberTapGuard(fileName, action = onSkip)
     AlertDialog(
         onDismissRequest = onSkip,
+        properties = ConfirmDialogProperties,
         title = { Text(fileName) },
         text = { LocationQuestionText() },
         confirmButton = {
-            TextButton(onClick = onKeep) { Text(stringResource(R.string.space_upload_location_keep)) }
+            TextButton(onClick = keep) { Text(stringResource(R.string.space_upload_location_keep)) }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text(stringResource(R.string.space_upload_location_skip)) }
+            TextButton(onClick = skip) { Text(stringResource(R.string.space_upload_location_skip)) }
         },
     )
 }

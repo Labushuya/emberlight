@@ -93,8 +93,23 @@ internal object BmffScrubber {
      */
     private class Track {
         var handler: String? = null
+
+        /** `vmhd` oder `smhd` gesehen: Bild- bzw. Tonspur, unabhängig vom Handler. */
+        var mediaHeader = false
         val entries = ArrayList<SampleEntry>()
         val tables = ArrayList<Box>()
+    }
+
+    /**
+     * Ein MP4 mit seinen Spuren. Die Offsets der Sample-Tabellen zählen ab dem Anfang des MP4 ([base]), auch wenn es in
+     * einer anderen Datei liegt (Motion Photo).
+     */
+    private class Movie(
+        val base: Long,
+        val end: Long,
+        val fragmented: Boolean,
+    ) {
+        val tracks = ArrayList<Track>()
     }
 
     /**
@@ -153,7 +168,7 @@ internal object BmffScrubber {
             val box = box(pass, p, end, top = true)
             when (box.type) {
                 "ftyp", "mdat", "wide" -> Unit
-                "moov" -> children(pass, box.payload, box.end, 1, null, fragmented)
+                "moov" -> moov(pass, box, start, end, fragmented)
                 "free", "skip" -> freeBox(pass, box)
                 "uuid" -> uuid(pass, box)
                 "meta" -> bail(NotRemovableReason.UNSUPPORTED)
@@ -218,41 +233,55 @@ internal object BmffScrubber {
     internal fun moov(
         pass: ScrubPass,
         box: Box,
+        base: Long,
+        end: Long,
         fragmented: Boolean,
     ) {
-        children(pass, box.payload, box.end, 1, null, fragmented)
+        val movie = Movie(base, end, fragmented)
+        children(pass, box, 1, null, movie)
+        finishTracks(pass, movie)
     }
 
     private fun children(
         pass: ScrubPass,
-        start: Long,
-        end: Long,
+        parent: Box,
         depth: Int,
         track: Track?,
-        fragmented: Boolean,
+        movie: Movie,
     ) {
         if (depth > ScrubLimits.MAX_DEPTH) bail(NotRemovableReason.STRUCTURE)
-        var p = start
-        while (p < end) {
+        var p = parent.payload
+        while (p < parent.end) {
             pass.count("bmff_boxes")
-            val box = box(pass, p, end, top = false)
+            val box = box(pass, p, parent.end, top = false)
             when (box.type) {
                 "moov" -> {
-                    children(pass, box.payload, box.end, depth + 1, null, fragmented)
+                    children(pass, box, depth + 1, null, movie)
                 }
 
                 "trak" -> {
                     val fresh = Track()
-                    children(pass, box.payload, box.end, depth + 1, fresh, fragmented)
-                    verifyTrack(pass, fresh, fragmented)
+                    children(pass, box, depth + 1, fresh, movie)
+                    movie.tracks.add(fresh)
                 }
 
                 "mdia", "minf", "stbl" -> {
-                    children(pass, box.payload, box.end, depth + 1, track, fragmented)
+                    children(pass, box, depth + 1, track, movie)
                 }
 
                 "hdlr" -> {
-                    if (track != null) track.handler = handlerType(pass, box) else generic(pass, box)
+                    // Nur `mdia/hdlr` nennt die Art der Spur. QuickTime hat unter `minf` ein zweites `hdlr` (`url `).
+                    if (track != null && parent.type == "mdia") {
+                        if (track.handler != null) bail(NotRemovableReason.STRUCTURE)
+                        track.handler = handlerType(pass, box)
+                    } else {
+                        generic(pass, box)
+                    }
+                }
+
+                "vmhd", "smhd" -> {
+                    track?.mediaHeader = true
+                    generic(pass, box)
                 }
 
                 "stsd" -> {
@@ -280,6 +309,23 @@ internal object BmffScrubber {
                 }
             }
             p = box.end
+        }
+    }
+
+    /**
+     * Leert die Datenspuren und meldet die Samples der Bild- und Tonspuren als geschützt. Eine Spur mit `vmhd` oder
+     * `smhd` und fremdem Handler wird wie eine Datenspur geleert und fällt damit an der Sicherung auf.
+     */
+    private fun finishTracks(
+        pass: ScrubPass,
+        movie: Movie,
+    ) {
+        val data = movie.tracks.filter { it.handler !in MEDIA_HANDLERS }
+        if (data.isEmpty()) return
+        data.forEach { verifyTrack(pass, it, movie) }
+        for (track in movie.tracks) {
+            if (track.handler !in MEDIA_HANDLERS && !track.mediaHeader) continue
+            protectSamples(pass, track, movie.base)
         }
     }
 
@@ -322,33 +368,39 @@ internal object BmffScrubber {
         val fixed = pass.u32Be(box.payload + 4, box.end)
         val count = pass.u32Be(box.payload + 8, box.end)
         if (count > ScrubLimits.MAX_TRACK_SAMPLES) bail(NotRemovableReason.STRUCTURE)
-        return LongArray(count.toInt()) { index ->
-            if (fixed != 0L) fixed else pass.u32Be(box.payload + 12 + 4L * index, box.end)
-        }
+        if (fixed != 0L) return LongArray(count.toInt()) { fixed }
+        val table = pass.bytes(box.payload + 12, count * 4, box.end)
+        return LongArray(count.toInt()) { beUint(table, 4 * it) }
     }
 
+    internal fun beUint(
+        bytes: ByteArray,
+        at: Int,
+    ): Long = (0 until 4).fold(0L) { value, i -> (value shl 8) or (bytes[at + i].toLong() and 0xFF) }
+
     /** `stco` (32 Bit) oder `co64` (64 Bit): Anzahl der Chunks, dann ihre absoluten Dateioffsets. */
-    private fun chunkOffsets(
+    internal fun chunkOffsets(
         pass: ScrubPass,
         box: Box,
     ): LongArray {
         val count = pass.u32Be(box.payload + 4, box.end)
         if (count > ScrubLimits.MAX_TRACK_SAMPLES) bail(NotRemovableReason.STRUCTURE)
         val wide = box.type == "co64"
+        val width = if (wide) 8 else 4
+        val table = pass.bytes(box.payload + 8, count * width, box.end)
         return LongArray(count.toInt()) { index ->
             if (!wide) {
-                pass.u32Be(box.payload + 8 + 4L * index, box.end)
+                beUint(table, 4 * index)
             } else {
-                val at = box.payload + 8 + 8L * index
-                val high = pass.u32Be(at, box.end)
+                val high = beUint(table, 8 * index)
                 if (high > 0x7FFF_FFFFL) bail(NotRemovableReason.STRUCTURE)
-                (high shl 32) or pass.u32Be(at + 4, box.end)
+                (high shl 32) or beUint(table, 8 * index + 4)
             }
         }
     }
 
     /** `stsc`: Anzahl, dann je Eintrag der erste Chunk und die Samples je Chunk (Paare aus zwei Zahlen). */
-    private fun sampleToChunk(
+    internal fun sampleToChunk(
         pass: ScrubPass,
         box: Box,
     ): List<LongArray> {
@@ -403,32 +455,70 @@ internal object BmffScrubber {
     }
 
     /**
-     * Prüft eine Spur (fail closed). Mediaspuren (Handler in [MEDIA_HANDLERS]) bleiben unberührt. Alle anderen Spuren
-     * werden geleert, ohne Befund und ohne Rücksicht auf den Inhalt: Ihre Samples werden nicht zur Wiedergabe gebraucht.
-     * Ohne lesbare Sample-Tabellen oder bei Fragmenten wird der Upload abgelehnt (`metadata_track`).
+     * Meldet die Chunks einer Bild- oder Tonspur als geschützt. Anders als [sampleSpans] ohne Liste je Sample: Unkomprimierter
+     * Ton hat Millionen Samples fester Größe. Fehlt eine Tabelle, gibt es nichts zu melden.
+     */
+    private fun protectSamples(
+        pass: ScrubPass,
+        track: Track,
+        base: Long,
+    ) {
+        val chunkBox = tableBox(track, "stco") ?: tableBox(track, "co64") ?: return
+        val sizeBox = tableBox(track, "stsz") ?: return
+        val mapBox = tableBox(track, "stsc") ?: return
+        val chunks = chunkOffsets(pass, chunkBox)
+        val map = sampleToChunk(pass, mapBox)
+        if (map.isEmpty()) return
+        val fixed = pass.u32Be(sizeBox.payload + 4, sizeBox.end)
+        val count = pass.u32Be(sizeBox.payload + 8, sizeBox.end)
+        val sizes =
+            if (fixed != 0L) {
+                null
+            } else {
+                if (count > ScrubLimits.MAX_READ / 4) bail(NotRemovableReason.STRUCTURE)
+                pass.bytes(sizeBox.payload + 12, count * 4, sizeBox.end)
+            }
+        var sample = 0L
+        var entry = 0
+        for (chunk in chunks.indices) {
+            while (entry + 1 < map.size && map[entry + 1][0] <= chunk + 1L) entry++
+            val inChunk = minOf(map[entry][1], count - sample)
+            val length =
+                if (sizes == null) {
+                    inChunk * fixed
+                } else {
+                    (sample until sample + inChunk).sumOf { beUint(sizes, (it * 4).toInt()) }
+                }
+            pass.protect(base + chunks[chunk], base + chunks[chunk] + length)
+            sample += inChunk
+        }
+    }
+
+    /**
+     * Prüft eine Datenspur (fail closed). Sie wird geleert, ohne Befund und ohne Rücksicht auf den Inhalt: Ihre Samples
+     * werden nicht zur Wiedergabe gebraucht. Ohne lesbare Sample-Tabellen oder bei Fragmenten wird der Upload abgelehnt
+     * (`metadata_track`). Liegt ein Sample außerhalb des MP4, ist die Struktur fehlerhaft.
      */
     private fun verifyTrack(
         pass: ScrubPass,
         track: Track,
-        fragmented: Boolean,
+        movie: Movie,
     ) {
-        val handler = track.handler
-        if (handler != null && handler in MEDIA_HANDLERS) return
-        if (fragmented) bail(NotRemovableReason.METADATA_TRACK)
+        if (movie.fragmented) bail(NotRemovableReason.METADATA_TRACK)
         val spans = sampleSpans(pass, track) ?: bail(NotRemovableReason.METADATA_TRACK)
-        blankSpans(pass, spans)
+        forEachRun(spans) { start, end ->
+            if (start < 0 || end < start || end > movie.end - movie.base) bail(NotRemovableReason.STRUCTURE)
+            pass.blank(movie.base + start, end - start, 0, TRACK_FINDING)
+        }
         for (entry in track.entries) {
             if (entry.type == "mebx") neutralizeKeyNames(pass, entry)
         }
     }
 
-    /**
-     * Leert die Samples einer Spur. Aufeinanderfolgende Samples liegen am Stück in der Datei und werden zu einem Bereich
-     * zusammengefasst. Die Bereiche gehören nur zu dieser Spur (Spuren überlappen sich nicht mit ihren eigenen Bytes).
-     */
-    private fun blankSpans(
-        pass: ScrubPass,
+    /** Fasst Samples, die am Stück in der Datei liegen, zu einem Bereich zusammen. */
+    private inline fun forEachRun(
         spans: List<Span>,
+        action: (start: Long, end: Long) -> Unit,
     ) {
         var index = 0
         while (index < spans.size) {
@@ -439,7 +529,7 @@ internal object BmffScrubber {
                 end += spans[next].size
                 next++
             }
-            pass.blank(start, end - start, 0, TRACK_FINDING)
+            action(start, end)
             index = next
         }
     }
@@ -714,7 +804,7 @@ internal object BmffScrubber {
         pass: ScrubPass,
         box: Box,
     ) {
-        if (StrictLocationProbe.containsBinaryLocation(RangeStore(pass.store, box.payload, box.end))) {
+        if (StrictLocationProbe.containsBinaryLocation(RangeStore(pass.store, box.payload, box.end), pass.tiffBudget)) {
             val count = box.end - box.payload
             if (count > ScrubLimits.MAX_READ) bail(NotRemovableReason.LOCATION_NOT_REMOVABLE)
             pass.blank(box.payload, count, 0, BOX_FINDING)

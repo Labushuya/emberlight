@@ -4,11 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
+import io.github.labushuya.emberlight.feature.space.setup.SetupChecks
+import io.github.labushuya.emberlight.feature.space.setup.SetupEnvironment
 import io.github.labushuya.emberlight.share.network.HotspotFailure
 import io.github.labushuya.emberlight.share.server.AdmitResult
+import io.github.labushuya.emberlight.share.server.HotspotStartFailure
 import io.github.labushuya.emberlight.share.server.PendingJoin
 import io.github.labushuya.emberlight.share.server.RunState
 import io.github.labushuya.emberlight.share.server.SpaceServerService
+import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
@@ -26,12 +31,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Zustand des laufenden Space. [nowMillis] ist die Wand-Uhr für „noch X“, sie tickt regelmäßig. */
@@ -47,7 +53,7 @@ data class SpaceRunningUiState(
     val resumeFailure: StartOutcome? = null,
     /** Aktive Teilnehmer, Gastgeber zuerst (ADR 0018). */
     val participants: List<ParticipantInfo> = emptyList(),
-    /** Beitrittsadresse mit Einladung, nur solange der Server läuft. */
+    /** Inhalt des QR-Codes (`#e2=`), nur solange der Server läuft. Geheim. */
     val invite: String? = null,
     /** Der Start dieses Space wartet auf den Nachlauf des vorigen (bis zu 60 s). Der Server läuft dann noch nicht. */
     val startQueued: Boolean = false,
@@ -57,6 +63,12 @@ data class SpaceRunningUiState(
     val requests: List<PendingJoin> = emptyList(),
     /** Das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
     val requestsFull: Boolean = false,
+    /** Mehrere Ablehnungen kurz hintereinander: An der Anfragekarte steht dann „Einladung erneuern“. */
+    val repeatedRejections: Boolean = false,
+    /** Gäste, die gerade nicht verbunden sind. */
+    val absent: Set<ParticipantId> = emptySet(),
+    /** „Space starten“ ist ausgelöst, der Dienst hat den Start noch nicht übernommen. */
+    val startPending: Boolean = false,
 ) {
     /** Die Adresse hat sich geändert, weil der feste Port belegt war (Paket 3.4). */
     val addressChanged: Boolean get() = (runState as? RunState.Running)?.addressChanged == true
@@ -84,6 +96,8 @@ data class SpaceRunningUiState(
             val current = record ?: return false
             // Ein wartender Start ist kein unterbrochener Lauf, er startet von selbst.
             if (current.status != SpaceStatus.ACTIVE || runState !is RunState.Idle || startQueued) return false
+            // Ein gerade ausgelöster Start ist es auch nicht.
+            if (startPending) return false
             val expires = current.expiresAt ?: return true
             return nowMillis < expires
         }
@@ -114,6 +128,17 @@ class SpaceRunningViewModel
         private val spaceId: SpaceId? = savedStateHandle.get<String>(ARG_ID)?.let { SpaceId.parse(it) }
         private val resumeFailure = MutableStateFlow<StartOutcome?>(null)
         private val requestsFull = MutableStateFlow(false)
+        private val startPending = MutableStateFlow(false)
+        private val settled = MutableStateFlow(SettledPermission(null, null))
+
+        /**
+         * Die Fehlschläge wegen fehlender Berechtigung, die beim Zurückkehren erledigt waren. Verglichen wird das Objekt: Ein
+         * neuer Fehlschlag zeigt seine Meldung wieder. Bewusst ohne `equals`.
+         */
+        private class SettledPermission(
+            val start: HotspotStartFailure?,
+            val run: RunState?,
+        )
 
         /**
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
@@ -135,9 +160,12 @@ class SpaceRunningViewModel
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun observeSpace(id: SpaceId): Flow<SpaceRunningUiState> {
             val server =
-                combine(SpaceServerService.runState, SpaceServerService.startQueued) { run, queued ->
-                    run to
-                        queued
+                combine(SpaceServerService.runState, SpaceServerService.startQueued, settled) { run, queued, done ->
+                    val stale =
+                        run === done.run &&
+                            run is RunState.Paused &&
+                            run.hotspotFailure == HotspotFailure.PERMISSION_DENIED
+                    (if (stale) run.copy(hotspotFailure = null) else run) to queued
                 }
             val base =
                 combine(
@@ -159,7 +187,12 @@ class SpaceRunningViewModel
                     )
                 }
             val failures =
-                SpaceServerService.hotspotFailure.map { failure -> failure?.takeIf { it.spaceId == id }?.failure }
+                combine(SpaceServerService.hotspotFailure, settled) { failure, done ->
+                    failure
+                        ?.takeUnless { it === done.start && it.failure == HotspotFailure.PERMISSION_DENIED }
+                        ?.takeIf { it.spaceId == id }
+                        ?.failure
+                }
             // Teilnehmer kommen live aus dem Index, damit ein Beitritt über den Server sofort erscheint (ADR 0018, ADR 0019).
             // Die Einladung folgt dem Betriebszustand und einer Erneuerung ([SpaceHostActions.changes]).
             val session =
@@ -171,22 +204,29 @@ class SpaceRunningViewModel
                 ) { state, participants, _, failure ->
                     state.copy(
                         participants = participants,
-                        invite = inviteFor(state.runState, id),
+                        invite =
+                            (state.runState as? RunState.Running)
+                                ?.takeIf { it.spaceId == id }
+                                ?.let { hostActions.inviteLink(it, participants) },
                         hotspotFailure = failure,
+                        // Der Takt in `base` hält die Angabe aktuell.
+                        absent = hostActions.absentGuests(id, participants),
                     )
                 }
-            return combine(session, hostActions.joinRequests(id), requestsFull) { state, requests, full ->
-                state.copy(requests = requests, requestsFull = full && requests.isNotEmpty())
+            return combine(
+                session,
+                hostActions.joinRequests(id),
+                requestsFull,
+                startPending,
+                hostActions.repeatedRejections(id),
+            ) { state, requests, full, pending, repeated ->
+                state.copy(
+                    requests = requests,
+                    requestsFull = full && requests.isNotEmpty(),
+                    startPending = pending,
+                    repeatedRejections = repeated,
+                )
             }
-        }
-
-        private fun inviteFor(
-            runState: RunState,
-            id: SpaceId,
-        ): String? {
-            val running = runState as? RunState.Running ?: return null
-            val secret = hostActions.currentInvite(id) ?: return null
-            return InviteLink.of(running.address.ipv4, running.port, secret)
         }
 
         /** Lässt eine Anfrage zu (ADR 0031). */
@@ -288,16 +328,54 @@ class SpaceRunningViewModel
             }
         }
 
-        /** Startet den Entwurf nach einem gescheiterten Hotspot-Start neu. */
+        /**
+         * Startet den Entwurf nach einem gescheiterten oder abgebrochenen Start neu. Bis der Dienst
+         * übernimmt, gilt der Start als ausgelöst: kein zweiter Auftrag, keine Anzeige „unterbrochen“.
+         */
         fun startAgain() {
             val id = state.value.record?.id ?: spaceId ?: return
+            if (!startPending.compareAndSet(expect = false, update = true)) return
+            resumeFailure.value = null
             viewModelScope.launch {
-                resumeFailure.value = starter.start(id).takeUnless { it == StartOutcome.Started }
+                try {
+                    val outcome = starter.start(id)
+                    resumeFailure.value = outcome.takeUnless { it == StartOutcome.Started }
+                    if (outcome == StartOutcome.Started) awaitTakeover(id)
+                } finally {
+                    startPending.value = false
+                }
+            }
+        }
+
+        /**
+         * Wartet, bis der Dienst den Start übernommen hat oder der Space wieder Entwurf ist. Die Frist
+         * verhindert, dass ein ausbleibender Dienst „Fortsetzen“ dauerhaft verdeckt.
+         */
+        private suspend fun awaitTakeover(id: SpaceId) {
+            withTimeoutOrNull(TAKEOVER_TIMEOUT_MILLIS) {
+                val space = spaces.observe(id)
+                combine(SpaceServerService.runState, SpaceServerService.startQueued, space) { run, queued, record ->
+                    run !is RunState.Idle || queued || record?.status != SpaceStatus.ACTIVE
+                }.first { it }
             }
         }
 
         fun restartHotspot() {
             controller.restartHotspot()
+        }
+
+        /**
+         * Die Ansicht ist wieder da, etwa aus der Einrichtung. [shownMissing] ist, was die Meldung beim Zeigen als fehlend
+         * nannte. Nur wenn das nicht leer war und jetzt nichts mehr fehlt, ist die Meldung erledigt. Andere Meldungen und
+         * Meldungen ohne fehlende Voraussetzung bleiben stehen. Gestartet wird dadurch nichts.
+         */
+        fun recheckHotspotSetup(
+            env: SetupEnvironment,
+            shownMissing: Set<CheckKind>,
+        ) {
+            if (shownMissing.isEmpty() || SetupChecks.missingForHotspot(env).isNotEmpty()) return
+            settled.value =
+                SettledPermission(SpaceServerService.hotspotFailure.value, SpaceServerService.runState.value)
         }
 
         /** Der Hinweis zur Pause ist gesehen. */
@@ -321,5 +399,6 @@ class SpaceRunningViewModel
             const val HOUR_MILLIS = 3_600_000L
             const val DAY_MILLIS = 86_400_000L
             const val STOP_TIMEOUT_MILLIS = 5_000L
+            const val TAKEOVER_TIMEOUT_MILLIS = 10_000L
         }
     }

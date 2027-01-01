@@ -337,6 +337,7 @@ internal fun SpaceEditContent(
     if (state.showDiscard) {
         AlertDialog(
             onDismissRequest = onDismissDiscard,
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_discard_title)) },
             text = { Text(stringResource(R.string.space_discard_text)) },
             confirmButton = {
@@ -356,6 +357,7 @@ internal fun SpaceEditContent(
     state.pendingName?.let { suggestion ->
         AlertDialog(
             onDismissRequest = onDismissName,
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_name_replace_title)) },
             text = { Text(stringResource(R.string.space_name_replace_text, suggestion)) },
             confirmButton = {

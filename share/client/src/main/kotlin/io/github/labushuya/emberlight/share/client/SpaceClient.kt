@@ -16,10 +16,11 @@ import javax.net.ssl.SSLException
 private val TOKEN = Regex("[A-Za-z0-9._~+/=-]{1,512}")
 private val ID = Regex("[A-Za-z0-9_-]{1,64}")
 
-private const val NANOS_PER_MILLI = 1_000_000L
 private const val BUFFER_BYTES = 64 * 1024
+private const val NANOS_PER_MILLI = 1_000_000L
 
 private const val MAX_CHUNK_BYTES = 16L shl 20
+private const val HTTP_NOT_FOUND = 404
 
 /** Fehlschläge in Folge, nach denen ein Upload aufgibt. Jeder Fortschritt setzt die Zählung zurück. */
 private const val UPLOAD_ATTEMPTS = 5
@@ -28,6 +29,9 @@ private val RETRYABLE = setOf("wrong_offset", "upload_busy", "incomplete_upload"
 
 /** Antworten auf den Abschluss, die nur heißen: später noch einmal. */
 private val COMPLETION_PENDING = setOf("upload_busy", "service_busy", "too_many_uploads")
+
+/** Die Pause zwischen zwei Nachfragen zum Abschluss wächst bis zu diesem Vielfachen der ersten (500 ms auf 3 s). */
+private const val COMPLETION_PAUSE_FACTOR = 6
 
 @Serializable
 private data class BeginBody(
@@ -66,7 +70,8 @@ class SpaceClient(
     private val retryDelayMillis: Long = 500,
     /** So lange wartet ein Upload höchstens darauf, dass der Gastgeber den Abschluss fertig geprüft hat. */
     private val completionTimeoutMillis: Long = 600_000,
-) : Closeable {
+) : Closeable,
+    GuestContent {
     private val transport =
         Transport(network, host, port, hostFingerprint, token, connectTimeoutMillis, readTimeoutMillis)
 
@@ -88,12 +93,12 @@ class SpaceClient(
 
     /** Meldet den Gast ab. Der Token ist danach ungültig, die Uploads bleiben. */
     suspend fun leave() {
-        transport.exchange("/api/v1/me", "DELETE") { it.expect(204) }
+        transport.request("/api/v1/me", "DELETE") { it.expect(204) }
     }
 
-    suspend fun media(
-        cursor: String? = null,
-        limit: Int? = null,
+    override suspend fun media(
+        cursor: String?,
+        limit: Int?,
     ): MediaList {
         val query =
             listOfNotNull(
@@ -104,7 +109,7 @@ class SpaceClient(
     }
 
     /** Schreibt die JPEG-Vorschau nach [sink]. `404 preview_unavailable`, solange es keine gibt. */
-    suspend fun preview(
+    override suspend fun preview(
         id: String,
         sink: OutputStream,
     ) {
@@ -119,11 +124,11 @@ class SpaceClient(
      * Schreibt den Inhalt ab [offset] nach [sink], höchstens [length] Bytes, und liefert die Zahl der Bytes. Ein
      * Abbruch wirft [IOException]; der Aufrufer setzt mit neuem [offset] fort.
      */
-    suspend fun download(
+    override suspend fun download(
         id: String,
         sink: OutputStream,
-        offset: Long = 0,
-        length: Long? = null,
+        offset: Long,
+        length: Long?,
     ): Long {
         require(ID.matches(id)) { "Ungültige ID." }
         require(offset >= 0 && (length == null || length > 0)) { "Ungültiger Bereich." }
@@ -144,17 +149,41 @@ class SpaceClient(
         }
     }
 
+    override suspend fun remove(id: String) {
+        require(ID.matches(id)) { "Ungültige ID." }
+        try {
+            transport.request("/api/v1/media/$id", "DELETE") { it.expect(204) }
+        } catch (refused: SpaceApiException) {
+            if (refused.status != HTTP_NOT_FOUND) throw refused
+        }
+    }
+
+    override fun openMedia(
+        id: String,
+        offset: Long,
+    ): MediaStream {
+        require(ID.matches(id)) { "Ungültige ID." }
+        require(offset >= 0) { "Ungültiger Bereich." }
+        return transport.stream("/api/v1/media/$id/content", offset)
+    }
+
+    override suspend fun cancelUpload(uploadId: String) {
+        require(ID.matches(uploadId)) { "Ungültige ID." }
+        transport.exchange("/api/v1/uploads/$uploadId", "DELETE") { it.expect(204) }
+    }
+
     /**
      * Sendet in Stücken (ADR 0026). [open] liefert die Datei jedes Mal von vorn; nach einem Abbruch liest der Client bis
      * zum Stand des Gastgebers nur für die Prüfsumme und sendet ab dort weiter. [fingerprint] erkennt die Datei beim
      * Fortsetzen wieder (acht Hex-Zeichen, Bindestrich, acht Hex-Zeichen), auch über neue Client-Instanzen hinweg.
      */
-    suspend fun upload(
+    override suspend fun upload(
         name: String,
         size: Long,
         fingerprint: String,
-        keepLocation: Boolean = false,
-        onProgress: (Long) -> Unit = {},
+        keepLocation: Boolean,
+        onStarted: (String) -> Unit,
+        onProgress: (Long) -> Unit,
         open: () -> InputStream,
     ): Uploaded {
         require(size > 0) { "Leere Datei." }
@@ -171,6 +200,9 @@ class SpaceClient(
                     reached = begin.offset
                     failures = 0
                 }
+                onStarted(begin.uploadId)
+                // Liegt schon alles beim Gastgeber, fehlt nur der Abschluss.
+                if (begin.offset == size) onProgress(size)
                 val crc = sendFrom(begin, size, onProgress, open)
                 val body = CompleteBody(crc.toString(16).padStart(8, '0'), keepLocation)
                 return complete(begin.uploadId, body)
@@ -186,7 +218,8 @@ class SpaceClient(
     /**
      * Schließt den Upload ab. Der Gastgeber prüft dabei die ganze Datei, bei großen Videos länger als das Lesezeitlimit
      * oder der Leerlauf der TLS-Front, und arbeitet weiter, wenn die Verbindung abreißt. Deshalb fragt der Client
-     * denselben Upload erneut ab: Solange er belegt ist, wartet er, danach liefert der Gastgeber das Ergebnis. Ein neues
+     * denselben Upload erneut ab: Solange er belegt ist, wartet er mit wachsender Pause ([COMPLETION_PAUSE_FACTOR]),
+     * danach liefert der Gastgeber das Ergebnis. Ein neues
      * `begin` gäbe nach wenigen `upload_busy` auf oder sendete die fertige Datei noch einmal.
      */
     private suspend fun complete(
@@ -196,6 +229,7 @@ class SpaceClient(
         val started = System.nanoTime()
         var lost = 0
         var answerLost = false
+        var pause = retryDelayMillis
         while (true) {
             try {
                 return transport.post("/api/v1/uploads/$uploadId/complete", body, 200, 201)
@@ -212,8 +246,11 @@ class SpaceClient(
             } catch (failure: IOException) {
                 if (closed || failure is SSLException || ++lost >= UPLOAD_ATTEMPTS) throw failure
                 answerLost = true
+                // Nach einer verlorenen Antwort kann das Ergebnis schon vorliegen.
+                pause = retryDelayMillis
             }
-            delay(retryDelayMillis)
+            delay(pause)
+            pause = minOf(pause * 3 / 2, retryDelayMillis * COMPLETION_PAUSE_FACTOR)
         }
     }
 

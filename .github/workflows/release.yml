@@ -228,10 +228,6 @@ jobs:
       - name: Werkzeuge für die Standort-Gegenprobe installieren
         uses: ./.github/actions/install-cross-check-tools
 
-      # Node 24 und Chrome für die Browser-Tests der Gäste-Seite (ADR 0019), wie in ci.yml.
-      - name: Werkzeuge für die Browser-Tests einrichten
-        uses: ./.github/actions/browser-test-tools
-
       # Wie in ci.yml, aber ohne Koverexport und ohne Debug-APK. Die Release-APK baut der Job "release" neu.
       - name: Prüfung ausführen
         run: ./gradlew check -Pemberlight.testForks=2 -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 -Dorg.gradle.java.installations.auto-download=false
@@ -456,7 +452,7 @@ jobs:
             printf '### Installation\n\n'
             printf '1. Die Datei `emberlight-v%s.apk` aus diesem Release herunterladen.\n' "$VERSION"
             printf '2. Auf dem Android-Gerät öffnen. Fragt Android nach, die Installation aus unbekannten Quellen für den verwendeten Browser oder Dateimanager erlauben.\n'
-            printf '3. Voraussetzung: Android 8 oder neuer.\n\n'
+            printf '3. Voraussetzung: Android 10 oder neuer.\n\n'
             printf '### Prüfsummen\n\n'
             printf 'SHA-256: `%s`\n\n' "$APK_SHA256"
             printf 'Signaturzertifikat (SHA-256): `%s`\n\n' "$CERT_SHA256"

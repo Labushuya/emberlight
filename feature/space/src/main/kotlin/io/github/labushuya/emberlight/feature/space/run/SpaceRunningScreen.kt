@@ -3,6 +3,7 @@ package io.github.labushuya.emberlight.feature.space.run
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,11 +30,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,7 +46,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.formatGib
@@ -51,6 +57,11 @@ import io.github.labushuya.emberlight.feature.space.media.HostMediaItem
 import io.github.labushuya.emberlight.feature.space.media.HostMediaUiState
 import io.github.labushuya.emberlight.feature.space.media.HostMediaViewModel
 import io.github.labushuya.emberlight.feature.space.media.MediaFilter
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
+import io.github.labushuya.emberlight.feature.space.setup.AndroidSetupEnvironment
+import io.github.labushuya.emberlight.feature.space.setup.CheckKind
+import io.github.labushuya.emberlight.feature.space.setup.SetupChecks
+import io.github.labushuya.emberlight.feature.space.setup.SetupStore
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadUiState
 import io.github.labushuya.emberlight.feature.space.upload.HostUploadViewModel
 import io.github.labushuya.emberlight.share.network.HotspotFailure
@@ -62,6 +73,7 @@ import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.participants.ParticipantInfo
 import io.github.labushuya.emberlight.share.space.run.ExtendProblem
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
+import io.github.labushuya.emberlight.share.space.run.StartProblem
 
 /**
  * Gastgeber-Ansicht des laufenden Space. Die Hülle lädt den Zustand, der Inhalt zeigt ihn ([SpaceRunningContent]). Das
@@ -87,6 +99,18 @@ internal fun SpaceRunningScreen(
     var removing by remember { mutableStateOf<ParticipantInfo?>(null) }
     var rotating by rememberSaveable { mutableStateOf(false) }
     var openMediaId by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    // Nur Berechtigung und Standort zählen hier, die Nachfrage-Angabe spielt dafür keine Rolle.
+    val setup = remember(context) { AndroidSetupEnvironment(context, SetupStore(context)) { false } }
+    var returns by remember { mutableIntStateOf(0) }
+    val missingForHotspot =
+        remember(returns, state.hotspotFailure, state.runState) { SetupChecks.missingForHotspot(setup) }
+    // Zurück aus der Einrichtung: neu prüfen. Fehlt nichts mehr, verschwindet die Meldung. Gestartet wird nichts.
+    // Die Menge ist die, die beim letzten Zeigen galt: Nur was damals fehlte, kann hier erledigt sein.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.recheckHotspotSetup(setup, shownMissing = missingForHotspot)
+        returns++
+    }
     // Ein Tippen auf „Beenden“ in der Benachrichtigung öffnet nur die Bestätigung, nie das Ende selbst.
     LaunchedEffect(confirmEnd) {
         if (confirmEnd) showEndDialog = true
@@ -149,6 +173,7 @@ internal fun SpaceRunningScreen(
             onStartAgain = viewModel::startAgain,
             onAdmit = viewModel::admit,
             onReject = viewModel::reject,
+            missingForHotspot = missingForHotspot,
             modifier = Modifier.padding(padding),
         )
     }
@@ -220,6 +245,7 @@ internal fun SpaceRunningScreen(
     if (showEndDialog) {
         AlertDialog(
             onDismissRequest = { showEndDialog = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_running_end_title)) },
             text = { EndDialogText() },
             confirmButton = {
@@ -265,6 +291,7 @@ internal fun SpaceRunningContent(
     onStartAgain: () -> Unit = {},
     onAdmit: (PendingJoin) -> Unit = {},
     onReject: (PendingJoin) -> Unit = {},
+    missingForHotspot: Set<CheckKind> = emptySet(),
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val record = state.record
@@ -280,6 +307,8 @@ internal fun SpaceRunningContent(
         }
         val running = record.status == SpaceStatus.ACTIVE
         val starting = (state.runState as? RunState.Starting)?.spaceId == record.id
+        // Der Start ist ausgelöst, der Dienst hat ihn noch nicht übernommen: weder beenden noch abbrechen.
+        val handover = state.startPending && state.runState is RunState.Idle && !state.startQueued
         Column(Modifier.fillMaxSize()) {
             // Wartende Gäste stehen fest oben, auch wenn die Ansicht darunter gescrollt ist (ADR 0031).
             if (state.requests.isNotEmpty() && state.runState is RunState.Running) {
@@ -288,6 +317,7 @@ internal fun SpaceRunningContent(
                     full = state.requestsFull,
                     onAdmit = onAdmit,
                     onReject = onReject,
+                    onRotate = onRotateRequest.takeIf { state.repeatedRejections },
                 )
             }
             Column(
@@ -313,7 +343,11 @@ internal fun SpaceRunningContent(
 
                 // Der Hotspot-Start kann lange dauern. Der Abbruch steht oben, damit er ohne Scrollen erreichbar ist.
                 if (starting) {
-                    OutlinedButton(onClick = onCancelStart, modifier = Modifier.fillMaxWidth()) {
+                    // Rückt an die Stelle von „Space starten“: Der zweite Tipp eines Doppeltipps darf nicht abbrechen.
+                    OutlinedButton(
+                        onClick = rememberTapGuard(action = onCancelStart),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.space_running_cancel_queued))
                     }
                     Spacer(Modifier.height(16.dp))
@@ -324,23 +358,33 @@ internal fun SpaceRunningContent(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // Ein gescheiterter Start des Hotspots lässt den Entwurf zurück. Der Gastgeber versucht es selbst erneut.
+                // Ein gescheiterter oder abgebrochener Start lässt den Entwurf zurück. Von hier startet man erneut.
                 if (record.status == SpaceStatus.DRAFT) {
-                    state.hotspotFailure?.let { failure ->
-                        HotspotFailedCard(failure = failure, onRetry = onStartAgain)
-                        failureTextRes(state.resumeFailure)?.let {
-                            Text(
-                                text = stringResource(it),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                    val failure = state.hotspotFailure
+                    if (failure != null) {
+                        HotspotFailedCard(failure = failure, onRetry = onStartAgain, missing = missingForHotspot)
+                    } else if (!starting) {
+                        // Nach „Start abbrechen“ steht hier wieder „Space starten“.
+                        Button(
+                            onClick = rememberTapGuard(action = onStartAgain),
+                            enabled = !state.startPending,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.space_detail_start))
                         }
+                    }
+                    failureTextRes(state.resumeFailure)?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     return@Column
                 }
 
                 if (state.interrupted) {
-                    state.hotspotFailure?.let { HotspotFailureText(it) }
+                    state.hotspotFailure?.let { HotspotFailureText(it, missingForHotspot) }
                     InterruptedCard(
                         failure = state.resumeFailure,
                         onResume = onResume,
@@ -361,6 +405,7 @@ internal fun SpaceRunningContent(
                         failure = paused.hotspotFailure,
                         onRestart = onRestartHotspot,
                         onSetup = onSetup.takeIf { paused.hotspotFailure == HotspotFailure.PERMISSION_DENIED },
+                        missing = missingForHotspot,
                     )
                     Spacer(Modifier.height(16.dp))
                 }
@@ -370,7 +415,6 @@ internal fun SpaceRunningContent(
                     val link = state.invite
                     if (link != null) {
                         HotspotInviteSection(
-                            credentials = address.hotspot,
                             link = link,
                             restarted = address.hotspotRestarted,
                             addressChanged = state.addressChanged,
@@ -380,18 +424,17 @@ internal fun SpaceRunningContent(
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.space_running_address_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "http://${address.address.ipv4}:${address.port}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = stringResource(R.string.space_invite_unavailable),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     Spacer(Modifier.height(24.dp))
-                    ParticipantsSection(participants = state.participants, onRemove = onRemoveRequest)
+                    ParticipantsSection(
+                        participants = state.participants,
+                        absent = state.absent,
+                        onRemove = onRemoveRequest,
+                    )
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -456,12 +499,12 @@ internal fun SpaceRunningContent(
                 if (state.startQueued && state.runState !is RunState.Running) {
                     // Der Start wartet im Nachlauf: Es gibt nichts zu beenden, der wartende Start lässt sich aber abbrechen (ADR 0017).
                     OutlinedButton(
-                        onClick = onCancelStart,
+                        onClick = rememberTapGuard(action = onCancelStart),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.space_running_cancel_queued))
                     }
-                } else if (running && !starting) {
+                } else if (running && !starting && !handover) {
                     OutlinedButton(
                         onClick = onEnd,
                         modifier = Modifier.fillMaxWidth(),
@@ -508,7 +551,14 @@ private fun PauseBanner(
             )
             Spacer(Modifier.height(8.dp))
             Row {
-                OutlinedButton(onClick = onSetup) { Text(stringResource(R.string.space_running_pause_setup)) }
+                OutlinedButton(
+                    onClick = onSetup,
+                    colors =
+                        androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
+                ) { Text(stringResource(R.string.space_running_pause_setup)) }
                 Spacer(Modifier.height(0.dp))
                 TextButton(onClick = onAcknowledge) { Text(stringResource(R.string.space_running_pause_ack)) }
             }
@@ -579,11 +629,30 @@ private fun InterruptedCard(
     }
 }
 
-/** Text zum Scheitern des Fortsetzens. Die Texte stehen in `strings.xml`, dieselben wie beim Start. */
+/** Text zum Scheitern von Start oder Fortsetzen, dieselben Texte wie in der Einrichtung. */
 private fun failureTextRes(failure: StartOutcome?): Int? =
     when (failure) {
-        StartOutcome.ServiceRefused -> R.string.space_setup_error_service
-        else -> null
+        null, StartOutcome.Started -> {
+            null
+        }
+
+        StartOutcome.ServiceRefused -> {
+            R.string.space_setup_error_service
+        }
+
+        StartOutcome.GuestActive -> {
+            R.string.space_setup_error_guest
+        }
+
+        is StartOutcome.Refused -> {
+            when (failure.problem) {
+                StartProblem.ANOTHER_ACTIVE -> R.string.space_setup_error_another_active
+                StartProblem.STORAGE_ABOVE_FREE -> R.string.space_setup_error_storage
+                StartProblem.END_IN_PAST -> R.string.space_setup_error_end_past
+                StartProblem.NOT_A_DRAFT -> R.string.space_setup_error_not_draft
+                StartProblem.NOT_FOUND -> R.string.space_setup_error_not_found
+            }
+        }
     }
 
 @Composable
@@ -604,7 +673,8 @@ private fun statusLine(
             stringResource(R.string.space_running_status_queued)
         }
 
-        state.runState is RunState.Starting -> {
+        state.runState is RunState.Starting ||
+            (state.startPending && record.status == SpaceStatus.ACTIVE && state.runState is RunState.Idle) -> {
             stringResource(R.string.space_running_status_starting_hotspot)
         }
 

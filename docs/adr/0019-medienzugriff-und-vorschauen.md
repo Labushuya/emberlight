@@ -1,5 +1,7 @@
 # ADR 0019: Medienzugriff und Vorschauen (Meilenstein 3, Paket 3.5a)
 
+> **Teilweise ersetzt (30.12.2026):** Signierte Medien-Adressen, `/view`, `/stream` und die Gäste-Seite sind entfernt ([ADR 0034](0034-nur-noch-die-app.md)). Vorschauen gelten weiter.
+
 Status: angenommen (21.10.2026, Nutzerentscheidung 1 bis 7 aus dem Auftrag zu Paket 3.5a). Umsetzung im Branch `feature/m3-3.5a-medienansicht` (PR #36, Paket 3.5a-1 „Server-Grundlage“). Vorschauen sind in Paket 3.5a-2 umgesetzt (PR #37), die Gäste-Seite folgt als 3.5a-3. Der Stand dieses ADR zeigt, was schon im Code ist. Offene Teile sind unten ausdrücklich markiert.
 
 Nachtrag 21.10.2026 (Hotfix 2): Die Vorschau meldet einen Fehlergrund als Code (`RenderResult.Failed`, z. B. `bild:bitmap_factory_null`, `video:video_frame`, `timeout`, `budget`, `service`). Der Code steht im Index als `preview_reason` und `view_reason` (Migration 8 nach 9, additiv). Fehler werden mit Tag `EmberlightPreview` protokolliert, ohne Pfad und ohne Meldungstext. Neu ist ein Rückfall auf `BitmapFactory` mit `inSampleSize` und EXIF-Ausrichtung, wenn `ImageDecoder` ein Kamerafoto ablehnt. Ein Pixellimit wird dabei nie umgangen. Ein Nachweis mit einem Gerät steht aus; der Rückfall ist unter Robolectric nicht eigens geprüft.
@@ -257,3 +259,7 @@ Das Raster lädt keine Originale mehr. Es zeigt `previewUrl` nur bei `previewSta
 **Absicherung.**
 - `SpaceVaultPreviewTest` (share:space): Ein Wechsel meldet einmal, ein erneutes Rendern nicht. Ein Fehlschlag meldet ebenfalls. Die HEIC-Ansicht meldet zweimal.
 - `SignedMediaApiTest.aPreviewThatSettlesRaisesTheRevisionOnceWithoutANewUpload` (share:server): `GET /api/v1/space` zeigt `revision` vor und nach dem Abschluss der Vorschau, ohne neuen Upload. Ein weiterer Lauf ändert sie nicht.
+
+## Nachtrag 30.12.2026: Downloads je Teilnehmer
+
+Von den vier Download-Plätzen bekommt ein Teilnehmer höchstens zwei, ein weiterer Abruf erhält `503` wie bei voller Grenze. Die Gast-App lädt eine Datei zur Zeit und spielt daneben höchstens ein Video oder lädt ein Foto fürs Vollbild. Vorschauen zählen nicht.

@@ -39,33 +39,3 @@ dependencies {
     // Schließt die Datenbank in den Tests, die den Index selbst öffnen (Paket 3.3).
     testImplementation(libs.androidx.room.runtime)
 }
-
-// Browser-Tests der Gäste-Seite (ADR 0019, Paket 3.5a-3). Sie laufen als eigener Test-Task nach den Unit-Tests. In derselben
-// JVM stören sie den Socket-Test „Gegenprobe“ (LingeringCloseSocketTest). Der Browserverkehr hinterlässt Verbindungen auf
-// dem Loopback, die das Timing dieses Tests verändern. Ohne Chrome oder Node 22 überspringt der Test lokal, mit CI=true
-// schlägt er fehl. `check` hängt den Task an.
-afterEvaluate {
-    val unitTests = tasks.named<Test>("testDebugUnitTest")
-    unitTests.configure { exclude("**/GuestBrowserTest*") }
-    val browserTests =
-        tasks.register<Test>("browserTest") {
-            group = "verification"
-            description = "Browser-Tests der Gäste-Seite (Node und Chrome headless). Läuft nach den Unit-Tests."
-            testClassesDirs = unitTests.get().testClassesDirs
-            classpath = unitTests.get().classpath
-            include("**/GuestBrowserTest*")
-            mustRunAfter(unitTests)
-            // Eingaben, die Node und der Server laden. Gradle kennt sie sonst nicht: Nach reinen JS-Änderungen würde der Task
-            // UP-TO-DATE melden oder aus dem Cache kommen, ohne dass der Browser lief.
-            inputs.dir(file("src/test/browser"))
-            inputs.dir(file("src/main/assets/guest"))
-            // Protokoll je Testdatei (überschrieben, nie gelöscht). Die Ausgabe des Tasks.
-            val browserLog = layout.buildDirectory.dir("browser-test-log")
-            outputs.dir(browserLog)
-            systemProperty("emberlight.browserTestLog", browserLog.get().asFile.absolutePath)
-            // Kein Cache-Treffer: Der Lauf hängt an Chrome, Node und der Uhr, und ein übersprungener Lauf zählt als Erfolg.
-            // Ein Treffer würde einen Browser-Lauf vortäuschen, der nie stattfand.
-            outputs.cacheIf { false }
-        }
-    tasks.named("check") { dependsOn(browserTests) }
-}

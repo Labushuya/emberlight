@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,12 +47,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
 import io.github.labushuya.emberlight.feature.space.formatDate
 import io.github.labushuya.emberlight.feature.space.media.DetailMedia
@@ -190,22 +188,48 @@ private fun HostMediaTile(
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
             )
         }
-        Text(
-            text = uploader,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            // Ein langer Name endet mit „…“ statt abgeschnitten zu verschwinden (Hotfix 2, Golden „Christopher-Alexander“).
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+        UploaderCaption(
+            name = uploaderNameOrNull(item),
+            removed = item.uploaderRemoved,
+            label = uploader,
+            modifier = Modifier.align(Alignment.BottomStart),
         )
     }
+}
+
+/**
+ * Bildunterschrift einer Kachel. Ein langer Name endet mit „…“ (Hotfix 2), „(entfernt)“ steht in einer eigenen Zeile und
+ * wird deshalb nie mit abgeschnitten.
+ */
+@Composable
+internal fun UploaderCaption(
+    name: String?,
+    removed: Boolean,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = SCRIM_ALPHA))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        CaptionLine(if (removed && name != null) name else label)
+        if (removed && name != null) CaptionLine(stringResource(R.string.space_media_uploader_removed_tag))
+    }
+}
+
+@Composable
+private fun CaptionLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        softWrap = false,
+    )
 }
 
 /**
@@ -332,21 +356,20 @@ internal fun HostMediaDetail(
         detail = currentLoad()
         loaded = true
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            HostMediaDetailBody(
-                item = item,
-                detail = detail,
-                loaded = loaded,
-                editable = editable,
-                onRemoveRequest = { confirming = true },
-                onClose = onDismiss,
-            )
-        }
+    FullscreenDialog(onDismiss = onDismiss) {
+        HostMediaDetailBody(
+            item = item,
+            detail = detail,
+            loaded = loaded,
+            editable = editable,
+            onRemoveRequest = { confirming = true },
+            onClose = onDismiss,
+        )
     }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
+            properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_media_remove_title)) },
             text = { MediaRemoveText() },
             confirmButton = {
@@ -387,7 +410,11 @@ internal fun HostMediaDetailBody(
                 }
 
                 detail != null -> {
-                    ZoomableImage(detail.file, description = detailUploader(item))
+                    ZoomableImage(
+                        detail.file,
+                        contentDescription =
+                            stringResource(R.string.space_media_detail_image, detailUploader(item)),
+                    )
                 }
 
                 loaded -> {
@@ -450,9 +477,9 @@ internal fun MediaRemoveText() {
 
 /** Bild mit Zoom per Gesten. Das Bild wird auf die Breite der Ansicht verkleinert, nicht im Original dekodiert. */
 @Composable
-private fun ZoomableImage(
+internal fun ZoomableImage(
     file: File,
-    description: String,
+    contentDescription: String,
 ) {
     val context = LocalPlatformContext.current
     var scale by remember { mutableFloatStateOf(1f) }
@@ -460,7 +487,7 @@ private fun ZoomableImage(
     val request = remember(context, file) { previewRequest(context, file, DETAIL_PIXELS) }
     SubcomposeAsyncImage(
         model = request,
-        contentDescription = stringResource(R.string.space_media_detail_image, description),
+        contentDescription = contentDescription,
         contentScale = ContentScale.Fit,
         modifier =
             Modifier

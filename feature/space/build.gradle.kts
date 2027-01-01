@@ -10,6 +10,13 @@ dependencies {
     implementation(project(":share:server"))
     // Zugangsdaten und WLAN-QR-Code des eigenen Hotspots (Paket 4.2).
     implementation(project(":share:network"))
+    // Beitritt als Gast: Sitzung und gepinnter Client (ADR 0029, ADR 0032).
+    implementation(project(":share:client"))
+    // Kamera für den QR-Scan beim Beitritt (ADR 0032). AndroidX, ohne Play Services. Gelesen wird mit ZXing core.
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     // Schreibseite der Übernahme in die Galerie (Paket 3.7, ADR 0022): MediaStore-Schreiber, ohne Galerie-Abhängigkeit.
     implementation(project(":share:export"))
     // Der Hilt-Einstieg in di/ nennt die Datenbankklasse von Room, daher braucht das Modul die Laufzeit selbst.

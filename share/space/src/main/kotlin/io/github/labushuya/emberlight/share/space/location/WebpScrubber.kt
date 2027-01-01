@@ -39,6 +39,7 @@ internal object WebpScrubber {
             val dataStart = p + 8
             val dataEnd = dataStart + length
             pass.bounds(dataStart, length, end)
+            if (fourcc == "VP8 " || fourcc == "VP8L" || fourcc == "ALPH") pass.protect(p, dataEnd)
             when (fourcc) {
                 "EXIF" -> {
                     val hasPrefix = pass.startsWith(dataStart, dataEnd, EXIF_PREFIX)

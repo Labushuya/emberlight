@@ -210,7 +210,7 @@ internal interface RunHost {
     ): Boolean = true
 
     /**
-     * Die Endzeit hat sich geändert (Paket 3.6a): Die Revision der Gäste-Seite steigt, die Vorwarnung wird für die neue Endzeit
+     * Die Endzeit hat sich geändert (Paket 3.6a): Die Revision des Space steigt, die Vorwarnung wird für die neue Endzeit
      * neu geplant. Eine schon gesendete alte Vorwarnung nimmt die Benachrichtigung weg.
      */
     fun onExtended(
@@ -248,6 +248,8 @@ internal class OpenedServer(
     val release: () -> Unit,
     /** `true`, wenn die Einladung nach einem Neustart neu entstand (Paket 3.4, ADR 0018). */
     val inviteRenewed: Boolean = false,
+    /** Erneuert die Einladung der Sitzung, wie „Einladung erneuern“: für jeden neuen Hotspot (ADR 0028, Nachtrag 31.12.2026). */
+    val renewInvite: suspend () -> Unit = {},
 )
 
 /**
@@ -406,6 +408,8 @@ internal class SpaceRunner(
         val prior = if (command.resume) beats.load()?.takeIf { it.spaceId == setup.spaceId } else null
         val port =
             try {
+                // Vor dem Binden: Der neue Hotspot nimmt die alte Einladung nie an, und der erste QR-Code ist schon der neue.
+                if (command.resume) opened.renewInvite()
                 // Der feste Port des Space gilt bei jedem Start (ADR 0017, Paket 3.4). Eine Wiederaufnahme nimmt den Port von
                 // vorher, damit die Adresse für die Gäste gleich bleibt. Ist der Port belegt, nimmt der Server einen freien.
                 val preferred = prior?.port ?: setup.port ?: command.port
@@ -532,7 +536,7 @@ internal class SpaceRunner(
         }
         hotspot = result.credentials
         hotspotRestarted = true
-        resume(paused, result.address)
+        if (renewInvite(paused)) resume(paused, result.address)
         if (phase !is Phase.Running) {
             host.stopHotspot()
             hotspot = null
@@ -541,6 +545,19 @@ internal class SpaceRunner(
         }
         host.dismissHotspotAlert()
     }
+
+    /** Neuer Hotspot, neue Einladung. `false`, wenn das scheitert: Dann läuft der Server nicht mit der alten weiter. */
+    private suspend fun renewInvite(paused: Phase.Paused): Boolean =
+        try {
+            paused.opened.renewInvite()
+            true
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { closeQuietly(paused.opened) }
+            throw cancelled
+        } catch (failure: Exception) {
+            host.onEvent(RunEvent.ResumeFailed)
+            false
+        }
 
     /**
      * Reiht einen Start im Nachlauf ein. Der Space ist in der Datenbank schon aktiv (SpaceStarter), der Server läuft noch für
@@ -753,8 +770,9 @@ internal class SpaceRunner(
         deadline = null
         if (current is Phase.Running) {
             phase = Phase.Closing(setup, current.opened)
-            publish(RunState.Idle)
+            // Vor „Idle“: Der Nachlauf darf nie wie Ruhe aussehen (Sperre Gastgeber oder Gast).
             host.onClosing()
+            publish(RunState.Idle)
             graceJob =
                 scope.launch {
                     delay(closeGraceMillis)
@@ -1148,7 +1166,7 @@ internal class SpaceRunner(
         /**
          * Nachlauf nach jedem Ende, durch den Gastgeber oder durch den Ablauf (ADR 0017, Nachtrag 21.10.2026): Authentifizierte
          * Anfragen bekommen 410, Medien, Vorschauen, Uploads und Beitritte gibt es nicht mehr. Danach stoppt der Server. 60 s,
-         * damit die Gäste-Seite die Ende-Ansicht sicher erreicht.
+         * damit die Gast-App die Ende-Ansicht sicher erreicht.
          */
         const val CLOSE_GRACE_MILLIS = 60_000L
     }

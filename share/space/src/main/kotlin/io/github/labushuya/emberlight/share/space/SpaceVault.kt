@@ -63,6 +63,8 @@ data class MediaListEntry(
     val viewState: String? = null,
     /** Video-Codec. Leer heißt: geprüft, nicht erkannt. Die Schnittstelle zeigt das als `null`. */
     val videoCodec: String? = null,
+    /** Name beim Hochladen, für die Übernahme in die Galerie. */
+    val originalName: String = "",
 )
 
 data class MediaPage(
@@ -129,6 +131,9 @@ sealed interface RejectReason {
      * (`space_closed`), wie nach dem Ende.
      */
     data object SpaceDeleting : RejectReason
+
+    /** Der Teilnehmer wurde während des Uploads entfernt. Die Ktor-Schicht antwortet mit `401`. */
+    data object UploaderRemoved : RejectReason
 
     /** Speicherlimit des Space erreicht (507, `storage_full`). */
     data object StorageFull : RejectReason
@@ -204,7 +209,7 @@ class SpaceVault internal constructor(
 
     /**
      * Wird nach jedem Wechsel einer Vorschau oder Ansicht nach `READY` oder `FAILED` aufgerufen (ADR 0019). Der Server
-     * setzt ihn und erhöht die Revision, damit die Gäste-Seite die fertige Vorschau ohne neuen Upload sieht. Läuft unter dem
+     * setzt ihn und erhöht die Revision, damit Gäste die fertige Vorschau ohne neuen Upload sehen. Läuft unter dem
      * Commit-Lock und darf nicht blockieren.
      */
     @Volatile
@@ -361,6 +366,7 @@ class SpaceVault internal constructor(
                     it.previewState,
                     it.viewState,
                     it.videoCodec,
+                    it.originalName,
                 )
             }
         val next =
@@ -390,6 +396,7 @@ class SpaceVault internal constructor(
             row.previewState,
             row.viewState,
             row.videoCodec,
+            row.originalName,
         )
     }
 
@@ -491,12 +498,6 @@ class SpaceVault internal constructor(
     /** Erneuert die Einladung. Alte QR-Codes sind danach ungültig, Beigetretene bleiben (ADR 0018). */
     suspend fun rotateInvite(): String = commitLock.withLock { roster.rotateInvite() }
 
-    /** Beitritt mit Einladungsgeheimnis und Anzeigenamen (ADR 0018). */
-    suspend fun join(
-        inviteSecret: String,
-        rawName: String,
-    ): JoinOutcome = commitLock.withLock { roster.join(inviteSecret, rawName) }
-
     /** Legt einen vom Gastgeber zugelassenen Gast an (ADR 0031). */
     suspend fun admit(rawName: String): JoinOutcome = commitLock.withLock { roster.admit(rawName) }
 
@@ -514,13 +515,6 @@ class SpaceVault internal constructor(
             if (outcome == RemoveOutcome.Removed && deleteUploads) deleteMediaUploadedBy(id)
             outcome
         }
-
-    /**
-     * Token-Hash eines Teilnehmers dieses Space für den Nachweis des Gastgebers (ADR 0027), auch nach dem Entfernen: Die
-     * Seite soll den Gastgeber erkennen und dann erfahren, dass ihre Sitzung nicht mehr gilt.
-     */
-    suspend fun proofKey(id: ParticipantId): String? =
-        participants.findById(id.value)?.takeIf { it.spaceId == storage.spaceId.value }?.tokenHash
 
     /** Aktive Zugangsschlüssel für die Zugriffsprüfung. Entfernte fehlen. */
     suspend fun credentials(): List<Credential> = roster.activeCredentials()
@@ -563,7 +557,7 @@ class SpaceVault internal constructor(
                 displayName = displayName,
                 nameKey = ParticipantName.keyOf(displayName),
                 role = role.name,
-                tokenHash = tokenSha256Hex,
+                tokenHash = ParticipantRoster.storedHash(role, tokenSha256Hex),
                 createdAt = nowMillis(),
             ),
         )
@@ -644,6 +638,10 @@ class SpaceVault internal constructor(
             // Ein Upload, der vor dem Ende begann, darf nach dem Retire oder einer Löschung nichts mehr übernehmen (ADR 0021).
             // Die Prüfung liegt unter dem Commit-Lock: Die Löschung wartet dort auf [retire], bevor sie Dateien entfernt.
             if (closedForUploads()) throw Rejection(RejectReason.SpaceDeleting)
+            // Auch das Entfernen läuft unter diesem Lock: Wer davor entfernt wurde, bekommt nichts mehr in den Space.
+            if (participants.findById(uploader.participantId.value)?.revokedAt != null) {
+                throw Rejection(RejectReason.UploaderRemoved)
+            }
             val spaceId = storage.spaceId.value
             val existing = media.findReadyBySha256(spaceId, sha256)
             if (existing != null) {

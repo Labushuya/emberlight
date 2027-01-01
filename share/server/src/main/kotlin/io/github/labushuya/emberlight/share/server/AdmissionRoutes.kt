@@ -16,9 +16,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * Beitritt über den TLS-Zugang: erst Anfrage, dann Zulassung durch den Gastgeber (ADR 0031). Ohne Zulassung erfährt der
- * Gast nur den Stand seiner Anfrage. Der Beitritt ohne Zulassung für Browser-Gäste (HTTP) steht getrennt in
- * SpaceRoutes.kt und entfällt mit ihnen.
+ * Beitritt: erst Anfrage, dann Zulassung durch den Gastgeber (ADR 0031). Ohne Zulassung erfährt der Gast nur den Stand
+ * seiner Anfrage. Einen anderen Weg in den Space gibt es nicht.
  */
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -35,18 +34,21 @@ private data class TicketRequest(
     val requestId: String,
 )
 
-/** Stand und Zurückziehen. Über HTTP gibt es beides nicht. */
+/** Stand und Zurückziehen der eigenen Anfrage. */
 internal fun Route.admissionRoutes(access: SpaceAccess) {
     post("/join/status") {
         call.routeTemplate(JOIN_STATUS_PATH)
-        if (!call.viaTls) {
-            call.respondError(HttpStatusCode.NotFound, "not_found")
-            return@post
-        }
         val body = call.receiveJson<TicketRequest>() ?: return@post
         when (val status = access.joinStatus(body.requestId)) {
             JoinStatus.Waiting -> {
                 call.respondJson(HttpStatusCode.OK, JsonObject(mapOf("status" to JsonPrimitive("pending"))))
+            }
+
+            JoinStatus.Full -> {
+                call.respondJson(
+                    HttpStatusCode.OK,
+                    JsonObject(mapOf("status" to JsonPrimitive("pending"), "full" to JsonPrimitive(true))),
+                )
             }
 
             is JoinStatus.Admitted -> {
@@ -79,10 +81,6 @@ internal fun Route.admissionRoutes(access: SpaceAccess) {
 
     post("/join/cancel") {
         call.routeTemplate(JOIN_CANCEL_PATH)
-        if (!call.viaTls) {
-            call.respondError(HttpStatusCode.NotFound, "not_found")
-            return@post
-        }
         val body = call.receiveJson<TicketRequest>() ?: return@post
         access.cancelJoin(body.requestId)
         call.respond(HttpStatusCode.NoContent)
@@ -90,12 +88,12 @@ internal fun Route.admissionRoutes(access: SpaceAccess) {
 }
 
 /**
- * `POST /join` über TLS: prüft Einladung und Namen und legt nur eine Anfrage an. Ob der Name vergeben oder der Space voll
+ * `POST /join`: prüft Einladung und Namen und legt nur eine Anfrage an. Ob der Name vergeben oder der Space voll
  * ist, zeigt sich erst beim Zulassen, sonst erführe jeder mit der Einladung etwas über den Space.
  */
 internal suspend fun ApplicationCall.handleJoinRequest(access: SpaceAccess) {
     val body = receiveJson<AskRequest>() ?: return
-    if (!access.invitePreview(body.inviteSecret)) {
+    if (!access.inviteMatches(body.inviteSecret)) {
         attributes.put(JoinFailedKey, true)
         refuseEarly(HttpStatusCode.Forbidden, "invite_invalid")
         return

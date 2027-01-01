@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import io.github.labushuya.emberlight.share.server.DeviceRole
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
@@ -113,6 +114,21 @@ class SpaceStarterTest {
 
             assertEquals(StartOutcome.ServiceRefused, outcome)
             assertEquals(SpaceStatus.ACTIVE.name, database.spaces().find(id.value)?.status)
+        }
+
+    @Test
+    fun aGuestCanNeitherStartNorResume() =
+        runBlocking {
+            draft(SpaceStatus.DRAFT)
+            assertTrue(DeviceRole.claimGuest { false })
+            try {
+                assertEquals(StartOutcome.GuestActive, starter().start(id))
+                assertEquals(StartOutcome.GuestActive, starter().resume(id))
+                assertEquals(SpaceStatus.DRAFT.name, database.spaces().find(id.value)?.status)
+                assertNull(Shadows.shadowOf(context as Application).nextStartedService)
+            } finally {
+                DeviceRole.releaseGuest()
+            }
         }
 
     private fun starter(context: Context = this.context): SpaceStarter =

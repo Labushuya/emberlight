@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.upload
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -48,8 +49,13 @@ class ContentHostUploadPort
 
         override suspend fun describe(uri: String): PickedFile =
             withContext(Dispatchers.IO) {
-                val fallback = PickedFile(name = FALLBACK_NAME, sizeBytes = null)
-                val parsed = runCatching { uri.toUri() }.getOrNull() ?: return@withContext fallback
+                val unnamed = PickedFile(name = FALLBACK_NAME, sizeBytes = null)
+                val parsed = runCatching { uri.toUri() }.getOrNull() ?: return@withContext unnamed
+                // Eine Datei ohne Anbieter (Debug-Einstieg) heißt wie ihr Pfad.
+                val fallback =
+                    parsed.lastPathSegment
+                        ?.takeIf { parsed.scheme == ContentResolver.SCHEME_FILE }
+                        ?.let { PickedFile(name = it, sizeBytes = null) } ?: unnamed
                 runCatching {
                     context.contentResolver
                         .query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
@@ -95,7 +101,7 @@ class ContentHostUploadPort
                         } catch (unreadable: IOException) {
                             return@withContext PickedUploadOutcome.Unreadable
                         }
-                    // Der HTTP-Upload erhöht die Revision, damit die Gäste-Seite neu lädt. Der Upload aus der App ebenso.
+                    // Der Upload eines Gasts erhöht die Revision, damit Gäste neu laden. Der Upload des Gastgebers ebenso.
                     if (result is IngestResult.Created || result is IngestResult.Duplicate) {
                         ActiveSpaces.current()?.takeIf { it.spaceId == spaceId }?.bumpRevision()
                     }

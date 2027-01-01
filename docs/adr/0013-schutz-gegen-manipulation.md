@@ -1,5 +1,7 @@
 # ADR 0013: Schutz gegen Manipulation (Meilenstein 3, Paket 3.1)
 
+> **Teilweise ersetzt (30.12.2026):** HTTP an der Hotspot-Adresse entfällt ([ADR 0034](0034-nur-noch-die-app.md)). Die Prüfungen gelten weiter, hinter der TLS-Front.
+
 > **Teilweise ersetzt (29.12.2026):** Aussagen zum vorhandenen WLAN und zum Netzwechsel gelten nach [ADR 0028](0028-nur-eigenes-netz.md) nicht mehr. Der Server läuft nur im eigenen Hotspot.
 
 Status: Angenommen, 18.10.2026. Umsetzung in Paket 3.1a, siehe Abschnitt „Umsetzung 3.1a“. Dort stehen die Entscheidungen zu Engine (CIO) und Grenzwerten (bestätigt am 18.10.2026) sowie die Abweichungen vom Entwurf.
@@ -512,3 +514,33 @@ vom 22.10.2026.
   und Leerzeichen, Steuer- und Bidi-Zeichen werden entfernt, reservierte Windows-Namen bekommen einen Unterstrich. Ältere
   Einträge in der Datenbank bleiben unverändert und werden beim Ausliefern korrigiert.
 - **Weiter offen.** CIO begrenzt weder die Zahl der Verbindungen noch die Dauer einer langsam gesendeten Kopfzeile.
+
+## Nachtrag 30.12.2026: Gesamtgröße des Anfragekopfs, Abschluss nach Entfernen
+
+- **Kopfgröße bleibt Restrisiko** (überholt, siehe nächsten Nachtrag). Eine Grenze in der TLS-Front wurde geprüft und nicht umgesetzt. Damit sie auch auf wiederverwendeten Verbindungen gilt, müsste die Front Anfang und Ende jeder Anfrage selbst bestimmen, also `Content-Length` und `chunked` genau so lesen wie CIO. Weicht sie ab, trennt sie gültige Übertragungen oder die Grenze greift nicht.
+- **Vorschlag** für ein eigenes Paket: ein strenger Leser als reine Klasse (nur CRLF, höchstens ein `Content-Length`, `chunked` in der einfachen Form), Kopf höchstens 32 KiB, mit Gegenprobe gegen CIO und allen Socket-Tests. Alternativ die Engine-Frage neu bewerten (Netty, `maxHeaderSize`).
+- **Upload und Entfernen:** Der Abschluss eines Uploads prüft unter dem Commit-Lock, ob der Teilnehmer noch aktiv ist.
+
+## Nachtrag 30.12.2026: Strenger Leser in der TLS-Front (Befund M3)
+
+Seit ADR 0034 gibt es nur noch einen Client, die App. Die Front braucht deshalb keinen HTTP-Parser, sondern einen strengen Leser für genau dessen Teilmenge (`RequestGate`). Was mehrdeutig ist, wird abgelehnt und nicht gedeutet, damit Front und CIO nie verschiedener Meinung über Anfang und Ende einer Anfrage sind.
+
+**Was der Client sendet** (`ClientWireTest`, Aufzeichner hinter der Front): `GET`, `POST`, `PUT`, `DELETE` als `HTTP/1.1`, jeder Körper mit `Content-Length` (`setFixedLengthStreamingMode`), Verbindungen werden wiederverwendet. Kein `Transfer-Encoding`, kein `Expect`, kein `Upgrade`. Die Live-Aktualisierung ist wiederholtes Nachfragen mit normalen `GET`. Belegt ist das mit dem `HttpsURLConnection` des JDK; auf Android ist es eine andere Umsetzung der Plattform (Gerätetest).
+
+**Regeln:**
+
+- Kopf (Anfragezeile und Header) höchstens 32 KiB und 100 Header-Zeilen. Er geht erst vollständig geprüft weiter.
+- Anfragezeile `METHODE /ziel HTTP/1.1` mit je einem Leerzeichen, nur die vier Methoden. Zeilenende nur CRLF.
+- Nur sichtbares ASCII, Leerzeichen und Tab. Header-Namen sind Tokens: keine Fortsetzungszeilen, kein Leerraum vor dem Doppelpunkt, keine leeren Namen.
+- `Content-Length` höchstens einmal, 1 bis 18 Ziffern (kein Überlauf). Pflicht bei `POST` und `PUT`, bei `GET` und `DELETE` höchstens `0`.
+- `Transfer-Encoding`, `Expect`, `Upgrade` werden abgelehnt. `Host` und `Connection` höchstens einmal, `Connection` nur `close` oder `keep-alive`. Nach `close` geht nichts mehr weiter.
+- `Expect`: Der Client sendet es nie. CIO würde vor dem Körper antworten müssen, was der Leser nicht verfolgt; Ablehnen ist der einfache Weg.
+- Pipelining ist erlaubt: Jeder Kopf wird einzeln geprüft. Wird ein späterer abgelehnt, gehen die früheren noch an CIO. Die Front meldet CIO dann das Ende; eine noch laufende Antwort auf eine frühere Anfrage kann dabei abbrechen. Die App sendet nie mehrere Anfragen ohne Antwort.
+- Antwort bei Ablehnung: `431` (Größe) bzw. `400`, ohne Körper, mit `Connection: close`. Nichts aus der Anfrage wird protokolliert.
+- Der Körper wird nur gezählt und ohne Kopie durchgereicht.
+
+**Frist für den Kopf:** CIO schließt 15 s nach der letzten Antwort bzw. nach Verbindungsbeginn, wenn kein vollständiger Kopf ankam (Messung oben). Das gilt nicht, solange noch eine Antwort läuft. Da die Front den Kopf jetzt selbst zurückhält, hat sie eine eigene Frist gleicher Länge ab dem ersten Byte eines Kopfs (`TlsFrontLimits.headTimeoutMillis`). Ruhende Keep-Alive-Verbindungen zählt sie nicht.
+
+**Nachweise:** `RequestGateTest`, `RequestGateCioTest` (Gegenprobe gegen CIO), `RequestLimitSocketTest`, `TlsFrontTest`, `ClientWireTest`. Durchsatz der Front am PC, 1 GiB Körper über TLS auf dem Loopback: vorher 578 MiB/s, nachher 586 MiB/s (Streuung, kein Unterschied).
+
+**Verbleibend:** Die Grenze gilt an der Hotspot-Adresse. Eine andere App auf dem Handy des Gastgebers erreicht den inneren Port ohne Front und kann CIO dort weiter mit großen Köpfen belasten (ADR 0029). Die Zahl der Verbindungen begrenzt nur die Front.

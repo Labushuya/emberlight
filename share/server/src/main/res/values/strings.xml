@@ -3,6 +3,7 @@
     <string name="space_server_channel_name">Space server</string>
     <string name="space_server_alert_channel_name">Space server alerts</string>
     <string name="space_server_running_title">Space server running</string>
+    <string name="space_server_public_title">emberlight space</string>
     <string name="space_server_starting">Starting…</string>
     <string name="space_server_ongoing_text">Space ‘%1$s’ running · %2$s left</string>
     <string name="space_server_no_end_text">Space ‘%1$s’ running</string>
@@ -31,4 +32,5 @@
         <item quantity="one">%d request is waiting. Tap to view.</item>
         <item quantity="other">%d requests are waiting. Tap to view.</item>
     </plurals>
+    <string name="space_server_guest_active">You are a guest in another space. Leave it first.</string>
 </resources>

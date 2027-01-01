@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Sperre ohne Android-Laufzeit. Zählt Erwerb und Freigabe. */
@@ -76,7 +77,6 @@ internal fun testAccess(
     spaceId: io.github.labushuya.emberlight.share.space.SpaceId,
     credentials: List<io.github.labushuya.emberlight.share.space.participants.Credential> = emptyList(),
     name: String = "Test",
-    mediaSigner: MediaUrlSigner = MediaUrlSigner.random(),
     limits: io.github.labushuya.emberlight.share.space.SpaceLimits =
         io.github.labushuya.emberlight.share.space
             .SpaceLimits(),
@@ -90,9 +90,25 @@ internal fun testAccess(
         invite =
             io.github.labushuya.emberlight.share.space.participants.Secrets
                 .generate(),
-        hostToken =
-            io.github.labushuya.emberlight.share.space.participants.Secrets
-                .generate(),
-        mediaSigner = mediaSigner,
         limits = limits,
     )
+
+/** Schaltbares Ende. Der Server antwortet dann mit `410` (ADR 0017). */
+internal class FlagClosure : SpaceClosure {
+    private val closed = AtomicBoolean(false)
+
+    @Volatile
+    private var endedAt: Long? = null
+
+    /** Markiert das Ende. [endedAtMillis] ist die Stoppzeit, die die Antwort 410 nennt. */
+    fun markClosed(endedAtMillis: Long = System.currentTimeMillis()) {
+        endedAt = endedAtMillis
+        closed.set(true)
+    }
+
+    override fun isClosed(): Boolean = closed.get()
+
+    override fun endedAtMillis(): Long? = endedAt
+
+    override fun onClosedRequest() = Unit
+}

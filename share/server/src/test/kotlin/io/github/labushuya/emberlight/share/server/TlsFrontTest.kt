@@ -74,7 +74,8 @@ class TlsFrontTest {
     }
 
     private fun roundTrip(socket: Socket) {
-        val message = "hallo".toByteArray()
+        // Vom Gast zum Server geht nur eine zulässige Anfrage (ADR 0013). Das Echo schickt sie unverändert zurück.
+        val message = "GET /hallo HTTP/1.1\r\n\r\n".toByteArray()
         socket.getOutputStream().write(message)
         socket.getOutputStream().flush()
         socket.soTimeout = 5_000
@@ -221,16 +222,46 @@ class TlsFrontTest {
     }
 
     @Test
+    fun aTrickledHeadIsCutAfterItsDeadline() {
+        val front = front(TlsFrontLimits(headTimeoutMillis = 500))
+        val socket = tls(front.port)
+        val started = System.nanoTime()
+
+        // Jedes Byte zählt als Fortschritt: Ohne die Frist für den Kopf bliebe die Verbindung offen.
+        runCatching {
+            for (byte in "GET /a HTTP/1.1\r\nX: ${"a".repeat(10)}".toByteArray()) {
+                socket.getOutputStream().write(byte.toInt())
+                Thread.sleep(100)
+            }
+        }
+
+        assertTrue(closedWithin(socket, 1_000))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 6_000)
+    }
+
+    @Test
+    fun theHeadDeadlineSparesIdleAndReusedConnections() {
+        val front = front(TlsFrontLimits(headTimeoutMillis = 300))
+        val socket = tls(front.port)
+        roundTrip(socket)
+
+        Thread.sleep(900)
+
+        roundTrip(socket)
+    }
+
+    @Test
     fun aHalfCloseIsPassedOnAndTheAnswerStillArrives() {
         val front = front()
         val socket = tls(front.port)
-        socket.getOutputStream().write("ende".toByteArray())
+        val message = "POST /a HTTP/1.1\r\nContent-Length: 4\r\n\r\nende"
+        socket.getOutputStream().write(message.toByteArray())
 
         socket.shutdownOutput()
         socket.soTimeout = 5_000
 
         // Das Echo schließt erst, wenn es das Ende gesehen hat.
-        assertEquals("ende", String(socket.getInputStream().readBytes()))
+        assertEquals(message, String(socket.getInputStream().readBytes()))
     }
 
     @Test

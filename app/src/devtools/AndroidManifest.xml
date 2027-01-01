@@ -23,5 +23,30 @@
                 <action android:name="io.github.labushuya.emberlight.DEBUG_SERVER_STATUS" />
             </intent-filter>
         </receiver>
+        <!-- Beitritt ohne Kamera für den automatischen Gerätetest (ADR 0032). Gleiche Schranke wie oben. -->
+        <receiver
+            android:name=".debugserver.DebugGuestReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="io.github.labushuya.emberlight.DEBUG_HOST_INVITE" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_SCAN" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_STATUS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_UPLOAD" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOAD" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_CHECKSUMS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_TRANSFERS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_NOTIFICATIONS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_LEAVE" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DIAG" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_HOST_UPLOAD" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_DOWNLOADS" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_GUEST_REMOVE_OWN" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_MEASURE_COMPLETE" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_SOAK_START" />
+                <action android:name="io.github.labushuya.emberlight.DEBUG_SOAK_STOP" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.share.space
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNoException
@@ -27,6 +28,36 @@ class SpaceStorageTest {
 
         assertEquals(storage.resolveName(sha), path)
         assertEquals(sha, path.fileName.toString())
+    }
+
+    @Test
+    fun aFileThatVanishesDuringThePathCheckCountsAsMissing() {
+        val storage = storage()
+        val content = storage.contentPath(sha)
+        Files.writeString(content, "inhalt")
+        val preview = storage.previewPath(sha, 320)
+        Files.writeString(preview, "vorschau")
+        // Erzwungene Reihenfolge: Die Datei verschwindet genau zwischen Prüfung und Auflösen des Pfads.
+        // Die Naht läuft auch vor dem Auflösen des Ordners, hier verschwinden nur Dateien.
+        storage.beforeRealPath = { if (Files.isRegularFile(it)) Files.deleteIfExists(it) }
+
+        assertNull(storage.existingPreview(sha, 320))
+        assertEquals(content, storage.contentPath(sha))
+        assertFalse(Files.exists(content))
+    }
+
+    @Test
+    fun aPreviewFolderThatVanishesDuringTheCheckCountsAsMissing() {
+        val storage = storage()
+        val preview = storage.previewPath(sha, 320)
+        Files.writeString(preview, "vorschau")
+        // Wie beim Entfernen der letzten Vorschau: Datei und Ordner gehen, während jemand sie sucht.
+        storage.beforeRealPath = {
+            Files.deleteIfExists(preview)
+            Files.deleteIfExists(preview.parent)
+        }
+
+        assertNull(storage.existingPreview(sha, 320))
     }
 
     @Test

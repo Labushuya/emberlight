@@ -1,6 +1,6 @@
 # Funktionskatalog
 
-Jede für die Nutzerin bzw. den Nutzer sichtbare Funktion der App, aus dem Code ermittelt (Stand: `main`, Dezember 2026). Er ist der Maßstab für den Rückbau ("Vorhandenes WLAN", Gäste ohne App) und den Ausbau (Beitritt per App).
+Jede für die Nutzerin bzw. den Nutzer sichtbare Funktion der App, aus dem Code ermittelt (Stand: Paket 4, Dezember 2026). Er ist der Maßstab für Rückbau und Ausbau.
 
 Die App läuft ab Android 10 ([ADR 0030](adr/0030-mindestens-android-10.md)). Wege nur für Android 8 und 9 sind entfallen, die Funktionen selbst bleiben alle.
 
@@ -58,10 +58,10 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S6 | Jeder Gastgeber-Bildschirm erreichbar, Zurück führt zurück | `SpacesNavigation`, `EmberlightApp` | **neu** `app` `EverySpaceScreenReachableTest` | nein | grenzt an (Navigation) |
 | S7 | Einrichtung: Benachrichtigung, lokales Netz, Akku, Hersteller-Einstellung | `SpaceSetupScreen`, `SetupChecks`, `OemSettings`, `AndroidSetup` | `SetupChecksTest`, `HotspotSetupChecksTest`, `AndroidSetupTest`, `OemSettingsLauncherTest`, `SpaceSetupViewModelTest`, **neu** `StoredSpaceSettingsUpgradeTest` | Gerät (Hersteller-Dialoge) | grenzt an (Berechtigungen) |
 | S8 | Starten im eigenen Hotspot (einziger Netzweg, ADR 0028), Abbruch bei Fehler, Hilfe bei Fehlern | `SpaceStarter`, `SpaceRunner`, `share:network` | `SpaceStarterTest`, `SpaceRunnerTest`, `HotspotControllerTest`, `AndroidHotspotPlatformTest`, `HostFlowStateTest`, `ServerIsolationPluginTest` | Gerät (echter Hotspot) | grenzt an (Dienst) |
-| S9 | WLAN-QR-Code und Zugangsdaten des Hotspots | `HotspotSections`, `WifiQrCode` | `HotspotSectionsTest`, `WifiQrCodeTest`, `SpaceHotspot*ScreenshotTest` | nein | grenzt an |
-| S10 | Einladung als QR-Code, erneuern | `InviteQr`, `SpaceHostSections`, `share:space/invite` | `InviteQrTest`, `InviteQrFormatTwoTest`, `InviteCodecTest`, `SpaceHostInvite*ScreenshotTest` | Keystore: Gerät | grenzt an |
+| S9 | Zugangsdaten des Hotspots: stehen nur noch im QR-Code (kein WLAN-Code, kein Abtippen, ADR 0032) | `HotspotSections`, `HostInvite` | `HotspotSectionsTest`, `HostInviteTest` | nein | entfallen in Paket 3a |
+| S10 | Ein QR-Code für emberlight (`#e2=`), erneuern | `HostInvite`, `InviteQr`, `SpaceHostSections`, `share:space/invite` | `HostInviteTest`, `InviteQrTest`, `InviteQrFormatTwoTest`, `InviteCodecTest`, `SpaceHostInvite*ScreenshotTest` | Keystore und Kamera: Gerät | geändert |
 | S11 | Laufender Space: Zustand, Restzeit, Speicher, Adresse | `SpaceRunningScreen`, `SpaceRunningViewModel` | `SpaceRunningUiStateTest`, `SpaceRunningViewModelTest`, `HostLiveUpdatesTest`, `SpaceRun*ScreenshotTest` | nein | grenzt an |
-| S12 | Teilnehmer sehen und entfernen, auf Wunsch mit Uploads | `SpaceHostSections`, `ParticipantRoster` | `ParticipantRosterTest`, `SpaceHostActionsTest`, `LiveAuthorizerTest` | nein | grenzt an (Datenbank, neuer Beitritt) |
+| S12 | Teilnehmer sehen und entfernen, auf Wunsch mit Uploads; Gastgeber-Namen sind reserviert | `SpaceHostSections`, `ParticipantRoster` | `ParticipantRosterTest`, `SpaceHostActionsTest`, `LiveAuthorizerTest`, `JoinApiTest`, `SpaceVaultTest` (Abschluss nach Entfernen), `HostNameReservedTest`, `ParticipantNameTest` | nein | grenzt an (Datenbank, neuer Beitritt) |
 | S13 | Gastgeber fügt Fotos und Videos hinzu, mit Grenzen und Rückfrage zum Standort | `SpaceHostUpload`, `HostUploadViewModel`, `ContentHostUploadPort` | `HostUploadViewModelTest`, `HostUploadRulesTest`, `ContentHostUploadPortTest`, `SpaceVaultTest`, `ContentInspectorTest` | Gerät (Auswahldialog) | grenzt an |
 | S14 | Grenzen: Speicherlimit, Geräte-Reserve, Dateigröße, Dateiart | `SpaceLimits`, `SpaceVault` | `SpaceVaultTest`, `SpaceRulesTest`, `ContentInspectorTest`, `UploadFileNameTest` | nein | grenzt an |
 | S15 | Standort beim Hinzufügen entfernen | `share:space/location` | `LocationScrubberTest`, `*ScrubTest`, `HeifScrubberTest`, `ExternalToolCrossCheckTest` | nein | unberührt |
@@ -70,25 +70,41 @@ Es gibt keinen Einstellungsbildschirm, keine Sicherung bzw. Wiederherstellung (`
 | S18 | Unterbrochenen Space fortsetzen oder beenden, Neustart nach Prozess-Ende | `RestartPolicy`, `RunBeat` | `RestartPolicyTest`, `RunBeatStoreTest`, `SpaceServerServiceTest`, **neu** `StoredRunBeatUpgradeTest` | Gerät (Prozess-Ende) | grenzt an |
 | S19 | Wartender Start, während der alte Space noch schließt | `QueuedStartStore`, `SpaceRunner` | `SpaceRunnerTest`, **neu** `StoredServerSettingsUpgradeTest` | nein | grenzt an |
 | S20 | Verlängern | `SpaceExtendDialog` | `SpaceRunningViewModelTest`, `SpaceRunRepositoryTest`, `SpaceExtend*ScreenshotTest` | nein | grenzt an |
-| S21 | Beenden mit Bestätigung, Ablauf | `SpaceRunner`, `SpaceRunPolicy` | `SpaceRunPolicyTest`, `SpaceRunnerTest`, `SpaceEndGraceSocketTest`, **neu** `app` `NotificationTargetsTest` | nein | grenzt an |
-| S22 | Benachrichtigungen des laufenden Space, Aktionen Öffnen und Beenden, Vorwarnung, Ende | `SpaceServerService`, `EndNotices` | `EndNoticesTest`, `SpaceServerServiceTest`, **neu** `NotificationTargetsTest`, `StoredServerSettingsUpgradeTest` | Gerät (Darstellung) | grenzt an (Dienst) |
+| S21 | Beenden mit Bestätigung, Ablauf | `SpaceRunner`, `SpaceRunPolicy` | `SpaceRunPolicyTest`, `SpaceRunnerTest`, `SpaceEndGraceSocketTest`, `SpaceClosureSocketTest`, **neu** `app` `NotificationTargetsTest` | nein | grenzt an |
+| S22 | Benachrichtigungen des laufenden Space, Aktionen Öffnen und Beenden, Vorwarnung, Ende; Space-Name nicht auf dem Sperrbildschirm | `SpaceServerService`, `EndNotices` | `EndNoticesTest`, `SpaceServerServiceTest`, **neu** `NotificationTargetsTest`, `StoredServerSettingsUpgradeTest`, `SpaceServerServiceTest` (Sperrbildschirm) | Gerät (Darstellung) | grenzt an (Dienst) |
 | S23 | Aufbewahrung: Frist, ändern, Erinnerung, "1 Tag länger" | `RetentionReminders`, `RetentionReceiver`, `RetentionWork` | `RetentionRulesTest`, `RetentionRepositoryTest`, `RetentionRemindersTest`, `RetentionReminderPlannerTest`, `RetentionWorkTest`, **neu** `NotificationTargetsTest` | Gerät (Wecker) | grenzt an (Datenbank) |
 | S24 | Jetzt bzw. automatisch löschen, Eintrag "Gelöscht", aus der Liste entfernen | `SpacePurge`, `OrphanSpaceDirectories` | `SpacePurgeTest`, `OrphanSpaceDirectoriesTest`, `UploadAcrossPurgeTest`, **neu** `GallerySurvivesSpaceCleanupTest` | nein | grenzt an |
 | S25 | Ausgewählte Medien in die Galerie übernehmen, mit Fortschritt | `SpaceExportScreen`, `SpaceExportWorker`, `SpaceExporter`, `MediaStoreExportSink` | `SpaceExporterTest`, `ExportSelectionTest`, `ExportNamesTest`, `SpaceExportViewModelTest`, `SpaceExportWorkerTest`, `MediaStoreExport*Test`, `ExportPurgeInteractionTest` | Gerät (echter Medienspeicher) | grenzt an |
 | S26 | QR-Code anzeigen hält den Bildschirm an | `InviteQr` | keiner | ja, niedrig: Fensterflag | unberührt |
-| S27 | Beitritt per App zulassen oder ablehnen (ADR 0031): Anfragen oben in der Laufansicht, Meldung, Entfernen mit neuem Code | `JoinRequests`, `AdmissionRoutes`, `JoinRequestsSection`, `SpaceServerService`, `share:client` `JoinClient` | `JoinRequestsTest`, `AdmissionApiTest`, `SpaceJoinRequestsTest`, `SpaceJoinRequests*ScreenshotTest`, `SpaceServerServiceTest` | Gerät (Meldung, Sperrbildschirm) | neu |
+| S27 | Beitritt per App zulassen oder ablehnen (ADR 0031): Anfragen oben in der Laufansicht, Meldung, Entfernen mit neuem Code; „Einladung erneuern“ an der Karte bei gehäuften Ablehnungen | `JoinRequests`, `AdmissionRoutes`, `JoinRequestsSection`, `SpaceServerService`, `share:client` `JoinClient` | `JoinRequestsTest`, `AdmissionApiTest`, `SpaceJoinRequestsTest`, `SpaceJoinRequests*ScreenshotTest`, `SpaceServerServiceTest`, `ServerGatesMediaTest` | Gerät (Meldung, Sperrbildschirm) | neu |
+| S28 | Server nur über TLS, keine Route ohne Zulassung, alte Browser-Zugänge ungültig (ADR 0034) | `KtorLocalServer`, `TlsFront`, `ServerPipeline`, `ParticipantRoster` | `AdmissionApiTest`, `TlsClientTest`, `TlsFrontTest`, `MediaApiTest`, `SpaceApiTest`, `PreviewApiTest`, `UploadSocketTest`, `LingeringCloseSocketTest`, `JoinBodySocketTest` | Gerät | neu |
 
-## 4 Entfällt planmäßig
+## 3b Spaces: Gast (ADR 0032, ADR 0033)
 
-Diese Funktionen bekommen keine neuen Tests. Vorhandene Tests verschwinden zusammen mit ihnen und stehen im PR mit Grund.
+| Nr | Funktion | Wichtigste Dateien | Tests | Lücke | Umbau |
+|---|---|---|---|---|---|
+| B1 | Zwei Wege in der Liste: beitreten und erstellen, Hinweiskarte als Gast | `SpacesScreen` | `EverySpaceScreenReachableTest`, `Spaces*ScreenshotTest` | nein | neu |
+| B2 | Code scannen, Kamera erst dann und höchstens einmal je Öffnen automatisch erfragt; fremde, alte, kaputte, abgelaufene Codes | `JoinScreen`, `QrScanner`, `ScanResult` | `ReadScanTest`, `DecodeQrTest`, `JoinPageTest`, `JoinPermissionTest` | Gerät (echte Kamera, Berechtigungsdialog) | neu |
+| B3 | Verbinden mit dem Hotspot, Verschlüsselung, Zeitlimit, Wiederholen, Abbrechen | `GuestSession`, `AndroidGuestWifi` | `WifiAttemptsTest`, `GuestSessionTest`, `AndroidGuestWifiTest` | Gerät (Systemdialog, WPA2/WPA3) | neu |
+| B4 | Anfragen, zugelassen, abgelehnt, verfallen, zurückgezogen, voll, falscher Schlüssel, neuer Code | `GuestSession`, `JoinClient` | `GuestSessionServerTest`, `GuestSessionTest`, `Join*ScreenshotTest` | nein | neu |
+| B5 | Im Space, Entfernen und Ende erkennen, Verlassen | `GuestSession`, `JoinScreen` | `GuestSessionTest`, `GuestSessionServerTest`, `JoinScreenVisibilityTest` | nein | neu |
+| B6 | Rückkehr nach Verbindungsverlust und nach dem Neustart der App | `GuestSession`, `GuestAccessStore` | `GuestSessionTest`, `GuestSessionServerTest`, `GuestAccessStoreTest` | Gerät (Xperia, Note 20) | neu |
+| B7 | Entweder Gastgeber oder Gast | `DeviceRole` | `DeviceRoleTest`, `SpaceServerServiceTest`, `SpaceStarterTest` | nein | neu |
+| B8 | Raster mit Vorschauen und Uploader, Vollbild, Video mit Vorspulen, neue Medien erscheinen von selbst (ADR 0033) | `GuestSpaceScreen`, `GuestSpaceViewModel`, `GuestDataSource`, `GuestMediaCache` | `GuestMediaTest`, `GuestDataSourceTest`, `GuestSessionServerTest`, `GuestSpace*ScreenshotTest` | Gerät (Wiedergabe) | neu |
+| B9 | Hochladen aus der Fotoauswahl mit Fortschritt, Abbrechen, Fortsetzen, verständlichen Fehlern | `GuestTransfers`, `PickedSources` | `GuestSessionServerTest`, `TlsClientTest` | Gerät (Auswahl, 2 GiB) | neu |
+| B10 | Herunterladen nach `Pictures/Emberlight/<Space>` (Videos auf Android 10 nach `Movies/Emberlight/<Space>`), ohne halbe Dateien und ohne Doppelte; nur innerhalb der angekündigten und erlaubten Größe | `GuestTransfers`, `GuestDownloads` | `GuestSessionServerTest`, `GuestDownloadsTest`, `GuestDownloadBoundsTest`, `GuestMediaTest` | Gerät (Medienspeicher) | neu |
+| B11 | Dienst im Hintergrund mit Meldung und „Verlassen“, nur im Space; Benachrichtigungen höchstens einmal automatisch erfragt | `GuestService`, `GuestRuntime`, `GuestSpaceScreen` | `GuestServiceTest`, `GuestRuntimeTest`, `JoinPermissionTest` | Gerät (Display aus, Hersteller) | neu |
+| B12 | Zwischenspeicher nur app-intern, verworfen bei Verlassen, Entfernen, Ende | `GuestMediaCache`, `GuestRuntime` | `GuestRuntimeTest` | nein | neu |
 
-| Nr | Funktion | Wichtigste Dateien |
+## 4 Entfallen
+
+| Nr | Funktion | Stand |
 |---|---|---|
-| E1 | **Entfernt (29.12.2026, ADR 0028):** Modus "Vorhandenes WLAN" mit Wahl in der Einrichtung, WLAN-Prüfung, "WLAN weg", "Neues WLAN erkannt" | früher `HostModeChoice`, `HostModeStore`, `WifiNetworkProvider`, `NetworkPolicy` |
-| E2 | Gästeseite im Browser: Beitritt, Medien ansehen, Upload, Download | `share/server/src/main/assets/guest`, `GuestSite`, `SpaceRoutes` |
-| E3 | Einladung als Link: kopieren, teilen, `#i=` | `SpaceHostSections`, `InviteCodec` |
+| E1 | Modus "Vorhandenes WLAN" mit Wahl in der Einrichtung, WLAN-Prüfung, "WLAN weg", "Neues WLAN erkannt" | entfernt 29.12.2026, [ADR 0028](adr/0028-nur-eigenes-netz.md) |
+| E2 | Gästeseite im Browser: Beitritt, Medien ansehen, Upload, Download | entfernt 30.12.2026, [ADR 0034](adr/0034-nur-noch-die-app.md); Archiv `archiv/gast-ohne-app` |
+| E3 | Einladung als Link: kopieren, teilen, `#i=` | entfernt 30.12.2026; eine alte `#i=`-Einladung wird beim Scannen noch erkannt (`ReadScanTest`) |
 
-Die Routen und die Prüfungen des Servers (Anmeldung, Grenzen, Sperren) bleiben Grundlage für den Beitritt per App und zählen als "grenzt an", auch wenn der Browser als Gegenstelle wegfällt.
+Mit E2 sind zwei Möglichkeiten für Gäste weggefallen, die die Gast-App noch nicht hat: eigene Uploads zurückziehen und die Vorwarnung 10 bzw. 1 Minute vor dem Ende.
 
 Debug- und Benchmark-Build (Demo-Bibliothek, Debug-Server) und das Messmodul `tools/netlab` sind keine Funktionen der veröffentlichten App.
 

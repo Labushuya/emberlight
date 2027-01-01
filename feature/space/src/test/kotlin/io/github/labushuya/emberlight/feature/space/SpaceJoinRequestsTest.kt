@@ -14,6 +14,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** Anfragen beim Gastgeber (ADR 0031): Jede hat ihre eigenen Knöpfe, mit Namen für Vorlesegeräte. */
 @RunWith(AndroidJUnit4::class)
@@ -37,9 +39,30 @@ class SpaceJoinRequestsTest {
         }
 
         composeRule.onNodeWithText("Anna möchte beitreten").assertIsDisplayed()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         composeRule.onNodeWithContentDescription("Ben zulassen").performClick()
         composeRule.onNodeWithContentDescription("Anna ablehnen").performClick()
 
         assertEquals(listOf("admit b", "reject a"), answered)
+    }
+
+    @Test
+    fun theInvitationCanBeRenewedAtTheCardWhenOffered() {
+        var renewals = 0
+        composeRule.setContent {
+            EmberlightTheme {
+                JoinRequestsSection(
+                    requests = listOf(PendingJoin("a", "Anna")),
+                    full = false,
+                    onAdmit = {},
+                    onReject = {},
+                    onRotate = { renewals++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Einladung erneuern").performClick()
+
+        assertEquals(1, renewals)
     }
 }

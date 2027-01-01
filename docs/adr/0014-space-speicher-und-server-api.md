@@ -1,5 +1,7 @@
 # ADR 0014: Space-Speicher und Server-API (Meilenstein 3, Paket 3.1)
 
+> **Teilweise ersetzt (30.12.2026):** Die Routen des Gastgebers und der Zugang über HTTP sind entfallen ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Status: Angenommen, 18.10.2026. Umsetzung in Paket 3.1a, siehe Abschnitt „Umsetzung 3.1a“. Die Festlegungen des Entwurfs gelten, soweit dort nicht abgewichen wird.
 
 ## Kontext
@@ -94,7 +96,7 @@ Jede Anfrage durchläuft zuerst die Prüfungen aus ADR 0013: Host, Netz, Authori
 - `warning`: `"storage_80"`, sobald der Space mindestens 80 % seines Limits belegt. Sonst `null`.
 - `507` mit Code `storage_full` (Space-Limit erreicht) oder `device_storage_low` (Mindest-Restspeicher unterschritten).
 - `429` mit `Retry-After: 5` bei zu vielen parallelen Uploads (Startwerte aus ADR 0013).
-- `422` mit `{"error":"location_not_removable","reason":"<code>"}` (ab 3.1b, siehe ADR 0015). Die Datei wird nicht gespeichert. Der Header `X-Emberlight-Keep-Location: 1` speichert nicht bereinigbare Dateien unverändert, mit `locationKept: true`. Er wirkt nur dort. Andere Werte ergeben `400` (`bad_request`).
+- `422` mit `{"error":"location_not_removable","reason":"<code>"}` (ab 3.1b, siehe ADR 0015). Die Datei wird nicht gespeichert. Der Header `X-Emberlight-Keep-Location: 1` speichert nicht bereinigbare Dateien unverändert, mit `locationKept: true`. Er wirkt nur dort. Andere Werte ergeben `400` (`bad_request`). (Berichtigt: Nachtrag 31.12.2026 unten.)
 - Antwort `201` und `200` enthalten zusätzlich `"locationKept"`.
 
 ### Download
@@ -170,7 +172,7 @@ Festgelegt am 18.10.2026. Zu 3.1a gehört alles außer der GPS-Entfernung (3.1b)
 | Pflicht | Test | Ebene |
 |---|---|---|
 | Erreichbarkeit nur WLAN | Host-Header fremd → `403`. Absender außerhalb des Subnetzes → `403`. Bindung an die WLAN-IP. | JVM mit echtem Socket (Host und Netz injiziert). Bindung zusätzlich am Gerät. |
-| Explizite CIO-Grenzen | Body-Limit mit und ohne `Content-Length`. Kopf-Zeile über 8192 Byte → `400`. Idle-Timeout gesetzt. Kopf-Gesamtgröße als dokumentiertes Restrisiko (Test beschreibt das Verhalten). | JVM mit echtem Socket |
+| Explizite CIO-Grenzen | Body-Limit mit und ohne `Content-Length`. Kopf-Zeile über 8192 Byte → `400`. Idle-Timeout gesetzt. Kopf-Gesamtgröße in der TLS-Front begrenzt (ADR 0013, Nachtrag 30.12.2026). | JVM mit echtem Socket |
 | Kein Plugin vor der Zugriffsprüfung | Test-Plugin in `Plugins` und `Fallback` antwortet, unauthentifizierte Anfrage erhält trotzdem `401`. | JVM |
 | Downloads | Header `nosniff`, `Content-Type` aus der Erkennung, `Content-Disposition` nach RFC 6266. | JVM |
 | Mehrfache Authorization | Zwei Header → `401`. | JVM |
@@ -319,3 +321,12 @@ Alle Änderungen sind additiv. `SERVER_API_VERSION` bleibt 1.
 - Technik: `SpaceClosure.endedAtMillis()` (Standard `null`). `SpaceRunner` liefert bei abgelaufener Frist das geplante Ende. Test: `SpaceClosureSocketTest.aClosedSpaceNamesTheEndInUtcWhenItIsKnown`.
 - Die Gäste-Seite nutzt `endedAt` für die Ende-Ansicht, beim Upload (410 während des Wartens) wie beim Abfragen (`GET /api/v1/space`).
 - **Erledigt (21.10.2026, ADR 0017 Nachtrag „Nachlauf nach jedem Ende“):** Beim manuellen Beenden schloss der Server vorher sofort. Gäste bekamen einen Verbindungsverlust statt der Stoppzeit. Jetzt läuft der Server nach jedem Ende 60 s weiter und antwortet mit `410` und `endedAt`. Die Entscheidung dazu traf die Nutzerin bzw. der Nutzer.
+
+## Nachtrag 31.12.2026: Standort beim Upload
+
+Berichtigt den Punkt zu `422` unter „Upload“:
+
+- „Die Datei wird nicht gespeichert“ heißt: Sie kommt nicht in den Space. Beim Upload in Stücken (ADR 0026) bleibt der Teilstand samt Standort beim Gastgeber, bis zu 15 Minuten im laufenden Server, sonst bis zum nächsten Aufräumen. Verworfen wird er früher nur, wenn der Gast bei bestehender Verbindung die Liste leert, abbricht oder sich abmeldet, er entfernt wird oder der Space endet.
+- Die Einwilligung (`X-Emberlight-Keep-Location: 1` bzw. `keepLocation`) wirkt nicht nur bei nicht bereinigbaren Dateien: Sie überspringt die Bereinigung ganz.
+
+Einzelheiten: [ADR 0015, Nachtrag 31.12.2026](0015-entfernung-von-standortdaten.md).

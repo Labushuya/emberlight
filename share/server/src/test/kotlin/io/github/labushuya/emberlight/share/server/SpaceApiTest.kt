@@ -27,6 +27,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -510,6 +511,26 @@ class SpaceApiTest {
 
             assertEquals(HttpStatusCode.BadRequest, response.status)
             assertEquals("bad_request", json(response).getValue("error").jsonPrimitive.content)
+        }
+
+    @Test
+    fun uploadWithoutDeclaredLengthIsCutAtTheLimit() =
+        testApplication {
+            install()
+
+            val response =
+                client.post("/api/v1/media") {
+                    auth("tok-guest-0123456789")
+                    header("X-Emberlight-Filename", "bild.jpg")
+                    header(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
+                    // Ein Kanal hat keine Länge: Der Server muss beim Lesen zählen.
+                    setBody(ByteReadChannel(MediaFixtures.jpeg(3_000)))
+                }
+
+            assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+            assertEquals("payload_too_large", json(response).getValue("error").jsonPrimitive.content)
+            val list = json(client.get("/api/v1/media") { auth("tok-guest-0123456789") })
+            assertEquals(0, list.getValue("items").jsonArray.size)
         }
 
     @Test

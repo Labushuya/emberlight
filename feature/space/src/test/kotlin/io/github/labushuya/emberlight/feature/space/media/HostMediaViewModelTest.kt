@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.feature.space.TestViewModels
 import io.github.labushuya.emberlight.feature.space.run.FakeInviteSecretCipher
 import io.github.labushuya.emberlight.feature.space.run.SpaceHostActions
+import io.github.labushuya.emberlight.feature.space.run.TestHostKeys
 import io.github.labushuya.emberlight.share.space.MediaEntity
 import io.github.labushuya.emberlight.share.space.MediaId
 import io.github.labushuya.emberlight.share.space.ParticipantId
@@ -76,7 +77,7 @@ class HostMediaViewModelTest {
 
                 override fun uptimeMillis(): Long = NOW
             }
-        val actions = SpaceHostActions(vaults, cipher)
+        val actions = SpaceHostActions(vaults, cipher, TestHostKeys)
         val store = HostMediaStore(vaults, cipher)
         model = viewModels.add(HostMediaViewModel(SpaceRunRepository(database, clock), actions, store))
         runBlocking {

@@ -3,7 +3,13 @@ package io.github.labushuya.emberlight.share.server
 import io.github.labushuya.emberlight.share.space.ParticipantId
 import io.github.labushuya.emberlight.share.space.Principal
 import io.github.labushuya.emberlight.share.space.Role
-import kotlinx.coroutines.CoroutineStart
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -36,9 +42,9 @@ class KtorLocalServerTest {
 
     @Test
     fun healthIsDeniedWithoutAuthorizationAndSaysWhy() {
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
             val response = RawHttp.get(port, "/health", hostHeader(port))
 
             assertEquals(401, response.status)
@@ -61,11 +67,13 @@ class KtorLocalServerTest {
                     starting.countDown()
                     check(cancelled.await(latchSeconds, TimeUnit.SECONDS))
                 },
+                tlsIdentity = testIdentity,
             )
         runBlocking {
             val start =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    server.start(ServerConfig(port = port, subnet = localSubnet))
+                // Auf einem eigenen Thread: Der Start wartet auf den Schlüssel, während der Test hier blockiert.
+                launch(Dispatchers.Default) {
+                    server.startTls(ServerConfig(port = port, subnet = localSubnet))
                 }
             assertTrue(starting.await(latchSeconds, TimeUnit.SECONDS))
             start.cancel()
@@ -80,9 +88,9 @@ class KtorLocalServerTest {
 
     @Test
     fun unknownPathIsProtectedToo() {
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             assertEquals(401, RawHttp.get(port, "/gibt-es-nicht", hostHeader(port)).status)
             server.stop()
@@ -91,9 +99,9 @@ class KtorLocalServerTest {
 
     @Test
     fun authorizedHealthReturnsStatusAndApiVersionOnly() {
-        val server = KtorLocalServer(routes = {}, authorizer = allowAll)
+        val server = KtorLocalServer(routes = {}, authorizer = allowAll, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
             val response = RawHttp.get(port, "/health", hostHeader(port), bearer())
 
             assertEquals(200, response.status)
@@ -107,9 +115,9 @@ class KtorLocalServerTest {
 
     @Test
     fun foreignHostHeaderIsForbiddenEvenWithValidAuthorization() {
-        val server = KtorLocalServer(routes = {}, authorizer = allowAll)
+        val server = KtorLocalServer(routes = {}, authorizer = allowAll, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", "Host" to "evil.example:$port", bearer())
 
@@ -121,9 +129,9 @@ class KtorLocalServerTest {
 
     @Test
     fun hostWithoutPortIsForbidden() {
-        val server = KtorLocalServer(routes = {}, authorizer = allowAll)
+        val server = KtorLocalServer(routes = {}, authorizer = allowAll, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             assertEquals(403, RawHttp.get(port, "/health", "Host" to "127.0.0.1", bearer()).status)
             server.stop()
@@ -132,9 +140,9 @@ class KtorLocalServerTest {
 
     @Test
     fun multipleAuthorizationHeadersAreRejectedEvenIfTheFirstIsValid() {
-        val server = KtorLocalServer(routes = {}, authorizer = allowAll)
+        val server = KtorLocalServer(routes = {}, authorizer = allowAll, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response =
                 RawHttp.get(port, "/health", hostHeader(port), bearer(), "Authorization" to "Bearer falsch")
@@ -146,10 +154,10 @@ class KtorLocalServerTest {
 
     @Test
     fun startTwiceIsRejectedAndStopFreesTheState() {
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
-            assertTrue(runCatching { server.start(ServerConfig(subnet = localSubnet)) }.isFailure)
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
+            assertTrue(runCatching { server.startTls(ServerConfig(subnet = localSubnet)) }.isFailure)
             assertEquals(ServerState.Running(port), server.state.value)
 
             server.stop()
@@ -160,9 +168,15 @@ class KtorLocalServerTest {
     @Test
     fun requestLogNamesRouteTemplatesAndNeverTheToken() {
         val lines = mutableListOf<String>()
-        val server = KtorLocalServer(routes = {}, authorizer = allowAll, requestLog = { lines += it })
+        val server =
+            KtorLocalServer(
+                routes = {},
+                authorizer = allowAll,
+                requestLog = { lines += it },
+                tlsIdentity = testIdentity,
+            )
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
             RawHttp.get(port, "/health", hostHeader(port), bearer())
             server.stop()
         }
@@ -173,9 +187,9 @@ class KtorLocalServerTest {
 
     @Test
     fun headerLineOverTheCioLimitIsRejectedWith400() {
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
             val response = RawHttp.get(port, "/health", hostHeader(port), "X-Lang" to "a".repeat(8_201))
 
@@ -184,30 +198,64 @@ class KtorLocalServerTest {
         }
     }
 
-    /**
-     * Dokumentiertes Restrisiko (ADR 0013, Entscheidung 1): CIO begrenzt die Gesamtgröße der Header nicht. Der Test
-     * hält das Verhalten fest. Es gibt keine Abwehr, sondern nur die Zugriffsprüfung danach.
-     */
+    /** CIO begrenzt die Gesamtgröße der Header nicht, die TLS-Front davor tut es (ADR 0013). */
     @Test
-    fun totalHeaderSizeIsNotLimitedByCioDocumentedRisk() {
-        val server = KtorLocalServer(routes = {})
+    fun totalHeaderSizeIsLimitedByTheTlsFront() {
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
-            val headers = (1..1_000).map { "X-Pad-$it" to "b".repeat(1_000) }
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
 
-            val response = RawHttp.get(port, "/health", hostHeader(port), *headers.toTypedArray())
+            val request = RawHttp.request("GET", "/health", listOf(hostHeader(port)) + paddedHeaders())
+            val response = RawHttp.sendAnsweringEarly(port, request)
 
-            assertEquals("Die Anfrage erreicht die Zugriffsprüfung, nicht den Header-Filter", 401, response.status)
+            assertEquals(431, response?.status)
             server.stop()
         }
     }
 
+    /** Der Grund für die Grenze in der Front: CIO allein nimmt rund ein Megabyte Header an. */
+    @Test
+    fun cioAloneDoesNotLimitTheTotalHeaderSize() {
+        val cio =
+            embeddedServer(
+                CIO,
+                configure = {
+                    connector {
+                        host = "127.0.0.1"
+                        port = 0
+                    }
+                },
+            ) {
+                routing { get("/health") { call.respondText("ok") } }
+            }
+        cio.start(wait = false)
+        try {
+            val port =
+                runBlocking {
+                    cio.engine
+                        .resolvedConnectors()
+                        .single()
+                        .port
+                }
+            // Ein früherer Server dieses Ports könnte für TLS vorgemerkt sein, CIO spricht Klartext.
+            TlsWire.forget(port)
+
+            val response = RawHttp.get(port, "/health", hostHeader(port), *paddedHeaders().toTypedArray())
+
+            assertEquals(200, response.status)
+        } finally {
+            cio.stop(0, 1_000)
+        }
+    }
+
+    private fun paddedHeaders() = (1..1_000).map { "X-Pad-$it" to "b".repeat(1_000) }
+
     /** Leerlauf-Timeout der Verbindung (ADR 0013). Ein stummer Client wird geschlossen. Das dauert echte 15 Sekunden. */
     @Test
     fun silentConnectionIsClosedByIdleTimeout() {
-        val server = KtorLocalServer(routes = {})
+        val server = KtorLocalServer(routes = {}, tlsIdentity = testIdentity)
         runBlocking {
-            val port = server.start(ServerConfig(subnet = localSubnet))
+            val port = server.startTls(ServerConfig(subnet = localSubnet))
             val started = System.nanoTime()
 
             val closedByServer =

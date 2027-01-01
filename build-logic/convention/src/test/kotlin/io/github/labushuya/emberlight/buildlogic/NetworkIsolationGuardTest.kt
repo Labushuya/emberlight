@@ -84,17 +84,6 @@ class NetworkIsolationGuardTest {
     }
 
     @Test
-    fun absoluteTargetsInTheGuestPageAreReported() {
-        val violations =
-            SourceIsolationGuard.findViolations(
-                mapOf("g.js" to listOf("fetch('/api/v1/space')", "fetch('https://example.org')")),
-                NetworkIsolationGuard.FORBIDDEN_ASSET_TOKENS,
-            )
-
-        assertEquals(listOf("g.js:2: https://"), violations)
-    }
-
-    @Test
     fun networkClientsAreReportedAndTheServerIsNot() {
         val coordinates =
             listOf(

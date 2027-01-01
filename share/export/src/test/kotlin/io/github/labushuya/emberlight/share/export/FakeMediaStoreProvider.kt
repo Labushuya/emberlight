@@ -8,6 +8,7 @@ import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -49,6 +50,7 @@ internal class FakeMediaStoreProvider(
         uri: Uri,
         values: ContentValues?,
     ): Uri {
+        requireAllowedDirectory(uri, values?.getAsString(MediaColumns.RELATIVE_PATH))
         counter++
         val row = mutableMapOf<String, Any?>(MediaColumns._ID to counter)
         values?.keySet()?.forEach { key -> row[key] = values.get(key) }
@@ -58,6 +60,26 @@ internal class FakeMediaStoreProvider(
         root.mkdirs()
         File(root, counter.toString()).createNewFile()
         return ContentUris.withAppendedId(uri, counter)
+    }
+
+    /**
+     * Wie der echte Medienspeicher: Jede Sammlung erlaubt nur bestimmte oberste Ordner. Auf Android 10 darf die
+     * Video-Tabelle nicht nach `Pictures/`, ab Android 11 schon.
+     */
+    private fun requireAllowedDirectory(
+        uri: Uri,
+        relativePath: String?,
+    ) {
+        val primary = relativePath?.substringBefore('/') ?: return
+        val allowed =
+            when {
+                !uri.path.orEmpty().contains("/video/") -> listOf("DCIM", "Pictures")
+                Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> listOf("DCIM", "Movies")
+                else -> listOf("DCIM", "Movies", "Pictures")
+            }
+        require(primary in allowed) {
+            "Primary directory $primary not allowed for $uri; allowed directories are $allowed"
+        }
     }
 
     override fun update(

@@ -22,11 +22,12 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Schreibt die Kopien in `Pictures/Emberlight/<Space>` (Paket 3.7, ADR 0022).
+ * Schreibt die Kopien in `Pictures/Emberlight/<Space>` (Paket 3.7, ADR 0022). Auf Android 10 gehen Videos nach
+ * `Movies/Emberlight/<Space>`, weil das System sie unter `Pictures/` ablehnt.
  *
  * Medienspeicher mit `RELATIVE_PATH` und `IS_PENDING`. Die Kopie ist ausstehend, bis die Prüfung bestanden hat. Bilder
- * gehen in die Bilder-Tabelle, Videos in die Video-Tabelle. Beide Typen dürfen unter `Pictures/` liegen (Dokumentation
- * „Shared storage: Media“, Verzeichnisse je Medientyp). Eine Speicher-Berechtigung braucht es dafür nicht.
+ * gehen in die Bilder-Tabelle, Videos in die Video-Tabelle. Ab Android 11 dürfen beide unter `Pictures/` liegen.
+ * Eine Speicher-Berechtigung braucht es dafür nicht.
  *
  * Verwirft die Kopie bei [discard] vollständig: Eintrag und Datei werden gelöscht. Das betrifft nur Kopien, die dieses
  * Modul angelegt hat, nie Dateien im Space.
@@ -48,7 +49,7 @@ class MediaStoreExportSink(
 
     override suspend fun folderExists(folderName: String): Boolean =
         withContext(Dispatchers.IO) {
-            relativePathRows(ExportNames.relativePath(folderName)).use { it.moveToFirst() }
+            folderPaths(folderName).any { path -> relativePathRows(path).use { it.moveToFirst() } }
         }
 
     override suspend fun fileExists(
@@ -56,7 +57,9 @@ class MediaStoreExportSink(
         fileName: String,
     ): Boolean =
         withContext(Dispatchers.IO) {
-            displayNamesIn(ExportNames.relativePath(folderName)).any { it.equals(fileName, ignoreCase = true) }
+            folderPaths(folderName)
+                .flatMap(::displayNamesIn)
+                .any { it.equals(fileName, ignoreCase = true) }
         }
 
     override suspend fun create(meta: ExportFileMeta): ExportHandle =
@@ -65,7 +68,7 @@ class MediaStoreExportSink(
                 ContentValues().apply {
                     put(MediaColumns.DISPLAY_NAME, meta.fileName)
                     put(MediaColumns.MIME_TYPE, meta.mime)
-                    put(MediaColumns.RELATIVE_PATH, ExportNames.relativePath(meta.folderName))
+                    put(MediaColumns.RELATIVE_PATH, targetPath(meta))
                     put(MediaColumns.IS_PENDING, 1)
                     meta.captureTimeMillis?.let { put(MediaColumns.DATE_TAKEN, it) }
                 }
@@ -110,7 +113,8 @@ class MediaStoreExportSink(
 
     /**
      * Entfernt ausstehende Kopien, die ein früherer Lauf hinterlassen hat, etwa nach einem Absturz zwischen Anlegen und
-     * Freigabe (ADR 0022). Erfasst werden nur Einträge dieser App unter `Pictures/Emberlight/` mit `IS_PENDING = 1`.
+     * Freigabe (ADR 0022). Erfasst werden nur Einträge dieser App unter `Pictures/Emberlight/` oder `Movies/Emberlight/`
+     * (Rest aus Android 10) mit `IS_PENDING = 1`.
      * Eine Kopie, die ein Lauf in diesem Prozess noch braucht, bleibt. Der Besitzer ist erst ab Android 11 lesbar, davor
      * unterbleibt die Bereinigung. Android räumt ausstehende Einträge später selbst auf. Liefert die Zahl der entfernten
      * Einträge.
@@ -127,7 +131,7 @@ class MediaStoreExportSink(
             }
         }
 
-    /** Eigene ausstehende Einträge unter dem Ordner dieses Moduls. Ohne Lesen-Berechtigung sieht die App nur die eigenen. */
+    /** Eigene ausstehende Einträge unter den Ordnern dieses Moduls. Ohne Lesen-Berechtigung sieht die App nur die eigenen. */
     private fun ownAbandonedCopies(): List<Uri> {
         val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val projection =
@@ -148,7 +152,8 @@ class MediaStoreExportSink(
             while (it.moveToNext()) {
                 val pending = it.getInt(pendingIndex) == 1
                 val own = it.getString(ownerIndex) == app.packageName
-                val inFolder = it.getString(pathIndex)?.startsWith(OWN_FOLDER_PREFIX) == true
+                val path = it.getString(pathIndex).orEmpty()
+                val inFolder = OWN_FOLDER_PREFIXES.any(path::startsWith)
                 if (pending && own && inFolder) found += ContentUris.withAppendedId(files, it.getLong(idIndex))
             }
             found
@@ -159,8 +164,24 @@ class MediaStoreExportSink(
     internal companion object {
         /** Nur über [synchronized] benutzen. Der Test leert sie zwischen den Fällen. */
         internal val LIVE_COPIES = mutableSetOf<String>()
-        private const val OWN_FOLDER_PREFIX = "Pictures/Emberlight/"
+        private val OWN_FOLDER_PREFIXES = listOf("Pictures/Emberlight/", "Movies/Emberlight/")
     }
+
+    /** Zielordner der Kopie. Auf Android 10 haben Videos eine eigene Wurzel, siehe [ExportNames.android10VideoPath]. */
+    private fun targetPath(meta: ExportFileMeta): String =
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && meta.mime.startsWith("video/")) {
+            ExportNames.android10VideoPath(meta.folderName)
+        } else {
+            ExportNames.relativePath(meta.folderName)
+        }
+
+    /** Alle Ordner, in denen Kopien eines Space liegen können. Namen werden über alle hinweg geprüft. */
+    private fun folderPaths(folderName: String): List<String> =
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            listOf(ExportNames.relativePath(folderName), ExportNames.android10VideoPath(folderName))
+        } else {
+            listOf(ExportNames.relativePath(folderName))
+        }
 
     /** Medienspeicher-Sammlung nach Typ. Videos und Bilder haben je eine eigene Tabelle. */
     private fun collectionFor(mime: String): Uri {

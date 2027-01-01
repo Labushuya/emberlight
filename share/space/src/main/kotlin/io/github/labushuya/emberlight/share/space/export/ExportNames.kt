@@ -68,4 +68,10 @@ object ExportNames {
 
     /** Relativer Pfad für den Medienspeicher der Galerie. */
     fun relativePath(folder: String): String = "Pictures/$ROOT_FOLDER/$folder/"
+
+    /**
+     * Ausnahme nur für Videos auf Android 10: Das System erlaubt in der Video-Tabelle dort nur `DCIM` und `Movies`.
+     * `DCIM` bleibt außen vor, weil manche Cloud-Dienste diesen Ordner von selbst hochladen (ADR 0022).
+     */
+    fun android10VideoPath(folder: String): String = "Movies/$ROOT_FOLDER/$folder/"
 }

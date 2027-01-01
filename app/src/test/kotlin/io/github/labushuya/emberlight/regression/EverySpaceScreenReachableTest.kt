@@ -82,6 +82,17 @@ class EverySpaceScreenReachableTest {
     }
 
     @Test
+    fun joiningASpaceIsReachableFromTheListAndAsksForTheCameraOnlyThere() {
+        openSpaces()
+
+        click(SpaceR.string.space_join)
+        await(SpaceR.string.space_join_camera_text)
+        back()
+
+        composeRule.awaitDisplayed(card(DRAFT))
+    }
+
+    @Test
     fun aDraftLeadsToEditSetupAndStart() {
         openSpaces()
         composeRule.clickWhenDisplayed(card(DRAFT))

@@ -1,5 +1,6 @@
 package io.github.labushuya.emberlight.feature.space.run
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -24,6 +26,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.rememberTapGuard
 import io.github.labushuya.emberlight.share.server.PendingJoin
 
 /**
@@ -37,6 +40,8 @@ internal fun JoinRequestsSection(
     onAdmit: (PendingJoin) -> Unit,
     onReject: (PendingJoin) -> Unit,
     modifier: Modifier = Modifier,
+    /** Nur gesetzt, wenn sich Ablehnungen häufen. */
+    onRotate: (() -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -63,10 +68,29 @@ internal fun JoinRequestsSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            if (onRotate != null) {
+                Text(
+                    text = stringResource(R.string.space_request_repeated),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(
+                    onClick = onRotate,
+                    colors =
+                        ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                ) { Text(stringResource(R.string.space_invite_rotate)) }
+            }
             requests.forEach { request ->
                 key(request.key) {
                     val admit = stringResource(R.string.space_request_admit_description, request.name)
                     val reject = stringResource(R.string.space_request_reject_description, request.name)
+                    // Nach einer Antwort rückt die nächste Anfrage nach: Ein Doppeltipp darf nie einen zweiten Gast
+                    // zulassen. Jede Änderung an der Liste oder an den Zeilen darüber startet die Frist neu.
+                    val shown = requests.map { it.key }
+                    val rotatable = onRotate != null
+                    val onAdmitTap = rememberTapGuard(shown, full, rotatable) { onAdmit(request) }
+                    val onRejectTap = rememberTapGuard(shown, full, rotatable) { onReject(request) }
                     Column {
                         Text(
                             text = stringResource(R.string.space_request_title, request.name),
@@ -74,16 +98,17 @@ internal fun JoinRequestsSection(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { onAdmit(request) },
+                                onClick = onAdmitTap,
                                 modifier = Modifier.semantics { contentDescription = admit },
                             ) { Text(stringResource(R.string.space_request_admit)) }
                             OutlinedButton(
-                                onClick = { onReject(request) },
+                                onClick = onRejectTap,
                                 // Auf dem farbigen Block wäre die Standardfarbe kaum lesbar und wirkte abgeschaltet.
                                 colors =
                                     ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
                                 modifier = Modifier.semantics { contentDescription = reject },
                             ) { Text(stringResource(R.string.space_request_reject)) }
                         }

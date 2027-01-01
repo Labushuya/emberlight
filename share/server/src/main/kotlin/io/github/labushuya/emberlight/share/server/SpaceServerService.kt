@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -157,8 +158,15 @@ class SpaceServerService : Service() {
         val spaceId = intent.getStringExtra(EXTRA_SPACE_ID)?.let(::SpaceId) ?: SpaceId.generate()
         val port = intent.getIntExtra(EXTRA_PORT, 0)
         val resume = intent.getBooleanExtra(EXTRA_RESUME, false)
+        // Auch Starts, die nicht aus der Oberfläche kommen, gehen durch die Sperre Gastgeber oder Gast.
+        if (!DeviceRole.beginHostStart(this)) {
+            postAlert(getString(R.string.space_server_guest_active))
+            if (runState.value is RunState.Idle) stopSelf(startId)
+            return START_STICKY
+        }
         hotspotFailureFlow.value = null
         runner.submit(RunCommand.Start(spaceId, port, resume))
+        DeviceRole.endHostStart()
         return START_STICKY
     }
 
@@ -186,6 +194,7 @@ class SpaceServerService : Service() {
         // Sperren sofort lösen. Der Verarbeiter beendet danach einen laufenden Server und schließt den Kanal.
         locks?.release()
         runner.shutdown()
+        closingFlow.value = false
         runnerJob.invokeOnCompletion { scope.cancel() }
         super.onDestroy()
     }
@@ -241,12 +250,17 @@ class SpaceServerService : Service() {
                     ActiveSpaces.clear(setup.spaceId)
                 },
                 inviteRenewed = runtime.access.inviteRenewed,
+                renewInvite = { runtime.access.rotateInvite() },
             )
         }
 
         override suspend fun startHotspot(): HotspotState = hotspot.start()
 
-        override fun stopHotspot() = hotspot.stop()
+        override fun stopHotspot() {
+            // Erst hier ist der Nachlauf vorbei: Server und Hotspot sind aus.
+            closingFlow.value = false
+            hotspot.stop()
+        }
 
         override fun dismissHotspotAlert() {
             NotificationManagerCompat.from(this@SpaceServerService).cancel(HOTSPOT_NOTIFICATION_ID)
@@ -387,6 +401,7 @@ class SpaceServerService : Service() {
         override fun queuedStart(): SpaceId? = queuedStarts.queued()
 
         override fun onClosing() {
+            closingFlow.value = true
             ActiveSpaces.current()?.joinRequests?.discardOpen()
             // Der Server läuft noch für den Nachlauf. Die Dauermeldung sagt das, „Beenden“ entfällt.
             updateOngoing(getString(R.string.space_server_closing_text), ending = true)
@@ -415,7 +430,7 @@ class SpaceServerService : Service() {
             spaceId: SpaceId,
             endsAtMillis: Long,
         ) {
-            // Die Gäste-Seite liest `/space` mit der neuen Endzeit und der neuen Revision (ADR 0019).
+            // Die Gast-App liest `/space` mit der neuen Endzeit und der neuen Revision (ADR 0019).
             ActiveSpaces.current()?.takeIf { it.spaceId == spaceId }?.extendEnd(endsAtMillis)
             // Die Vorwarnung gilt der neuen Endzeit. Die alte Meldung und ihre Merkung fallen weg (Paket 3.6a).
             endNotices.clearWarned(spaceId.value)
@@ -448,6 +463,17 @@ class SpaceServerService : Service() {
                         }
                     }
                 }
+                // Verfallene Teilstände verschwinden auch ohne neue Anfragen (ADR 0026).
+                launch {
+                    while (true) {
+                        delay(UPLOAD_SWEEP_MILLIS)
+                        try {
+                            access.vault.chunked.sweep()
+                        } catch (failure: IOException) {
+                            Log.w(TAG, "Teilstände nicht aufgeräumt")
+                        }
+                    }
+                }
                 access.joinRequests.pending.collect { showJoinRequests(it.size) }
             }
         job.invokeOnCompletion { NotificationManagerCompat.from(this).cancel(JOIN_NOTIFICATION_ID) }
@@ -474,6 +500,9 @@ class SpaceServerService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
+                // Eigene Gruppe: Sonst bündelt das System ab vier Meldungen selbst, und seine Sammelmeldung bliebe im
+                // Anfragen-Kanal stehen, auch wenn die Anfrage längst erledigt ist.
+                .setGroup(JOIN_GROUP)
         launchPendingIntent(ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let(builder::setContentIntent)
         NotificationManagerCompat.from(this).notify(JOIN_NOTIFICATION_ID, builder.build())
     }
@@ -609,6 +638,7 @@ class SpaceServerService : Service() {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setAutoCancel(true)
+                .neutralOnLockScreen(this, ALERT_CHANNEL_ID, android.R.drawable.stat_sys_warning)
         launchPendingIntent(route ?: ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let(builder::setContentIntent)
         NotificationManagerCompat.from(this).notify(notificationId, builder.build())
     }
@@ -629,6 +659,7 @@ class SpaceServerService : Service() {
                 .setContentText(text)
                 .setOngoing(true)
                 .setSilent(true)
+                .neutralOnLockScreen(this, CHANNEL_ID, android.R.drawable.stat_sys_upload)
         launchPendingIntent(ROUTE_OPEN_SPACE, REQUEST_OPEN_SPACE)?.let { pending ->
             builder.setContentIntent(pending)
             builder.addAction(0, getString(R.string.space_server_open), pending)
@@ -742,7 +773,9 @@ class SpaceServerService : Service() {
         private const val HOTSPOT_NOTIFICATION_ID = 4716
         private const val JOIN_CHANNEL_ID = "space_join_requests"
         private const val JOIN_NOTIFICATION_ID = 4717
+        private const val JOIN_GROUP = "space_join_requests"
         private const val JOIN_TIDY_MILLIS = 1_000L
+        private const val UPLOAD_SWEEP_MILLIS = 60_000L
         private const val REQUEST_OPEN_SPACE = 1
         private const val REQUEST_CONFIRM_END = 2
         private const val REQUEST_EXPIRY = 3
@@ -765,6 +798,11 @@ class SpaceServerService : Service() {
         /** Dauer des Nachlaufs in ganzen Sekunden, für Texte der Oberfläche. Quelle ist [SpaceRunner.CLOSE_GRACE_MILLIS]. */
         val closeGraceSeconds: Int = (SpaceRunner.CLOSE_GRACE_MILLIS / 1000L).toInt()
 
+        private val closingFlow = MutableStateFlow(false)
+
+        /** `true`, solange ein beendeter Space noch nachläuft: Server und Hotspot sind noch an, [runState] ruht schon. */
+        val closing: StateFlow<Boolean> = closingFlow.asStateFlow()
+
         /**
          * Einrichtung des Serverlaufs ohne gespeicherten Space. Nur der Debug-Einstieg setzt sie (ADR 0014). Ist sie
          * gesetzt, nimmt der Dienst sie vor dem gespeicherten Space.
@@ -780,25 +818,30 @@ class SpaceServerService : Service() {
         /** Der letzte gescheiterte Hotspot-Start, bis zum nächsten Start. Die Oberfläche bietet dann Auswege an. */
         val hotspotFailure: StateFlow<HotspotStartFailure?> = hotspotFailureFlow.asStateFlow()
 
+        /** Setzt den Fehlschlag ohne Dienst, für Tests anderer Module. */
+        @VisibleForTesting
+        fun reportHotspotFailureForTest(failure: HotspotStartFailure?) {
+            hotspotFailureFlow.value = failure
+        }
+
         /** Test-Nähte. Produktion nutzt die Standardwerte. */
         internal var serverFactory: (SpaceRuntime, ServerSetup, SpaceClosure) -> LocalServer =
             { runtime, setup, closure ->
                 val gates = ServerGates()
                 KtorLocalServer(
-                    routes = serverRoutes(runtime.access, runtime.guestAssets, gates),
+                    routes = spaceRoutes(runtime.access, gates),
                     authorizer = runtime.access.live,
-                    signedMedia = runtime.access.mediaAccess,
                     requestLog = { line -> if (setup.debugLogging) Log.i(TAG, line) },
                     gates = gates,
                     closure = closure,
-                    // TLS-Zugang für die Gast-App (ADR 0029), mit dem Schlüssel des Space aus dem Keystore (ADR 0023).
+                    // Der einzige Zugang im Netz (ADR 0029), mit dem Schlüssel des Space aus dem Keystore (ADR 0023).
                     tlsIdentity = {
                         val key = AndroidKeyStoreHostKey()
                         TlsIdentity(key.keyPair().private, key.certificate())
                     },
                     onStop = { runtime.access.joinRequests.discardOpen() },
                     tlsFailed = { failure ->
-                        Log.w(TAG, "TLS-Zugang nicht verfügbar: ${failure.javaClass.simpleName}")
+                        Log.w(TAG, "TLS-Zugang nicht gestartet: ${failure.javaClass.simpleName}")
                     },
                 )
             }
@@ -815,6 +858,14 @@ class SpaceServerService : Service() {
             ForegroundStarter { service, notification, type ->
                 ServiceCompat.startForeground(service, NOTIFICATION_ID, notification, type)
             }
+
+        /**
+         * Räumt die Meldung zu Beitrittsanfragen nach einem Prozessstart weg. Anfragen liegen nur im Speicher (ADR 0031),
+         * eine Meldung aus dem vorigen Prozess gehört zu keiner mehr.
+         */
+        fun dismissStaleJoinNotice(context: Context) {
+            NotificationManagerCompat.from(context).cancel(JOIN_NOTIFICATION_ID)
+        }
 
         /**
          * Startintent für einen aktiven Space. Ohne Kennung nimmt der Debug-Einstieg den Weg über [serverSetupProvider].

@@ -8,24 +8,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.labushuya.emberlight.core.design.video.VideoSeekBar
 import io.github.labushuya.emberlight.feature.gallery.R
 import io.github.labushuya.emberlight.feature.gallery.timeline.formatDuration
 
@@ -44,36 +37,20 @@ internal fun VideoControls(
     onToggleMute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val duration = video.durationMs.coerceAtLeast(1L)
-    var dragFraction by remember { mutableStateOf<Float?>(null) }
-    val fraction = dragFraction ?: (video.positionMs.toFloat() / duration).coerceIn(0f, 1f)
     val position = formatDuration(video.positionMs)
     val total = formatDuration(video.durationMs)
     val seekLabel = stringResource(R.string.feature_gallery_viewer_seek)
     val seekState = stringResource(R.string.feature_gallery_viewer_position, position, total)
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Slider(
-            value = fraction,
-            onValueChange = { dragFraction = it },
-            onValueChangeFinished = {
-                dragFraction?.let { onSeek((it * duration).toLong()) }
-                dragFraction = null
-            },
-            enabled = attached && video.durationMs > 0L,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = seekLabel
-                        stateDescription = seekState
-                    },
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = INACTIVE_TRACK_ALPHA),
-                ),
+        VideoSeekBar(
+            positionMs = video.positionMs,
+            durationMs = video.durationMs,
+            enabled = attached,
+            label = seekLabel,
+            state = seekState,
+            onSeek = onSeek,
+            inactiveTrackColor = Color.White.copy(alpha = INACTIVE_TRACK_ALPHA),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

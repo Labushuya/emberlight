@@ -27,6 +27,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -137,6 +139,41 @@ class SpaceServerServiceTest {
             awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) == null }
         }
 
+    /**
+     * Ohne eigene Gruppe bündelt das System ab vier Meldungen selbst. Die Sammelmeldung erbt den Kanal der auslösenden
+     * Meldung und bliebe nach dem Zulassen im Anfragen-Kanal stehen.
+     */
+    @Test
+    fun theJoinNoticeHasItsOwnGroupSoTheSystemNeverBundlesIt() =
+        runBlocking {
+            Shadows
+                .shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions("android.permission.POST_NOTIFICATIONS")
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+            val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+
+            checkNotNull(ActiveSpaces.current()).joinRequests.open("10.0.0.2", "Anna")
+            awaitTrue { notifications.getNotification(JOIN_NOTIFICATION_ID) != null }
+
+            assertNotNull(notifications.getNotification(JOIN_NOTIFICATION_ID).group)
+        }
+
+    @Test
+    fun theOngoingNoticeKeepsItsTextOffTheLockScreen() {
+        val service = create()
+
+        service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+
+        val notice = checkNotNull(Shadows.shadowOf(service).lastForegroundNotification)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val public = notice.publicVersion.extras
+        assertEquals("emberlight space", public.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertNull(public.getCharSequence(Notification.EXTRA_TEXT))
+        runBlocking { awaitState<RunState.Running>() }
+    }
+
     @Test
     fun aRefusedForegroundStartNeverRunsTheServer() =
         runBlocking {
@@ -150,6 +187,43 @@ class SpaceServerServiceTest {
 
             assertEquals(RunState.Idle, SpaceServerService.runState.value)
             assertEquals(0, serverStarts)
+        }
+
+    @Test
+    fun aGuestNeverStartsAServerNotEvenByIntent() =
+        runBlocking {
+            assertTrue(DeviceRole.claimGuest { false })
+            try {
+                val service = create()
+
+                service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+
+                assertEquals(RunState.Idle, SpaceServerService.runState.value)
+                assertEquals(0, serverStarts)
+                assertTrue(Shadows.shadowOf(service).isStoppedBySelf)
+            } finally {
+                DeviceRole.releaseGuest()
+            }
+        }
+
+    @Test
+    fun aRunningAndAClosingSpaceBlockTheJoin() =
+        runBlocking {
+            SpaceServerService.closeGraceMillis = LONG_GRACE_MILLIS
+            val service = create()
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, port = 0), 0, 1)
+            awaitState<RunState.Running>()
+
+            assertFalse(DeviceRole.claimGuest { false })
+
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
+
+            // Nachlauf: „Idle“, aber Server und Hotspot sind noch an.
+            assertFalse(DeviceRole.claimGuest { false })
+            awaitTrue { !SpaceServerService.closing.value }
+            assertTrue(DeviceRole.claimGuest { false })
+            DeviceRole.releaseGuest()
         }
 
     @Test
@@ -226,6 +300,40 @@ class SpaceServerServiceTest {
                 pause.durationMs >= 9 * MINUTE,
             )
             service.onStartCommand(SpaceServerService.stopIntent(context), 0, 2)
+            awaitState<RunState.Idle>()
+            awaitLocksReleased()
+        }
+
+    /** Geräterunde 17: Eine alte Einladung gilt nach „Fortsetzen“ und nach „Hotspot neu starten“ nicht mehr (403). */
+    @Test
+    fun neitherResumingNorRestartingTheHotspotKeepsTheOldInvitation() =
+        runBlocking {
+            val now = System.currentTimeMillis()
+            seedActive(startedAt = now - 10 * MINUTE, expiresAt = now + HOUR)
+            SpaceServerService.serverSetupProvider = { null }
+            val cipher = InviteSecretCipherFake()
+            SpaceServerService.inviteCipherFactory = { cipher }
+            val hotspot = OwnHotspot()
+            SpaceServerService.hotspotFactory = { _ -> hotspot }
+            // Die Einladung aus der Zeit vor der Unterbrechung, gespeichert und lesbar.
+            val before = SpaceRuntime.open(context, ServerSetup(spaceId, "Test"), cipher).access.inviteSecret
+            val service = create()
+
+            service.onStartCommand(SpaceServerService.startIntent(context, spaceId, resume = true), 0, 1)
+            awaitState<RunState.Running>()
+            val resumed = checkNotNull(ActiveSpaces.current())
+            val afterResume = resumed.inviteSecret
+            assertFalse("Die alte Einladung gilt nach Fortsetzen weiter.", resumed.inviteMatches(before))
+            assertTrue(resumed.inviteMatches(afterResume))
+
+            hotspot.lose()
+            awaitState<RunState.Paused>()
+            service.onStartCommand(SpaceServerService.restartHotspotIntent(context), 0, 2)
+            awaitState<RunState.Running>()
+
+            assertFalse("Die alte Einladung gilt nach dem Neustart weiter.", resumed.inviteMatches(afterResume))
+            assertTrue(resumed.inviteMatches(resumed.inviteSecret))
+            service.onStartCommand(SpaceServerService.stopIntent(context), 0, 3)
             awaitState<RunState.Idle>()
             awaitLocksReleased()
         }
@@ -381,6 +489,11 @@ class SpaceServerServiceTest {
         override fun stop() {
             mutable.value = HotspotState.Off
         }
+
+        /** Der Hotspot geht ohne eigenen Stopp aus. */
+        fun lose() {
+            mutable.value = HotspotState.Lost
+        }
     }
 
     private companion object {
@@ -389,6 +502,7 @@ class SpaceServerServiceTest {
         const val POLL_MS = 10L
         const val JOIN_NOTIFICATION_ID = 4_717
         const val SHORT_GRACE_MILLIS = 50L
+        const val LONG_GRACE_MILLIS = 2_000L
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE
         const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"

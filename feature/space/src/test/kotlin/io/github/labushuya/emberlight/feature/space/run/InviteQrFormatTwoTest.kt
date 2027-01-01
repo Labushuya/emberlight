@@ -60,9 +60,8 @@ class InviteQrFormatTwoTest {
     @Test
     fun theOldBrowserLinkIsUnchanged() {
         val secret = Secrets.generate()
-        val old = InviteLink.of("192.168.1.20", 8787, secret)
+        val old = "http://192.168.1.20:8787/#i=$secret"
 
-        assertEquals("http://192.168.1.20:8787/#i=$secret", old)
         assertEquals(InviteResult.LegacyLink, InviteReader().read(old))
     }
 

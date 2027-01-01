@@ -15,6 +15,9 @@ internal object TiffScrubber {
     private const val TAG_EXIF_IFD = 0x8769
     private const val TAG_GPS_IFD = 0x8825
     private const val TAG_MAKER_NOTE = 0x927C
+    private const val TAG_XMP = 0x02BC
+    private const val TAG_IPTC = 0x83BB
+    private const val TAG_PHOTOSHOP = 0x8649
     private const val ENTRY_SIZE = 12L
     private val TIFF_LE = byteArrayOf(0x49, 0x49, 0x2A, 0x00)
     private val TIFF_BE = byteArrayOf(0x4D, 0x4D, 0x00, 0x2A)
@@ -49,12 +52,20 @@ internal object TiffScrubber {
             val entries = readIfd(pass, ifd, end, big)
             for (entry in entries) {
                 when (entry.tag) {
-                    TAG_EXIF_IFD -> walkExif(pass, base, base + scalar(pass, entry, end, big), end, big)
+                    TAG_EXIF_IFD -> walkExif(pass, base, base + scalar(pass, entry, end, big), end, big, depth)
                     TAG_GPS_IFD -> clearGps(pass, base, base + scalar(pass, entry, end, big), end, big)
+                    TAG_XMP, TAG_IPTC, TAG_PHOTOSHOP -> embedded(pass, base, end, big, entry, depth)
                 }
             }
             thumbnail(pass, base, end, big, entries, depth)
-            ifdOffset = pass.u32(ifd + 2 + entries.size * ENTRY_SIZE, end, big)
+            val next = ifd + 2 + entries.size * ENTRY_SIZE
+            ifdOffset = pass.u32(next, end, big)
+            // Defekter Verweis auf ein weiteres IFD (manche Kameras): Er zeigt außerhalb des Blocks und wird auf 0
+            // gesetzt. Die Zeiger auf GPS- und Exif-IFD bleiben streng.
+            if (ifdOffset > end - base - 2) {
+                pass.blank(next, 4, 0x00, "ifd_pointer")
+                ifdOffset = 0L
+            }
         }
     }
 
@@ -136,12 +147,44 @@ internal object TiffScrubber {
         ifd: Long,
         end: Long,
         big: Boolean,
+        depth: Int,
     ) {
         for (entry in readIfd(pass, ifd, end, big)) {
             if (entry.tag == TAG_MAKER_NOTE) {
                 val (start, length) = valueRange(pass, base, end, big, entry)
                 pass.blank(start, length, 0x00, "maker_note")
             }
+            if (entry.tag == TAG_XMP || entry.tag == TAG_IPTC || entry.tag == TAG_PHOTOSHOP) {
+                embedded(pass, base, end, big, entry, depth)
+            }
+        }
+    }
+
+    /**
+     * XMP, IPTC oder Photoshop-Ressourcen als Wert eines TIFF-Eintrags (etwa DJI). Sie gehen durch dieselben Prüfungen
+     * wie im JPEG. Lässt sich der Block nicht lesen, wird er ganz geleert. Zeigt der Eintrag außerhalb des TIFF, gibt
+     * es hier nichts zu lesen; die Nachkontrolle durchsucht trotzdem die ganze Datei.
+     */
+    private fun embedded(
+        pass: ScrubPass,
+        base: Long,
+        end: Long,
+        big: Boolean,
+        entry: Entry,
+        depth: Int,
+    ) {
+        if (entry.size <= 4) return
+        val start = base + pass.u32(entry.at + 8, end, big)
+        if (start < base || entry.size > end - start) return
+        val stop = start + entry.size
+        try {
+            when (entry.tag) {
+                TAG_XMP -> XmpScrubber.scrubRegion(pass, start, stop)
+                TAG_IPTC -> JpegScrubber.iptc(pass, start, stop)
+                else -> JpegScrubber.irb(pass, start, stop, depth)
+            }
+        } catch (unreadable: Unremovable) {
+            pass.blank(start, entry.size, 0x00, "tiff_metadata_unreadable")
         }
     }
 

@@ -20,9 +20,6 @@ internal val FONT_LICENSE_ASSETS =
         "Inter" to "licenses/inter_OFL.txt",
     )
 
-/** Bibliotheken der Gäste-Seite, die nicht über Gradle kommen. Die Lizenz liegt in den Assets von `share:server`. */
-internal val GUEST_PAGE_LICENSE_ASSETS = listOf("js-sha256 0.11.1" to "licenses/js-sha256_MIT.txt")
-
 /** Volltext der GPL-3.0, Asset aus `core:design`. Dieselbe Datei wie `LICENSE` im Repo. */
 internal const val GPL_ASSET = "licenses/gpl-3.0.txt"
 
@@ -65,7 +62,6 @@ data class AboutContent(
     val libraries: LibraryList,
     val fonts: List<LicenseDocument>,
     val gpl: LicenseDocument,
-    val guestPage: List<LicenseDocument> = emptyList(),
 )
 
 /**
@@ -146,6 +142,4 @@ internal fun loadAboutContent(context: Context): AboutContent =
         libraries = loadLibraryList(context),
         fonts = FONT_LICENSE_ASSETS.map { (title, path) -> LicenseDocument(title, readAsset(context, path)) },
         gpl = LicenseDocument(title = "GPL-3.0-or-later", text = readAsset(context, GPL_ASSET)),
-        guestPage =
-            GUEST_PAGE_LICENSE_ASSETS.map { (title, path) -> LicenseDocument(title, readAsset(context, path)) },
     )

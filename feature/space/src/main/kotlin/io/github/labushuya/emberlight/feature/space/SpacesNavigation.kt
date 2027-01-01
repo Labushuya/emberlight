@@ -6,6 +6,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import io.github.labushuya.emberlight.feature.space.export.SpaceExportScreen
+import io.github.labushuya.emberlight.feature.space.join.JoinScreen
 import io.github.labushuya.emberlight.feature.space.run.SpaceRunningScreen
 import io.github.labushuya.emberlight.feature.space.setup.SpaceSetupScreen
 import kotlinx.serialization.Serializable
@@ -20,6 +21,10 @@ data class SpacesRoute(
     val id: String? = null,
     val confirmPurge: Boolean = false,
 )
+
+/** Beitritt als Gast und, danach, der Aufenthalt im Space des anderen (ADR 0032). */
+@Serializable
+data object SpaceJoinRoute
 
 /**
  * Detail eines Space. [id] ist die Kennung als Text (Base64url, 22 Zeichen). [confirmPurge] öffnet direkt die Bestätigung
@@ -75,6 +80,8 @@ fun NavGraphBuilder.spacesScreens(
     onRunning: (String) -> Unit,
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
+    onJoin: () -> Unit,
+    onJoinFinished: () -> Unit,
     onBack: () -> Unit,
 ) {
     composable<SpacesRoute> { entry ->
@@ -88,7 +95,11 @@ fun NavGraphBuilder.spacesScreens(
             onStart = onStart,
             onSetup = onSetup,
             onOpenRunning = onOpenRunning,
+            onJoin = onJoin,
         )
+    }
+    composable<SpaceJoinRoute> {
+        JoinScreen(onBack = onBack, onFinish = onJoinFinished)
     }
     composable<SpaceDetailRoute> {
         SpaceDetailScreen(
@@ -146,6 +157,10 @@ fun NavController.navigateToSpacesList() {
     navigate(route = SpacesRoute()) {
         popUpTo<SpacesRoute> { inclusive = true }
     }
+}
+
+fun NavController.navigateToSpaceJoin() {
+    navigate(route = SpaceJoinRoute) { launchSingleTop = true }
 }
 
 fun NavController.navigateToSpaceDetail(

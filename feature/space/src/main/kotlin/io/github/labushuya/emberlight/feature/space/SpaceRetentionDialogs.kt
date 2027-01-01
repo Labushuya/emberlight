@@ -112,6 +112,7 @@ internal fun RetentionChangeDialog(
     val chosenDays = retentionDaysOf(option, custom)
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(stringResource(R.string.space_retention_change_title)) },
         text = {
             RetentionChangeText(
@@ -152,6 +153,7 @@ internal fun RetentionPurgeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ConfirmDialogProperties,
         title = { Text(stringResource(R.string.space_retention_purge_title)) },
         text = { RetentionPurgeText(name) },
         confirmButton = {

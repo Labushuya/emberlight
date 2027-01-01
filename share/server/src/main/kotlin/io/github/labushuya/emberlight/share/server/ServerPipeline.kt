@@ -43,24 +43,16 @@ internal val DrainLimitKey = AttributeKey<Long>("emberlight.drain-limit")
 /** Echter Absender der Anfrage. Hinter der TLS-Front ist das der Gast, nicht der Loopback (ADR 0029). */
 private val SenderKey = AttributeKey<String>("emberlight.sender")
 
-/** Gesetzt, wenn die Anfrage über die TLS-Front kam. Dort gilt der Beitritt nur mit Zulassung (ADR 0031). */
-private val ViaTlsKey = AttributeKey<Boolean>("emberlight.via-tls")
-
-internal val ApplicationCall.viaTls: Boolean get() = attributes.getOrNull(ViaTlsKey) == true
-
 private const val UNMATCHED_ROUTE = "(keine Route)"
 
 /** Pfad des Beitritts. Er braucht keine Zugriffsprüfung, aber eine Drosselung (ADR 0018). */
 internal const val JOIN_PATH = "/api/v1/join"
 
-/** Vorschau vor dem Beitritt (Paket 3.4, ADR 0018). Wie der Beitritt: ohne Zugriffsprüfung, mit derselben Drosselung. */
-internal const val JOIN_PREVIEW_PATH = "/api/v1/join/preview"
-
-/** Stand und Zurückziehen einer Beitrittsanfrage, nur über TLS (ADR 0031). */
+/** Stand und Zurückziehen einer Beitrittsanfrage (ADR 0031). */
 internal const val JOIN_STATUS_PATH = "/api/v1/join/status"
 internal const val JOIN_CANCEL_PATH = "/api/v1/join/cancel"
 
-/** Header, der Browser am MIME-Sniffing hindert (ADR 0013, Downloads). */
+/** Header gegen MIME-Sniffing (ADR 0013, Downloads). */
 private const val NOSNIFF_HEADER = "X-Content-Type-Options"
 
 /** Sekunden, nach denen ein 503 oder 429 zur Wiederholung auffordert (ADR 0014). */
@@ -78,7 +70,7 @@ internal const val DRAIN_TIMEOUT_MS = 2_000L
 
 /**
  * Alles, was die Zugriffskette braucht. [expectedHost] liefert den Host erst nach dem Start, deshalb sind es Funktionen.
- * Ohne TLS-Front genügt [expectedHost]; mit ihr bestimmt [arrivalOf] Host und Absender je Weg (ADR 0029).
+ * [KtorLocalServer] bestimmt Host und Absender über [arrivalOf]; [expectedHost] genügt in Tests ohne TLS-Front.
  */
 internal class ServerEnvironment(
     val authorizer: RequestAuthorizer,
@@ -97,15 +89,12 @@ internal class ServerEnvironment(
     val joinLimiter: JoinLimiter = JoinLimiter(),
     /** Höchstzahl verworfener Körper-Bytes nach einer frühen Ablehnung. Nur Tests ändern sie. */
     val drainMaxBytes: Long = DRAIN_MAX_BYTES,
-    /** Signierte Medien-URLs (ADR 0019). `null` schaltet sie ab, dann gilt nur der Header. */
-    val signedMedia: SignedMediaAuthorizer? = null,
 )
 
 /** Woher eine Anfrage kommt: der Host-Header, den sie tragen muss, und die Adresse ihres Absenders. */
 internal class Arrival(
     val expectedHost: String,
     val sender: String,
-    val viaTls: Boolean = false,
 )
 
 /** Echter Absender. Vor der Zuordnung (abgewiesene Anfragen) die Adresse der Verbindung. */
@@ -116,14 +105,12 @@ internal fun ApplicationCall.senderAddress(): String = attributes.getOrNull(Send
  * jeder Route (ADR 0013, Reihenfolge der Prüfungen, ADR 0018):
  *
  * 1. Protokoll (Eingang und Ausgang, Route-Template, ohne Header und Token)
- * 2. Verbindung vom inneren Port nur von der TLS-Front (ADR 0029), Host-Header exakt `<ip>:<port>`, sonst `403`
+ * 2. Verbindung nur von der TLS-Front (ADR 0029), Host-Header exakt `<ip>:<port>`, sonst `403`
  * 3. Absender muss im Subnetz der WLAN-Schnittstelle liegen, sonst `403`
- * 4. Drosselung nur für den Beitritt, sonst `429`. Nicht für den Nachweis des Gastgebers (ADR 0027).
- * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt für den Beitritt, den Nachweis und die Gäste-Seite.
- *    Über TLS gelten keine signierten Medien-URLs: Dort zählt nur der Token im Header (ADR 0031).
- * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`). Entfällt für die Gäste-Seite.
- * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`. Der Nachweis
- *    hat einen eigenen Vorrat und belegt keinen Anfrage-Platz.
+ * 4. Drosselung nur für den Beitritt, sonst `429`
+ * 5. `Authorization` genau einmal, gültig, sonst `401`. Entfällt nur für den Beitritt (ADR 0031).
+ * 6. Space-Zustand, nach dem Ablauf `410` (`space_closed`)
+ * 7. Parallelität: für den Beitritt zuerst ein eigener Platz je Adresse, dann der Anfrage-Platz, sonst `503`
  *
  * Jede Ablehnung läuft über [refuseEarly] (lingering close). Erst danach laufen die Plugins (Range) und die Routen.
  */
@@ -162,7 +149,6 @@ internal fun Application.installEmberlightModule(
             finish()
         } else {
             context.attributes.put(SenderKey, arrival.sender)
-            context.attributes.put(ViaTlsKey, arrival.viaTls)
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
@@ -182,44 +168,29 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (!context.isPublicSite() && !context.isKeyless()) {
-            // Signierte Medien-URL (ADR 0019): nur GET der Medienrouten, nur mit Signatur-Parametern in der Anfrage.
-            when (val signed = context.signedMediaAccess(env.signedMedia.takeUnless { context.viaTls })) {
-                is SignedMediaAccess.Granted -> {
-                    context.attributes.put(PrincipalKey, signed.principal)
-                }
-
-                is SignedMediaAccess.Denied -> {
-                    context.refuseEarly(HttpStatusCode.Forbidden, signed.code)
-                    finish()
-                }
-
-                SignedMediaAccess.Absent -> {
-                    val values =
-                        context.request.headers
-                            .getAll(HttpHeaders.Authorization)
-                            .orEmpty()
-                    // Mehrere Authorization-Header sind ein Fehler. Der erste Wert wird nicht genommen (ADR 0013).
-                    val principal = if (values.size == 1) env.authorizer.authorize(values.single()) else null
-                    if (principal == null) {
-                        context.response.headers.append(HttpHeaders.WWWAuthenticate, "Bearer")
-                        context.refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
-                        finish()
-                    } else {
-                        context.attributes.put(PrincipalKey, principal)
-                    }
-                }
+        if (!context.isInviteRequest()) {
+            val values =
+                context.request.headers
+                    .getAll(HttpHeaders.Authorization)
+                    .orEmpty()
+            // Mehrere Authorization-Header sind ein Fehler. Der erste Wert wird nicht genommen (ADR 0013).
+            val principal = if (values.size == 1) env.authorizer.authorize(values.single()) else null
+            if (principal == null) {
+                context.response.headers.append(HttpHeaders.WWWAuthenticate, "Bearer")
+                context.refuseEarly(HttpStatusCode.Unauthorized, "unauthorized")
+                finish()
+            } else {
+                context.attributes.put(PrincipalKey, principal)
             }
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
         // Nach dem Ablauf antwortet jede Anfrage mit 410, auch ohne gültigen Schlüssel. Der Betrieb stoppt danach (ADR 0017).
-        // Der Nachweis bleibt im Nachlauf erreichbar, sonst erführe die Seite das Ende nie: Sie fragt erst mit Token weiter.
-        if (!context.isPublicSite() && !context.isProofRequest() && env.closure.isClosed()) {
+        if (env.closure.isClosed()) {
             env.closure.onClosedRequest()
             val endedAt = env.closure.endedAtMillis()
-            // Über TLS erfährt ohne Zugang niemand mehr als das Ende selbst (ADR 0031).
-            val anonymous = context.viaTls && context.attributes.getOrNull(PrincipalKey) == null
+            // Ohne Zugang erfährt niemand mehr als das Ende selbst (ADR 0031).
+            val anonymous = context.attributes.getOrNull(PrincipalKey) == null
             val extra =
                 endedAt
                     ?.takeUnless { anonymous }
@@ -227,21 +198,6 @@ internal fun Application.installEmberlightModule(
                     .orEmpty()
             context.refuseEarly(HttpStatusCode.Gone, "space_closed", extra)
             finish()
-        }
-    }
-    intercept(ApplicationCallPipeline.Setup) {
-        if (context.isProofRequest()) {
-            val address = context.senderAddress()
-            if (!env.gates.tryEnterProof(address)) {
-                context.refuseBusy()
-                finish()
-            } else {
-                try {
-                    proceed()
-                } finally {
-                    env.gates.leaveProof(address)
-                }
-            }
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
@@ -260,9 +216,7 @@ internal fun Application.installEmberlightModule(
         }
     }
     intercept(ApplicationCallPipeline.Setup) {
-        if (context.isProofRequest()) {
-            proceed()
-        } else if (!env.gates.tryEnterRequest()) {
+        if (!env.gates.tryEnterRequest()) {
             context.refuseBusy()
             finish()
         } else {
@@ -298,62 +252,13 @@ private suspend fun ApplicationCall.refuseBusy() {
 }
 
 /**
- * Beitritts-Anfrage? `POST /api/v1/join` und die Vorschau `POST /api/v1/join/preview` (ADR 0018), über TLS auch Stand und
- * Zurückziehen der eigenen Anfrage (ADR 0031).
+ * Beitritts-Anfrage? `POST /api/v1/join` sowie Stand und Zurückziehen der eigenen Anfrage (ADR 0031). Nur sie brauchen
+ * keinen Zugangsschlüssel.
  */
 internal fun ApplicationCall.isInviteRequest(): Boolean =
-    request.local.method == HttpMethod.Post && request.path() in (if (viaTls) TLS_INVITE_PATHS else INVITE_PATHS)
+    request.local.method == HttpMethod.Post && request.path() in INVITE_PATHS
 
-private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_PREVIEW_PATH)
-
-private val TLS_INVITE_PATHS = INVITE_PATHS + JOIN_STATUS_PATH + JOIN_CANCEL_PATH
-
-/**
- * Nachweis des Gastgebers (ADR 0027). Ohne Schlüssel, aber nicht an der Beitritts-Drossel: Er prüft kein Geheimnis, und
- * ohne ihn kämen auch längst Beigetretene nicht mehr an den Space.
- */
-internal fun ApplicationCall.isProofRequest(): Boolean =
-    request.local.method == HttpMethod.Post && request.path() == HOST_PROOF_PATH
-
-private fun ApplicationCall.isKeyless(): Boolean = isInviteRequest() || isProofRequest()
-
-/** Gäste-Seite und ihre Dateien. Ohne Zugriffsprüfung, weil die Dateien keine Daten des Space enthalten (ADR 0018). */
-internal fun ApplicationCall.isPublicSite(): Boolean =
-    request.local.method == HttpMethod.Get && GuestSite.isPublicPath(request.path())
-
-/** Medienroute mit ID und Zweck. Nur GET-Routen dieser Liste nehmen signierte URLs an (ADR 0019). */
-internal class MediaRoute(
-    val id: String,
-    val purpose: MediaPurpose,
-)
-
-private val MEDIA_ROUTE = Regex("^/api/v1/media/([^/]+)/(preview|view|content|stream)$")
-
-/** Ordnet einen Pfad einer Medienroute zu. `null` für alle anderen Pfade. */
-internal fun mediaRouteOf(path: String): MediaRoute? {
-    val match = MEDIA_ROUTE.matchEntire(path) ?: return null
-    val purpose =
-        when (match.groupValues[2]) {
-            "preview" -> MediaPurpose.PREVIEW
-            "view" -> MediaPurpose.VIEW
-            "content" -> MediaPurpose.DOWNLOAD
-            else -> MediaPurpose.STREAM
-        }
-    return MediaRoute(match.groupValues[1], purpose)
-}
-
-/**
- * Prüfung per signierter URL für diese Anfrage. [SignedMediaAccess.Absent], wenn die Anfrage keine Medienroute per GET ist
- * oder keine Signatur-Parameter trägt. Mehrfach gesendete Parameter gelten als ungültig.
- */
-internal fun ApplicationCall.signedMediaAccess(authorizer: SignedMediaAuthorizer?): SignedMediaAccess {
-    if (authorizer == null || request.local.method != HttpMethod.Get) return SignedMediaAccess.Absent
-    val route = mediaRouteOf(request.path()) ?: return SignedMediaAccess.Absent
-    val query = request.queryParameters
-
-    fun one(name: String): String? = query.getAll(name)?.let { values -> if (values.size == 1) values.single() else "" }
-    return authorizer.authorize(route.id, route.purpose, one("pid"), one("exp"), one("sig"))
-}
+private val INVITE_PATHS = setOf(JOIN_PATH, JOIN_STATUS_PATH, JOIN_CANCEL_PATH)
 
 /** Teilnehmer der Anfrage. Nur nach erfolgreicher Zugriffsprüfung aufrufbar. */
 internal fun ApplicationCall.principal(): Principal =
@@ -445,22 +350,11 @@ internal suspend fun ApplicationCall.respondContent(
     response.headers.append(HttpHeaders.ContentDisposition, disposition)
     response.headers.append(NOSNIFF_HEADER, "nosniff")
     response.headers.append(HttpHeaders.CacheControl, "no-store")
-    applyMediaHeaders()
     // Accept-Ranges setzt PartialContent selbst. Ein eigener Header führte zu zwei Werten (ADR 0014, Umsetzung 3.1a).
     respond(
         io.ktor.server.http.content
             .LocalFileContent(file, contentType),
     )
-}
-
-/**
- * Zusätzliche Header für Medienantworten (ADR 0019): kein Referrer, nur gleiche Herkunft, keine Einbettung und keine
- * Ausführung. Die URL trägt eine Signatur, die nicht in fremde Seiten wandern soll.
- */
-internal fun ApplicationCall.applyMediaHeaders() {
-    response.headers.append("Referrer-Policy", "no-referrer")
-    response.headers.append("Cross-Origin-Resource-Policy", "same-origin")
-    response.headers.append("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 }
 
 /**
@@ -470,7 +364,6 @@ internal fun ApplicationCall.applyMediaHeaders() {
 internal fun ApplicationCall.rejectMultipleRanges(size: Long): Boolean {
     val range = request.headers[HttpHeaders.Range] ?: return false
     if (!range.contains(',')) return false
-    applyMediaHeaders()
     response.headers.append("Content-Range", "bytes */$size")
     return true
 }

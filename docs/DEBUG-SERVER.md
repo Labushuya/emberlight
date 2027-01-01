@@ -15,7 +15,7 @@ Beide Pakete haben denselben Ablauf. Der Benchmark-Build ist nicht debuggable. D
 ## Was der Einstieg tut
 
 - START legt einen Test-Space an, mit einem Gastgeber (Pflicht) und optional einem Gast.
-- Der PC übergibt nur den SHA-256-Hash jedes Tokens, als Extra des Broadcasts. Der Klartext-Token verlässt den PC nur im HTTP-Header `Authorization`. Die App erzeugt keine Tokens und schreibt keine Token-Datei.
+- Der PC übergibt nur den SHA-256-Hash jedes Tokens, als Extra des Broadcasts. Der Klartext-Token verlässt den PC nur im Header `Authorization`. Die App erzeugt keine Tokens und schreibt keine Token-Datei.
 - Jeder Hash ist 64 Zeichen `0-9` und `a-f`. Gültig ist nur Kleinschreibung.
 - Die App speichert nur den Hash (ADR 0013). Das gilt für den Speicher des Servers und für den Space-Index unter `noBackupFilesDir/spaces`. Klartext-Tokens liegen nirgends auf dem Gerät.
 - Hashes und Extras erscheinen nie im Log der App.
@@ -134,16 +134,18 @@ adb shell am broadcast -a io.github.labushuya.emberlight.DEBUG_SERVER_STOP -n io
 5. Tests mit dem Klartext-Token im Header `Authorization` ausführen (nächster Abschnitt).
 6. Stop-Broadcast senden, Shell schließen.
 
-Die Klartext-Tokens verlassen den PC nur im HTTP-Header. Sie gehen nicht in `adb`-Befehle, nicht in Dateien und nicht ins Gerät.
+Die Klartext-Tokens verlassen den PC nur im Header. Sie gehen nicht in `adb`-Befehle, nicht in Dateien und nicht ins Gerät.
 
 ## Testaufrufe vom PC im Hotspot des Geräts
+
+Der Server spricht nur TLS ([ADR 0034](adr/0034-nur-noch-die-app.md)). `-k` schaltet bei `curl` die Zertifikatsprüfung ab, weil das Zertifikat selbst signiert ist: nur für diesen Gerätetest im eigenen Hotspot, nie mit echten Zugängen. Die Gastgeber-Rolle aus START gibt es über das Netz nur für diesen Einstieg.
 
 Der Host-Header muss exakt `<ip>:<port>` sein. Sonst antwortet der Server mit `403`. Als Bearer-Token den Klartext-Token des Teilnehmers verwenden, den man testen will: `<host-token>` für den Gastgeber, `<guest-token>` für den Gast. Der Token passt nur zu seinem Hash, den der Start übergeben hat.
 
 ```
-curl -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" http://<ip>:<port>/health
-curl -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" http://<ip>:<port>/api/v1/space
-curl -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" -H "Content-Type: application/octet-stream" -H "X-Emberlight-Filename: test.jpg" --data-binary @test.jpg http://<ip>:<port>/api/v1/media
+curl -k -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" https://<ip>:<port>/health
+curl -k -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" https://<ip>:<port>/api/v1/space
+curl -k -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" -H "Content-Type: application/octet-stream" -H "X-Emberlight-Filename: test.jpg" --data-binary @test.jpg https://<ip>:<port>/api/v1/media
 ```
 
 Erwartet: `/health` liefert `200` mit `{"status":"ok","apiVersion":1}`. Der Upload liefert `201` für ein erlaubtes Format. Ohne `Authorization`, mit falschem Token oder mit fremdem Host kommt `401` bzw. `403`.
@@ -165,42 +167,6 @@ Nicht getestet: das Verhalten gegenüber einer echten Drittapp (ohne Testapp auf
 - Die Hashes der Test-Teilnehmer bleiben im Space-Index, bis die App-Daten gelöscht werden. Klartext-Tokens gibt es auf dem Gerät nicht. Wer einen Token verliert, startet den Test mit einem neuen.
 - Die Medien im Test-Space bleiben im App-Speicher, bis die App-Daten gelöscht werden.
 
-## Beitritt mit curl (Paket 3.4)
-
-Der Gastgeber zeigt die Einladung im laufenden Space (QR-Code und Link, `http://<ip>:<port>/#i=<einladung>`). Für den Test vom PC kopiert man den Teil nach `#i=`. Er ist die Einladung. Der Browser schickt das Fragment nie an den Server, im Befehl steht es deshalb nur im JSON-Körper.
-
-```
-# Beitritt (201, Antwort mit persönlichem Token)
-curl -i -H "Host: <ip>:<port>" -H "Content-Type: application/json" \
-  -d '{"inviteSecret":"<einladung>","displayName":"Test-Gast"}' http://<ip>:<port>/api/v1/join
-
-# Eigene Sitzung prüfen
-curl -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <guest-token>" http://<ip>:<port>/api/v1/me
-
-# Abmelden (204)
-curl -i -X DELETE -H "Host: <ip>:<port>" -H "Authorization: Bearer <guest-token>" http://<ip>:<port>/api/v1/me
-
-# Gastgeber: Teilnehmer ansehen, entfernen (mit Uploads), Einladung erneuern
-curl -i -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" http://<ip>:<port>/api/v1/participants
-curl -i -X DELETE -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" "http://<ip>:<port>/api/v1/participants/<id>?deleteUploads=true"
-curl -i -X POST -H "Host: <ip>:<port>" -H "Authorization: Bearer <host-token>" http://<ip>:<port>/api/v1/invite/rotate
-```
-
-Erwartet:
-
-- Beitritt mit richtiger Einladung: `201` mit `participantId`, `displayName`, `role`, `token`, `spaceId`.
-- Falsche Einladung: `403` mit `invite_invalid`. Nach zehn solchen Fehlversuchen von einem Absender antwortet der Server `429` mit `Retry-After`, zehn Minuten lang.
-- Doppelter Name, auch in Groß- oder Kleinschreibung: `409` mit `name_taken` und `suggestion`.
-- Name mit verbotenen Zeichen, etwa `<b>x</b>`: `422` mit `name_invalid` und `reason`. Nichts wird gespeichert.
-- `Content-Type` nicht `application/json`: `415`.
-- Gast auf `/participants` oder `/invite/rotate`: `403` mit `forbidden`.
-- Nach dem Entfernen liefert derselbe Token `401`. Seine Uploads bleiben, außer mit `deleteUploads=true`.
-- Nach dem Erneuern der Einladung liefert die alte Einladung `403`. Beigetretene Gäste bleiben.
-
-Im Browser: `http://<ip>:<port>/` öffnen. Die Seite liest die Einladung aus dem Fragment und entfernt sie sofort aus der Adresse.
-
-Die Gäste-Seite und ihre Dateien (`/`, `/guest.js`, `/guest.css`, `/i18n/*.json`) brauchen keine Authorization. Mit `curl -i -H "Host: <ip>:<port>" http://<ip>:<port>/` kommt `200` mit der Richtlinie `Content-Security-Policy`, `Referrer-Policy: no-referrer` und `X-Content-Type-Options: nosniff`.
-
 ## Protokolle lesen (Hotfix 2)
 
 Die App protokolliert Ablehnungen und Fehler auch im Release-Build, mit festen Tags und ohne Namen, Pfade oder Dateiinhalte:
@@ -216,3 +182,10 @@ adb logcat --pid=$(adb shell pidof -s io.github.labushuya.emberlight) -s Emberli
 ```
 
 Ist die App nicht mehr aktiv, `adb logcat -d -s EmberlightServer:W EmberlightPreview:W` nehmen. Die Ausgabe enthält keine Tokens, keine Einladungen und keine Standortdaten.
+
+## Beitritt als Gast (ADR 0032)
+
+Ein zweiter Empfänger, `DebugGuestReceiver`, mit derselben Schranke (`DUMP`): `DEBUG_HOST_INVITE`, `DEBUG_GUEST_SCAN` (Extra `link`), `DEBUG_GUEST_STATUS`. Ablauf im [Testkatalog](TESTKATALOG-M3.md), Abschnitt 22b. Der Inhalt des Codes enthält Netzpasswort und Einladungsgeheimnis: nicht mitschreiben.
+
+Für den Space des Gasts (ADR 0033) kennt derselbe Empfänger `DEBUG_GUEST_UPLOAD` (`--es kind image|clip|video`, `--ei kib`; `--es kind file --es name emberlight-test-<name>.jpg|mov|mp4` sendet eine vorher per `adb exec-in run-as` nach `cache/debug-media` gelegte Testdatei), `DEBUG_GUEST_DOWNLOAD`, `DEBUG_GUEST_TRANSFERS`, `DEBUG_GUEST_CHECKSUMS`, `DEBUG_NOTIFICATIONS` und `DEBUG_GUEST_LEAVE`. Er lädt nur selbst erzeugte Testmedien herunter und nennt von Benachrichtigungen nur Kanal und Anzahl. Ablauf: [Testkatalog](TESTKATALOG-M3.md), 23b.
+

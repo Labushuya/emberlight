@@ -143,16 +143,6 @@ private fun AboutBody(
                 onClick = { documentShown = font },
             )
         }
-        if (content.guestPage.isNotEmpty()) {
-            item { SectionHeading(text = stringResource(R.string.about_guest_page_title)) }
-            items(content.guestPage) { script ->
-                DocumentRow(
-                    title = script.title,
-                    subtitle = stringResource(R.string.about_guest_page_license),
-                    onClick = { documentShown = script },
-                )
-            }
-        }
         item { SectionHeading(text = stringResource(R.string.about_license_title)) }
         item { BodyText(R.string.about_gpl_summary) }
         item {

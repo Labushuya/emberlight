@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,7 +50,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.labushuya.emberlight.share.space.guest.GuestAccessStore
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.retention.RetentionRules
@@ -77,6 +83,7 @@ internal fun SpacesScreen(
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onJoin: () -> Unit = {},
     /** Space, der auf großen Displays im Detail daneben stehen soll (Benachrichtigung). `null` heißt: der erste. */
     initialSelectedId: String? = null,
     viewModel: SpacesListViewModel = hiltViewModel(),
@@ -88,6 +95,13 @@ internal fun SpacesScreen(
     val purgeFailed by detailViewModel.failure.collectAsStateWithLifecycle()
     val problem by detailViewModel.problem.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var guestSpace by remember { mutableStateOf<String?>(null) }
+    // Der Name ist nicht geheim, gelesen wird ohne Entschlüsseln.
+    LifecycleResumeEffect(Unit) {
+        guestSpace = GuestAccessStore.of(context).spaceName()
+        onPauseOrDispose {}
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         DetailProblemEffect(problem = problem, onConsume = detailViewModel::consumeProblem, hostState = snackbarHost)
         val wide = maxWidth >= SPACES_WIDE_LAYOUT_MIN_WIDTH
@@ -113,6 +127,8 @@ internal fun SpacesScreen(
                     coverFile = viewModel::coverFile,
                     onSelect = { selectedId = it.id.value },
                     onCreate = onCreate,
+                    onJoin = onJoin,
+                    guestSpace = guestSpace,
                     modifier = Modifier.weight(0.4f).fillMaxHeight(),
                 )
                 VerticalDivider(modifier = Modifier.fillMaxHeight())
@@ -145,6 +161,8 @@ internal fun SpacesScreen(
                 coverFile = viewModel::coverFile,
                 onSelect = { onOpen(it.id.value) },
                 onCreate = onCreate,
+                onJoin = onJoin,
+                guestSpace = guestSpace,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -165,33 +183,40 @@ internal fun SpacesListContent(
     onCreate: () -> Unit,
     modifier: Modifier = Modifier,
     live: LiveRun = LiveRun(),
+    onJoin: () -> Unit = {},
+    /** Name des Space, in dem dieses Handy Gast ist. */
+    guestSpace: String? = null,
 ) {
+    val listState = rememberLazyListState()
+    ShowNewEntry(spaces, listState, headerItems = if (guestSpace != null) 1 else 0)
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
             if (spaces.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = onCreate,
-                    // Material 3 entfernt den Text dieses Knopfs aus der Semantik, den Namen für Bedienhilfen trägt das Icon.
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_add),
-                            contentDescription = stringResource(R.string.space_create),
-                        )
-                    },
-                    text = { Text(stringResource(R.string.space_create)) },
-                )
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ListAction(R.drawable.ic_qr_scan, R.string.space_join, onJoin)
+                    ListAction(R.drawable.ic_add, R.string.space_create, onCreate)
+                }
             }
         },
     ) { padding ->
         if (spaces.isEmpty()) {
-            SpacesEmptyState(onCreate = onCreate, modifier = Modifier.padding(padding))
+            SpacesEmptyState(
+                onCreate = onCreate,
+                onJoin = onJoin,
+                guestSpace = guestSpace,
+                modifier = Modifier.padding(padding),
+            )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().padding(padding).testTag(SPACES_LIST_TAG),
-                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 160.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (guestSpace != null) {
+                    item { GuestCard(name = guestSpace, onOpen = onJoin) }
+                }
                 items(spaces, key = { it.id.value }) { record ->
                     SpaceCard(
                         record = record,
@@ -206,10 +231,76 @@ internal fun SpacesListContent(
     }
 }
 
-/** Leerzustand: Erklärung und Knopf zum Anlegen. */
+/**
+ * Die Liste hält ihre Position am obersten sichtbaren Eintrag fest, ein neuer Space davor bliebe also verborgen. Kommt ein
+ * Eintrag dazu, scrollt sie zu ihm, auch nach der Rückkehr aus dem Formular. Sonst bleibt die Position.
+ */
+@Composable
+private fun ShowNewEntry(
+    spaces: List<SpaceRecord>,
+    listState: LazyListState,
+    headerItems: Int,
+) {
+    var known by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(spaces) {
+        // Leer ist die Liste auch, bevor sie geladen ist. Der gemerkte Stand bleibt dann.
+        if (spaces.isEmpty()) return@LaunchedEffect
+        val ids = spaces.map { it.id.value }
+        val before = known
+        known = ids
+        if (before == null) return@LaunchedEffect
+        val added = ids.indexOfFirst { it !in before }
+        // Beim ersten Eintrag ganz nach oben, damit auch die Gastkarte davor sichtbar bleibt.
+        if (added >= 0) listState.scrollToItem(if (added == 0) 0 else added + headerItems)
+    }
+}
+
+@Composable
+private fun ListAction(
+    icon: Int,
+    label: Int,
+    onClick: () -> Unit,
+) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        // Material 3 entfernt den Text dieses Knopfs aus der Semantik, den Namen für Bedienhilfen trägt das Icon.
+        icon = { Icon(painter = painterResource(icon), contentDescription = stringResource(label)) },
+        text = { Text(stringResource(label)) },
+    )
+}
+
+/** Hinweis, solange dieses Handy Gast in einem fremden Space ist. */
+@Composable
+private fun GuestCard(
+    name: String,
+    onOpen: () -> Unit,
+) {
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.space_guest_banner, name),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.space_guest_open),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
+    }
+}
+
+/** Leerzustand: Erklärung und die beiden Wege, anlegen oder beitreten. */
 @Composable
 private fun SpacesEmptyState(
     onCreate: () -> Unit,
+    onJoin: () -> Unit,
+    guestSpace: String?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -241,6 +332,14 @@ private fun SpacesEmptyState(
         Spacer(Modifier.height(24.dp))
         Button(onClick = onCreate) {
             Text(stringResource(R.string.space_create))
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onJoin) {
+            Text(stringResource(R.string.space_join))
+        }
+        if (guestSpace != null) {
+            Spacer(Modifier.height(16.dp))
+            GuestCard(name = guestSpace, onOpen = onJoin)
         }
     }
 }

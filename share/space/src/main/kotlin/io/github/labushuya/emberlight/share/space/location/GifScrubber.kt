@@ -1,13 +1,18 @@
 package io.github.labushuya.emberlight.share.space.location
 
 /**
- * GIF-Scrubber (ADR 0015, Fundorte, Adobe XMP Part 3). Geprüft wird die Application Extension `XMP DataXMP`. Ihr
- * XMP-Text wird nur mit 0x20 überschrieben, nie mit 0x00. Der Magic-Trailer und die Blockstruktur bleiben
+ * GIF-Scrubber (ADR 0015, Fundorte, Adobe XMP Part 3). Geprüft wird die Application Extension `XMP DataXMP`. Nach der
+ * Spezifikation liegt das XMP roh hinter der Kennung, gefolgt vom Magic-Trailer; manche Schreiber verpacken es in
+ * Datenblöcke. Beides wird gelesen. Der XMP-Text wird nur mit 0x20 überschrieben, nie mit 0x00. Der Magic-Trailer und die Blockstruktur bleiben
  * unverändert. Bilder und andere Erweiterungen werden übersprungen, nur die Blöcke werden gelesen.
  */
 internal object GifScrubber {
     private val XMP_IDENTIFIER = ascii("XMP DataXMP")
     private val XPACKET_END = ascii("<?xpacket end")
+
+    /** Magic-Trailer (XMP Part 3): 0x01, dann 0xFF absteigend bis 0x00, dann der Blockterminator 0x00. */
+    private val MAGIC_TRAILER = byteArrayOf(1) + ByteArray(256) { (255 - it).toByte() } + byteArrayOf(0)
+    private const val SKIP_CHUNK = 64 * 1024
 
     /** Ein Teil der logischen XMP-Daten, der in der Datei bei [fileStart] liegt. */
     private class Piece(
@@ -23,7 +28,7 @@ internal object GifScrubber {
         val packed = pass.u8(10, size)
         if ((packed and 0x80) != 0) p += colorTableSize(packed)
         while (true) {
-            pass.count("gif_blocks")
+            pass.count("gif_blocks", ScrubLimits.MAX_GIF_BLOCKS)
             when (pass.u8(p, size)) {
                 0x3B -> {
                     // Der Trailer beendet den Datenstrom. Ein Anhang dahinter wird abgeschnitten (ADR 0015, Anhänge).
@@ -36,11 +41,13 @@ internal object GifScrubber {
                 }
 
                 0x2C -> {
+                    val imageStart = p
                     val imagePacked = pass.u8(p + 9, size)
                     p += 10
                     if ((imagePacked and 0x80) != 0) p += colorTableSize(imagePacked)
                     // Mindestcode für LZW, danach die Datenblöcke.
                     p = skipSubBlocks(pass, p + 1, size)
+                    pass.protect(imageStart, p)
                 }
 
                 else -> {
@@ -73,6 +80,16 @@ internal object GifScrubber {
         from: Long,
         size: Long,
     ): Long {
+        // Dank des Magic-Trailers endet das Überspringen auch bei rohem XMP genau hinter der Erweiterung.
+        val after = skipSubBlocks(pass, from, size)
+        val rawEnd = after - MAGIC_TRAILER.size
+        val isRaw =
+            rawEnd >= from &&
+                pass.bytes(rawEnd, MAGIC_TRAILER.size.toLong(), size).contentEquals(MAGIC_TRAILER)
+        if (isRaw) {
+            XmpScrubber.scrubRegion(pass, from, rawEnd)
+            return after
+        }
         val pieces = ArrayList<Piece>()
         val logical = java.io.ByteArrayOutputStream()
         var p = from
@@ -127,16 +144,25 @@ internal object GifScrubber {
         }
     }
 
-    /** Überspringt Datenblöcke ab [from] bis zum Terminator 0x00. Liefert die Position nach dem Terminator. */
+    /**
+     * Überspringt Datenblöcke ab [from] bis zum Terminator 0x00. Liefert die Position nach dem Terminator. Gelesen wird in
+     * Stücken; die Zahl der Blöcke ist durch die Dateilänge begrenzt, jeder Schritt geht vorwärts.
+     */
     private fun skipSubBlocks(
         pass: ScrubPass,
         from: Long,
         size: Long,
     ): Long {
         var p = from
+        var chunkStart = 0L
+        var chunk = ByteArray(0)
         while (true) {
-            pass.count("gif_subblocks")
-            val length = pass.u8(p, size)
+            if (p < chunkStart || p >= chunkStart + chunk.size) {
+                pass.bounds(p, 1, size)
+                chunkStart = p
+                chunk = pass.bytes(p, minOf(SKIP_CHUNK.toLong(), size - p), size)
+            }
+            val length = chunk[(p - chunkStart).toInt()].toInt() and 0xFF
             if (length == 0) return p + 1
             p += 1 + length
         }

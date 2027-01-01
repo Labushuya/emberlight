@@ -24,10 +24,9 @@ interface LocalServer {
 sealed interface ServerState {
     data object Stopped : ServerState
 
+    /** [port]: Port der TLS-Front an der Hotspot-Adresse (ADR 0029). */
     data class Running(
         val port: Int,
-        /** Port der TLS-Front (ADR 0029). `null`, wenn sie nicht läuft. */
-        val tlsPort: Int? = null,
     ) : ServerState
 }
 

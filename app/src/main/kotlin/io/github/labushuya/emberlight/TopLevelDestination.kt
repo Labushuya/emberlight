@@ -7,6 +7,7 @@ import io.github.labushuya.emberlight.feature.gallery.GalleryRoute
 import io.github.labushuya.emberlight.feature.gallery.album.AlbumRoute
 import io.github.labushuya.emberlight.feature.space.SpaceDetailRoute
 import io.github.labushuya.emberlight.feature.space.SpaceEditRoute
+import io.github.labushuya.emberlight.feature.space.SpaceJoinRoute
 import io.github.labushuya.emberlight.feature.space.SpaceRunningRoute
 import io.github.labushuya.emberlight.feature.space.SpaceSetupRoute
 import io.github.labushuya.emberlight.feature.space.SpacesRoute
@@ -42,6 +43,7 @@ enum class TopLevelDestination(
                 SpaceEditRoute::class,
                 SpaceSetupRoute::class,
                 SpaceRunningRoute::class,
+                SpaceJoinRoute::class,
             ),
     ),
 }

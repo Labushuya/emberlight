@@ -1,5 +1,7 @@
 # ADR 0027: Gäste ohne App prüfen die Gegenstelle (Paket 4.7, AP 6)
 
+> **Ersetzt (30.12.2026):** Entfernt, das Pinning über TLS ersetzt den Nachweis ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Status: angenommen mit diesem PR.
 
 ## Kontext

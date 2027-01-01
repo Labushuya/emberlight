@@ -40,13 +40,42 @@ class AndroidSetupTest {
     }
 
     @Test
-    fun aPermissionIsRememberedAsAskedOnlyForThatPermission() {
-        assertFalse(store.wasAsked(SetupPermissions.LOCAL_NETWORK))
+    fun aDenialIsRememberedOnlyForThatPermission() {
+        assertFalse(store.wasDenied(SetupPermissions.LOCAL_NETWORK))
 
-        store.markAsked(SetupPermissions.LOCAL_NETWORK)
+        store.markDenied(SetupPermissions.LOCAL_NETWORK)
 
-        assertTrue(store.wasAsked(SetupPermissions.LOCAL_NETWORK))
-        assertFalse(store.wasAsked(SetupPermissions.NOTIFICATIONS))
+        assertTrue(store.wasDenied(SetupPermissions.LOCAL_NETWORK))
+        assertFalse(store.wasDenied(SetupPermissions.NOTIFICATIONS))
+    }
+
+    @Test
+    fun aGrantClearsTheRememberedDenial() {
+        store.markDenied(SetupPermissions.NEARBY_WIFI)
+
+        store.clearDenied(SetupPermissions.NEARBY_WIFI)
+
+        assertFalse(store.wasDenied(SetupPermissions.NEARBY_WIFI))
+    }
+
+    @Test
+    fun aStartedButNeverAnsweredDialogIsNotCountedAsDenied() {
+        // Älterer Stand: der Start des Dialogs setzte schon „gefragt“. Ohne Antwort des Systems ist das keine Ablehnung.
+        store.markAsked(SetupPermissions.NEARBY_WIFI)
+
+        assertFalse(store.wasDenied(SetupPermissions.NEARBY_WIFI))
+        val item = SetupChecks.items(environment(canAsk = false)).first { it.kind == CheckKind.HOTSPOT_PERMISSION }
+        assertEquals(CheckStatus.OPEN, item.status)
+    }
+
+    @Test
+    fun aRememberedDenialIsDeniedWhileAskingAgainAndNotAllowedWhenNot() {
+        store.markDenied(SetupPermissions.NEARBY_WIFI)
+
+        val once = SetupChecks.items(environment(canAsk = true)).first { it.kind == CheckKind.HOTSPOT_PERMISSION }
+        val twice = SetupChecks.items(environment(canAsk = false)).first { it.kind == CheckKind.HOTSPOT_PERMISSION }
+        assertEquals(CheckStatus.DENIED, once.status)
+        assertEquals(CheckStatus.NOT_ALLOWED, twice.status)
     }
 
     @Test
@@ -57,8 +86,8 @@ class AndroidSetupTest {
         assertEquals(context.applicationInfo.targetSdkVersion, env.targetSdk)
         store.setOemConfirmed(true)
         assertTrue(env.oemConfirmed)
-        store.markAsked(SetupPermissions.LOCAL_NETWORK)
-        assertTrue(env.wasAsked(SetupPermissions.LOCAL_NETWORK))
+        store.markDenied(SetupPermissions.LOCAL_NETWORK)
+        assertTrue(env.wasDenied(SetupPermissions.LOCAL_NETWORK))
     }
 
     @Test

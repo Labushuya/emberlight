@@ -4,13 +4,17 @@ import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +33,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import io.github.labushuya.emberlight.core.design.video.VideoSeekBar
+import io.github.labushuya.emberlight.core.design.video.formatVideoTime
 import io.github.labushuya.emberlight.feature.space.R
+import kotlinx.coroutines.delay
 import java.io.File
 
 /**
@@ -60,6 +67,9 @@ internal sealed interface HostVideoEvent {
 
     /** Die Ansicht verliert den Vordergrund: Die Wiedergabe pausiert. */
     data object Stopped : HostVideoEvent
+
+    /** Über die Zeitleiste gesprungen. */
+    data object Sought : HostVideoEvent
 }
 
 /** Reduzierer der Wiedergabe. Gibt nur den nächsten Zustand zurück. Der Aufrufer führt die Befehle am Player aus. */
@@ -79,6 +89,10 @@ internal object HostVideoPlayback {
 
             is HostVideoEvent.PlayingChanged -> {
                 state.copy(playing = event.playing, ended = if (event.playing) false else state.ended)
+            }
+
+            HostVideoEvent.Sought -> {
+                state.copy(ended = false)
             }
 
             HostVideoEvent.Ended -> {
@@ -103,13 +117,23 @@ internal object HostVideoPlayback {
  *
  * Fehler erscheinen als Text und werden mit Code protokolliert (Tag, Fehlercode, ohne Pfad).
  */
+@Composable
+internal fun HostVideoDetail(file: File) =
+    VideoPlayerDetail(key = file) { setMediaItem(MediaItem.fromUri(Uri.fromFile(file))) }
+
+/**
+ * Die Wiedergabe selbst, auch für den Gast. [source] gibt dem Player sein Medium, beim Gast über das gebundene Netz.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun HostVideoDetail(file: File) {
+internal fun VideoPlayerDetail(
+    key: Any,
+    source: ExoPlayer.() -> Unit,
+) {
     val context = LocalContext.current
-    var state by remember(file) { mutableStateOf(HostVideoState()) }
+    var state by remember(key) { mutableStateOf(HostVideoState()) }
     val player =
-        remember(file) {
+        remember(key) {
             ExoPlayer
                 .Builder(context)
                 .setAudioAttributes(
@@ -123,10 +147,21 @@ internal fun HostVideoDetail(file: File) {
                 ).setHandleAudioBecomingNoisy(true)
                 .build()
                 .apply {
-                    setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                    source()
                     prepare()
                 }
         }
+    var position by remember(key) { mutableLongStateOf(0L) }
+    var duration by remember(key) { mutableLongStateOf(0L) }
+    // Läuft das Video, folgt die Zeitleiste. Steht es, wird nur gelesen, bis die Dauer bekannt ist.
+    LaunchedEffect(player, state.playing, state.ended, state.failed) {
+        while (true) {
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+            if (state.failed || (!state.playing && duration > 0L)) break
+            delay(POSITION_INTERVAL_MILLIS)
+        }
+    }
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
@@ -181,6 +216,13 @@ internal fun HostVideoDetail(file: File) {
             player.pause()
             state = HostVideoPlayback.reduce(state, HostVideoEvent.PausePressed)
         },
+        positionMs = position,
+        durationMs = duration,
+        onSeek = {
+            player.seekTo(it)
+            position = it
+            state = HostVideoPlayback.reduce(state, HostVideoEvent.Sought)
+        },
     )
 }
 
@@ -195,6 +237,9 @@ internal fun VideoDetailContent(
     onPlay: () -> Unit,
     onPause: () -> Unit,
     modifier: Modifier = Modifier,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L,
+    onSeek: (Long) -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
@@ -219,9 +264,40 @@ internal fun VideoDetailContent(
                         }
                     Button(onClick = onPlay) { Text(stringResource(label)) }
                 }
+                if (durationMs > 0L) {
+                    VideoTimeline(positionMs, durationMs, onSeek, Modifier.align(Alignment.BottomCenter))
+                }
             }
         }
     }
 }
 
+@Composable
+private fun VideoTimeline(
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val position = formatVideoTime(positionMs)
+    val total = formatVideoTime(durationMs)
+    Column(modifier = modifier.fillMaxWidth()) {
+        VideoSeekBar(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            enabled = true,
+            label = stringResource(R.string.space_media_video_seek),
+            state = stringResource(R.string.space_media_video_position, position, total),
+            onSeek = onSeek,
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+        )
+        Text(
+            text = "$position / $total",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+private const val POSITION_INTERVAL_MILLIS = 250L
 private const val TAG = "EmberlightSpaceVideo"

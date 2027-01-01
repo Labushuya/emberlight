@@ -31,10 +31,7 @@ import java.net.SocketTimeoutException
  * echte 10 Sekunden.
  */
 @RunWith(RobolectricTestRunner::class)
-open class JoinBodySocketTest {
-    /** Die Unterklasse unten fährt dieselben Fälle durch die TLS-Front (ADR 0029). */
-    protected open val tls: Boolean = false
-
+class JoinBodySocketTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -67,7 +64,7 @@ open class JoinBodySocketTest {
                 routes = spaceRoutes(access, gates),
                 authorizer = access.live,
                 gates = gates,
-                tlsIdentity = testTls(tls),
+                tlsIdentity = testIdentity,
             )
         port = server.startForTest()
     }
@@ -76,12 +73,6 @@ open class JoinBodySocketTest {
     fun stop() {
         runBlocking { server.stop() }
         database.close()
-    }
-
-    private fun proof(): RawResponse {
-        val body = """{"participantId":"${guestId.value}","nonce":"${"0".repeat(32)}"}"""
-        val headers = listOf("Host" to "127.0.0.1:$port", "Content-Type" to "application/json")
-        return RawHttp.send(port, RawHttp.request("POST", "/api/v1/host-proof", headers, body.toByteArray()))
     }
 
     private fun joinHead(path: String) =
@@ -134,7 +125,7 @@ open class JoinBodySocketTest {
     fun trickledJoinBodyIsAnswered408AndTheConnectionIsClosed() = assertTimedOut("/api/v1/join")
 
     @Test
-    fun trickledPreviewBodyIsAnswered408AndTheConnectionIsClosed() = assertTimedOut("/api/v1/join/preview")
+    fun trickledStatusBodyIsAnswered408AndTheConnectionIsClosed() = assertTimedOut("/api/v1/join/status")
 
     @Test
     fun manyOpenJoinRequestsFromOneAddressLeaveRoomForOtherRequests() {
@@ -151,43 +142,4 @@ open class JoinBodySocketTest {
             sockets.forEach { it.close() }
         }
     }
-
-    @Test
-    fun openJoinRequestsDoNotBlockTheProof() {
-        val sockets = List(ServerGates.INVITES_PER_ADDRESS) { open("/api/v1/join") }
-        try {
-            Thread.sleep(1_000)
-
-            assertEquals(200, proof().status)
-        } finally {
-            sockets.forEach { it.close() }
-        }
-    }
-
-    @Test
-    fun tricklingProofRequestsAreCappedPerAddressAndEndSoon() {
-        val sockets = List(PROOFS_PER_ADDRESS) { open("/api/v1/host-proof") }
-        try {
-            Thread.sleep(500)
-
-            assertEquals(503, proof().status)
-            val preview = RawHttp.get(port, "/health", "Host" to "127.0.0.1:$port", "Authorization" to "Bearer $token")
-            assertEquals(200, preview.status)
-            // Deutlich früher als beim Beitritt mit seinen 10 s.
-            val response = trickleUntilClosed(sockets.first(), limitMs = 8_000)
-            assertTrue("Antwort: $response", response != null && response.startsWith("HTTP/1.1 408"))
-        } finally {
-            sockets.forEach { it.close() }
-        }
-    }
-
-    private companion object {
-        const val PROOFS_PER_ADDRESS = 4
-    }
-}
-
-/** Dieselben Fälle über TLS: frühe Ablehnung, Abbruch und Grenzen müssen durch die Front hindurch gelten. */
-@RunWith(RobolectricTestRunner::class)
-class JoinBodyTlsSocketTest : JoinBodySocketTest() {
-    override val tls: Boolean = true
 }

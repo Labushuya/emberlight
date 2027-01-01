@@ -1,5 +1,7 @@
 # ADR 0018: Einladung und Beitritt (Meilenstein 3, Paket 3.4)
 
+> **Weitgehend ersetzt (30.12.2026):** Gäste-Seite, Beitritt ohne Zulassung, Einladungslink `#i=` und Vorschau vor dem Beitritt sind entfernt ([ADR 0034](0034-nur-noch-die-app.md)). Drosselung, Grenzen, Namen und Entfernen gelten weiter.
+
 Status: angenommen mit Umsetzung in Paket 3.4 (20.10.2026). Die Entscheidungen 1 bis 15 der Nutzerin bzw. des Nutzers gelten „gemäß Empfehlung, änderbar bis zum Merge“. Abweichungen von diesen Entscheidungen stehen unten ausdrücklich. Die Umsetzung ist im Branch `feature/m3-3.4-einladung-beitritt` (PR #35, Basis #32).
 
 ## Kontext
@@ -107,3 +109,15 @@ Entschieden: Ein `200` für einen fremden Space ist eindeutig. Die Sitzung wird 
 
 - [ZXing](https://github.com/zxing/zxing) (Lizenz: [LICENSE](https://github.com/zxing/zxing/blob/master/LICENSE), Apache-2.0).
 - ADR 0012, 0013, 0014, 0016, 0017 im Repo.
+
+## Nachtrag 30.12.2026: Namen und gehäufte Ablehnungen
+
+- **Gastgeber-Namen sind reserviert.** „Gastgeber“ und „Host“ (jede Sprachfassung, ohne Rücksicht auf Groß- und Kleinschreibung oder Kompatibilitätszeichen) bekommt kein Gast. Eine neue Sprache erweitert die Liste in `ParticipantName`, ein Test vergleicht sie mit den Texten.
+- **Unsichtbare Zeichen entfallen** vor der Prüfung, im Eingabefeld und am Server gleich: Füllzeichen und Variantenwähler, die als Buchstabe oder Mark durchgingen. Emojis waren schon vorher nicht erlaubt. Ziffern-Tasten bleiben ohne Variantenwähler nutzbar.
+- **Medien des Gastgebers** kennzeichnet die Liste nach der Rolle (`fromHost`), nicht nach dem Namen. Die Gast-App zeigt „vom Gastgeber“. Ältere Gastgeber nennen das Feld nicht.
+- **Restrisiko:** Verwechselbare Buchstaben anderer Schriften (etwa kyrillisch neben lateinisch) erkennt die Prüfung nicht. Die Zulassung durch den Gastgeber und die Kennzeichnung nach Rolle bleiben der Maßstab.
+- **Gehäufte Ablehnungen:** Ab drei Ablehnungen innerhalb von fünf Minuten bietet die Anfragekarte „Einladung erneuern“ an.
+
+## Nachtrag 31.12.2026: Einladung und neuer Hotspot
+
+„Fortsetzen“ und „Hotspot neu starten“ erneuern die Einladung ([ADR 0028](0028-nur-eigenes-netz.md), Nachtrag 31.12.2026).

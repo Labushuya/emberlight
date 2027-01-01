@@ -1,5 +1,7 @@
 # ADR 0020: Lizenzhinweise in der App (Meilenstein 3, Paket 3.7 vorgezogen)
 
+> **Teilweise ersetzt (30.12.2026):** Der Abschnitt für Bibliotheken der Gäste-Seite ist mit ihr entfallen ([ADR 0034](0034-nur-noch-die-app.md)).
+
 Status: angenommen (21.10.2026, Nutzerfreigabe). Umsetzung im Branch `feature/m3-ueber-lizenzen`.
 
 ## Kontext

@@ -46,18 +46,17 @@ Für den Nutzer: Space öffnen → QR-Code zeigen → fertig. Die App wählt den
   > **Überholt und präzisiert (25.10.2026):** Standard ist der Hotspot. Verschlüsselt ist nur die Funkstrecke (WPA2-PSK). Das Passwort kennen alle Gäste, und Browser-Gäste laufen per HTTP (KONZEPT-M4.md, Nr. 2 und Abschnitt 10).
 - App-zu-App-Verbindungen sind immer verschlüsselt, mit Zertifikats-Pinning über den QR-Code.
   > **Präzisiert (25.10.2026):** Der Anspruch gilt. Das Verfahren (TLS mit Pinning oder gleichwertig) ist im Prototyp festzulegen. Im Code gibt es noch kein TLS (KONZEPT-M4.md, Nr. 3).
-- Im eigenen bzw. vertrauten WLAN ist für Browser-Gäste HTTP mit Zugangsschlüssel möglich. Ohne Cloud gibt es für Browser-Gäste keine Verschlüsselung ohne Browser-Warnung, da nur selbstsignierte Zertifikate möglich sind.
-  > **Präzisiert (25.10.2026):** „Vertraut“ ist kein Kriterium, das die App prüfen kann. Gast-Zugänge und öffentliche WLANs isolieren Geräte meist (KONZEPT-M4.md, Nr. 13).
 - Der Nutzer kann den Weg überschreiben. Die App weist dann auf das Risiko hin.
 
-### Gäste ohne App
+### Gäste brauchen emberlight
 
-- Die App betreibt einen eingebetteten HTTP-Server. Gäste scannen den QR-Code, wählen einen Anzeigenamen und landen auf einer Webseite, auf der sie hochladen, ansehen und herunterladen können.
-- Die Gäste-Seite zeigt alle Medien mit Uploader und Zeitpunkt. Herunterladen geschieht über den Download des Browsers; so gelangen Medien für Gäste auf das Gerät (siehe Trennung unter Spaces).
-- Hinweis für iPhone-Gäste: Browser-Downloads landen dort zuerst in der App „Dateien“, nicht direkt in der Fotos-App. Die Gäste-Seite soll das erklären.
-- Die Gäste-Seite übernimmt die Gestaltung des Spaces (Name, Titelbild, Farbe).
-- Nach Ablauf ist die Gäste-Seite nicht mehr erreichbar. Browser-Gäste kommen danach technisch an nichts mehr (siehe Ende und Nachhalten).
-- Nutzer mit emberlight treten dem Space nativ bei (QR-Scan in der App).
+> **Geändert (30.12.2026, [ADR 0034](adr/0034-nur-noch-die-app.md)):** Gäste ohne App werden nicht unterstützt. Der frühere Weg über eine Webseite liegt im Branch `archiv/gast-ohne-app`. Weiter unten im Dokument genannte Browser-Gäste sind damit überholt.
+
+- Der Gastgeber zeigt genau einen QR-Code, Gäste scannen ihn in emberlight.
+- Der Gastgeber lässt jeden Gast einzeln zu ([ADR 0031](adr/0031-zulassen.md)).
+- Die Verbindung ist TLS mit dem Schlüssel aus dem QR-Code ([ADR 0029](adr/0029-tls-fuer-die-gast-app.md)); HTTP gibt es nicht.
+- Gäste sehen alle Medien mit Uploader und Zeitpunkt, laden hoch und laden Ausgewähltes nach `Pictures/Emberlight/<Space>` ([ADR 0033](adr/0033-space-des-gasts.md)).
+- Nach Ablauf kommen Gäste an nichts mehr (siehe Ende und Nachhalten).
 
 ### Spaces
 
@@ -102,7 +101,7 @@ Grundsätze; Details folgen als ADR in Meilenstein 3.
 - Kein Überschreiben fremder Dateien.
 - Größenlimits.
 - Zugangsschlüssel pro Teilnehmer. Mit dem Space werden sie ungültig.
-- GPS-Standortdaten werden beim Hochladen in einen Space standardmäßig entfernt (EXIF-Ortsdaten). Das ist pro Upload oder in den Einstellungen abschaltbar. Herstellerextras am Dateiende (etwa Trailer nach dem Bild- oder Videoteil) werden beim Teilen entfernt. Herstellerextras dürfen entfernt werden: Ohne Einwilligung werden unbekannte und nicht benötigte Metadaten (Datenspuren, Herstellerboxen, unbekannter Text) immer neutralisiert, auch ohne gefundenen Standort (Entscheidung der Nutzerin bzw. des Nutzers, Umsetzung in [ADR 0015, Nachtrag 3.6d](adr/0015-entfernung-von-standortdaten.md)).
+- GPS-Standortdaten werden beim Hochladen in einen Space standardmäßig entfernt (EXIF-Ortsdaten). Abschalten lässt sich das nur pro Datei, und nur wenn sich der Standort nicht sicher entfernen lässt (Einwilligung, siehe unten). Eine Einstellung dafür gibt es nicht. Herstellerextras am Dateiende (etwa Trailer nach dem Bild- oder Videoteil) werden beim Teilen entfernt. Herstellerextras dürfen entfernt werden: Ohne Einwilligung werden unbekannte und nicht benötigte Metadaten (Datenspuren, Herstellerboxen, unbekannter Text) immer neutralisiert, auch ohne gefundenen Standort (Entscheidung der Nutzerin bzw. des Nutzers, Umsetzung in [ADR 0015, Nachtrag 3.6d](adr/0015-entfernung-von-standortdaten.md)).
 - Lässt sich der Standort nicht sicher entfernen (etwa bei HEIC, bei Sonderformaten oder bei Metadaten-Tracks), lehnt der Upload ab. Die Gästeseite fragt dann: „Standort kann nicht entfernt werden. Trotzdem mit Standort hochladen?“ Bei Ja wird die Datei unverändert gespeichert und in der Liste als „Standort enthalten“ markiert. Entscheidung der Nutzerin bzw. des Nutzers vom 19.10.2026, Umsetzung in [ADR 0015](adr/0015-entfernung-von-standortdaten.md).
 
 #### Speicher
@@ -205,8 +204,9 @@ Details und Messwerte stehen in den ADRs 0006 bis 0011.
 
 21.10.2026: Paket 3.6c (ADR 0021, Nachtrag). Die Aufbewahrung endet automatisch, auch ohne Reaktion: beim Start, beim Öffnen der Liste, über den Wecker und stündlich über WorkManager. Gelöschte Spaces bleiben als „Gelöscht am <Datum>“ in der Liste (Name, Farbe, Titelbild, Einstellungen), bis der Gastgeber sie aus der Liste entfernt. „Als Vorlage für neuen Space“ übernimmt Einstellungen und Titelbild, keine Medien. Uploads in einen gelöschten oder gerade gelöschten Space werden abgelehnt.
 
-22.10.2026: Paket 3.7 (ADR 0022). Gezielte Übernahme in die Galerie: Die Auswahl startet leer, „Alle“ und „Nichts“ wählen aus. Kopiert wird die gespeicherte Space-Datei nach `Pictures/Emberlight/<Space-Name>`, jede Kopie wird per SHA-256 geprüft. Videos gehen in denselben Ordner (`Pictures/` ist für Videos zulässig). Die Übernahme läuft im Hintergrund mit Benachrichtigung und wartet bei einer Löschung auf die laufende Datei. Kopien in der Galerie bleiben bei der Löschung des Space unberührt.
+22.10.2026: Paket 3.7 (ADR 0022). Gezielte Übernahme in die Galerie: Die Auswahl startet leer, „Alle“ und „Nichts“ wählen aus. Kopiert wird die gespeicherte Space-Datei nach `Pictures/Emberlight/<Space-Name>`, jede Kopie wird per SHA-256 geprüft. Videos gehen in denselben Ordner (`Pictures/` ist für Videos zulässig; Ausnahme Android 10: `Movies/Emberlight/<Space-Name>`, Nachtrag 30.12.2026). Die Übernahme läuft im Hintergrund mit Benachrichtigung und wartet bei einer Löschung auf die laufende Datei. Kopien in der Galerie bleiben bei der Löschung des Space unberührt.
 
 25.10.2026: Konzept für Meilenstein 4 (Netz, Hotspot, Gast-Modus, Stufenmodell, Browser-Grenze, Profil) in [KONZEPT-M4.md](KONZEPT-M4.md). Nutzervorgaben vom selben Tag. Die mit „überholt“, „präzisiert“ oder „offen“ markierten Stellen oben verweisen dorthin. Der Text bleibt zur Nachvollziehbarkeit stehen.
 
 Paket 4.2: Hotspot-Modus beim Gastgeber ist umgesetzt, Gerätetests stehen aus ([ADR 0024](adr/0024-hotspot-mode.md)).
+30.12.2026: Paket 4 (ADR 0034). Der Weg für Gäste ohne App ist aus der App entfernt, an der Hotspot-Adresse gibt es nur noch TLS.

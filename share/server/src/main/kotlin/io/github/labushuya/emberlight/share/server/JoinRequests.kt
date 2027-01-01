@@ -30,6 +30,9 @@ internal sealed interface JoinOpen {
 internal sealed interface JoinStatus {
     data object Waiting : JoinStatus
 
+    /** Offen, aber das letzte „Zulassen“ ging nicht, weil der Space voll ist. */
+    data object Full : JoinStatus
+
     data class Admitted(
         val participantId: ParticipantId,
         val displayName: String,
@@ -52,6 +55,9 @@ internal sealed interface JoinStatus {
  * Grenzen: höchstens eine offene Anfrage je Absender und [maxPending] insgesamt. Eine offene Anfrage verfällt nach
  * [ttlMillis] oder wenn der Gast [staleMillis] lang nicht nachfragt. Nach einer Ablehnung wartet der Absender
  * [cooldownMillis], nach der [maxRejections]. Ablehnung bleibt er für diesen Serverlauf abgewiesen.
+ *
+ * Häufen sich Ablehnungen, egal von welchem Absender, meldet [repeatedRejections] das. Die Oberfläche bietet dann an der
+ * Anfragekarte an, die Einladung zu erneuern.
  */
 class JoinRequests internal constructor(
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -71,6 +77,7 @@ class JoinRequests internal constructor(
         var phase: Phase = Phase.PENDING,
         var admitted: JoinStatus.Admitted? = null,
         var collected: Boolean = false,
+        var full: Boolean = false,
     ) {
         val open: Boolean get() = phase == Phase.PENDING || phase == Phase.ADMITTING
     }
@@ -86,6 +93,12 @@ class JoinRequests internal constructor(
 
     /** Offene Anfragen in der Reihenfolge des Eingangs. */
     val pending: StateFlow<List<PendingJoin>> = mutablePending.asStateFlow()
+
+    private val recentRejections = ArrayDeque<Long>()
+    private val mutableRepeated = MutableStateFlow(false)
+
+    /** [REPEATED_REJECTIONS] oder mehr Ablehnungen innerhalb von [REPEATED_WINDOW_MILLIS]. */
+    val repeatedRejections: StateFlow<Boolean> = mutableRepeated.asStateFlow()
 
     @Synchronized
     internal fun open(
@@ -112,7 +125,7 @@ class JoinRequests internal constructor(
         entry.seen = nowMillis()
         return when (entry.phase) {
             Phase.PENDING, Phase.ADMITTING -> {
-                JoinStatus.Waiting
+                if (entry.full) JoinStatus.Full else JoinStatus.Waiting
             }
 
             Phase.ADMITTED -> {
@@ -151,8 +164,13 @@ class JoinRequests internal constructor(
 
     /** Das Zulassen ging nicht (Space voll, Fehler). Die Anfrage bleibt offen. */
     @Synchronized
-    internal fun release(key: String) {
-        entries[key]?.takeIf { it.phase == Phase.ADMITTING }?.phase = Phase.PENDING
+    internal fun release(
+        key: String,
+        full: Boolean = false,
+    ) {
+        val entry = entries[key]?.takeIf { it.phase == Phase.ADMITTING } ?: return
+        entry.phase = Phase.PENDING
+        entry.full = full
     }
 
     /** Liefert `false`, wenn die Anfrage inzwischen zurückgezogen oder verworfen ist. */
@@ -180,6 +198,7 @@ class JoinRequests internal constructor(
             count++
             lastAt = now
         }
+        recentRejections.addLast(now)
         publish()
     }
 
@@ -191,6 +210,8 @@ class JoinRequests internal constructor(
             it.phase = Phase.WITHDRAWN
             it.since = now
         }
+        // Nach dem Erneuern oder einem neuen Start beginnt die Zählung von vorn.
+        recentRejections.clear()
         publish()
     }
 
@@ -223,6 +244,9 @@ class JoinRequests internal constructor(
     }
 
     private fun publish() {
+        val oldest = nowMillis() - REPEATED_WINDOW_MILLIS
+        while (recentRejections.firstOrNull()?.let { it <= oldest } == true) recentRejections.removeFirst()
+        mutableRepeated.value = recentRejections.size >= REPEATED_REJECTIONS
         mutablePending.value = entries.filterValues { it.open }.map { (key, entry) -> PendingJoin(key, entry.name) }
     }
 
@@ -232,5 +256,7 @@ class JoinRequests internal constructor(
         const val MAX_PENDING = 8
         const val COOLDOWN_MILLIS = 30_000L
         const val MAX_REJECTIONS = 2
+        const val REPEATED_REJECTIONS = 3
+        const val REPEATED_WINDOW_MILLIS = 5 * 60_000L
     }
 }

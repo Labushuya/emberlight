@@ -7,10 +7,12 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.github.labushuya.emberlight.feature.space.run.HostKeySource
 import io.github.labushuya.emberlight.feature.space.setup.SetupStore
 import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.StorageProbe
+import io.github.labushuya.emberlight.share.space.invite.AndroidKeyStoreHostKey
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
 import io.github.labushuya.emberlight.share.space.participants.AndroidKeyStoreInviteSecretCipher
@@ -52,6 +54,11 @@ object SpacesModule {
     @Provides
     @Singleton
     fun provideInviteSecretCipher(): InviteSecretCipher = AndroidKeyStoreInviteSecretCipher()
+
+    /** Signiert den QR-Code des Gastgebers mit dem Schlüssel aus dem Keystore (ADR 0023). */
+    @Provides
+    @Singleton
+    fun provideHostKeySource(): HostKeySource = HostKeySource { AndroidKeyStoreHostKey().keyPair() }
 
     /**
      * Freier Speicher des Geräts, für die harte Obergrenze des Speicherlimits. Ist er nicht lesbar, bleibt es bei `0`:

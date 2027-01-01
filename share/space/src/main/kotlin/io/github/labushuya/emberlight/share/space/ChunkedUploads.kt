@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
@@ -89,7 +90,8 @@ internal class Reservation(
 /**
  * Senden in Stücken mit Fortsetzen (ADR 0026). Je Upload liegen im Space-Ordner `upload-<id>.part` (Bytes, die Länge ist
  * der Stand) und `upload-<id>.meta` (Besitzer, Name, angekündigte Größe, Wiedererkennung). Beide überleben einen
- * Neustart der App. Ein Teilstand gehört genau einem Teilnehmer, für alle anderen gibt es ihn nicht. Die fertige Datei
+ * Neustart der App. Lehnt die Prüfung eine Datei wegen des Standorts ab, bleibt der Teilstand nur
+ * [LOCATION_HOLD_MILLIS] liegen, für die Einwilligung ohne zweites Senden. Ein Teilstand gehört genau einem Teilnehmer, für alle anderen gibt es ihn nicht. Die fertige Datei
  * durchläuft dieselben Prüfungen wie beim Upload in einem Stück.
  */
 class ChunkedUploads internal constructor(
@@ -243,6 +245,8 @@ class ChunkedUploads internal constructor(
             val partial = withContext(Dispatchers.IO) { owned(uploader, id) } ?: return UploadComplete.NotFound
             if (partial.written != partial.size) return UploadComplete.Incomplete(partial.written)
             val temp = part(id)
+            // Während der Prüfkette verfällt der Teilstand nicht, auch nicht nach der kurzen Haltezeit.
+            withContext(Dispatchers.IO) { touch(temp, nowMillis()) }
             // Vor der Prüfkette, die die Datei beim Bereinigen ändern darf: Ohne Platz bleibt der Teilstand unberührt.
             val fits = withReservation(temp) { vault.fitsSpace(partial.size, it) }
             if (!fits) return UploadComplete.Done(IngestResult.Rejected(RejectReason.StorageFull))
@@ -256,6 +260,10 @@ class ChunkedUploads internal constructor(
                 result is IngestResult.Rejected &&
                     (result.reason is RejectReason.LocationNotRemovable || result.reason == RejectReason.StorageFull)
             if (!keep) withContext(Dispatchers.IO) { delete(id) }
+            if (result is IngestResult.Rejected && result.reason is RejectReason.LocationNotRemovable) {
+                // Der Teilstand enthält den Standort: kürzer halten. Der Verfall zählt ab der letzten Änderung.
+                withContext(Dispatchers.IO) { touch(temp, nowMillis() - (TTL_MILLIS - LOCATION_HOLD_MILLIS)) }
+            }
             if (result is IngestResult.Created) {
                 gate.withLock {
                     finished[id] = uploader.participantId.value to result.record
@@ -277,6 +285,14 @@ class ChunkedUploads internal constructor(
             val partial = owned(uploader, id) ?: return@withContext false
             delete(partial.id)
             true
+        }
+
+    /** Löscht verfallene und unbrauchbare Teilstände. Läuft regelmäßig, solange der Server läuft. */
+    suspend fun sweep() =
+        gate.withLock {
+            withContext(Dispatchers.IO) {
+                storage.partialIds().filter { it !in busy && read(it) == null }.forEach { delete(it) }
+            }
         }
 
     /** Verwirft alle Teilstände eines Teilnehmers (Abmelden, Entfernen). */
@@ -353,17 +369,24 @@ class ChunkedUploads internal constructor(
         id: String,
     ): Partial? = read(id)?.takeIf { it.owner == uploader.participantId.value }
 
-    /** Alle gültigen Teilstände. Verfallene und unbrauchbare verschwinden dabei. */
+    /**
+     * Alle gültigen Teilstände. Verfallene und unbrauchbare verschwinden dabei. Ein belegter ([busy]) verfällt nicht und
+     * bleibt liegen, wie in [sweep]. Aufruf nur unter [gate].
+     */
     private fun openPartials(): List<Partial> =
         storage.partialIds().mapNotNull { id ->
-            read(id) ?: run {
-                delete(id)
+            val active = id in busy
+            read(id, expires = !active) ?: run {
+                if (!active) delete(id)
                 null
             }
         }
 
-    /** `null`, wenn der Teilstand fehlt, unlesbar, verfallen oder länger als angekündigt ist. */
-    private fun read(id: String): Partial? {
+    /** `null`, wenn der Teilstand fehlt, unlesbar, verfallen (mit [expires]) oder länger als angekündigt ist. */
+    private fun read(
+        id: String,
+        expires: Boolean = true,
+    ): Partial? {
         if (!UPLOAD_ID.matches(id)) return null
         return try {
             val values = Properties()
@@ -376,12 +399,24 @@ class ChunkedUploads internal constructor(
             val name = values.getProperty(KEY_NAME)
             val fingerprint = values.getProperty(KEY_FINGERPRINT)
             if (size == null || owner == null || name == null || fingerprint == null) return null
-            if (written > size || nowMillis() - touched > TTL_MILLIS) return null
+            if (written > size || (expires && nowMillis() - touched > TTL_MILLIS)) return null
             Partial(id, owner, name, size, fingerprint, written, touched)
         } catch (missing: IOException) {
             null
         } catch (malformed: IllegalArgumentException) {
             null
+        }
+    }
+
+    private fun touch(
+        path: Path,
+        millis: Long,
+    ) {
+        // Verwerfen kann jederzeit dazwischenkommen (Abmelden, Entfernen, Ende). Dann gibt es nichts zu stempeln.
+        try {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(millis))
+        } catch (gone: NoSuchFileException) {
+            return
         }
     }
 
@@ -434,7 +469,7 @@ class ChunkedUploads internal constructor(
                     }
                 }
             } finally {
-                if (Files.exists(target)) Files.setLastModifiedTime(target, FileTime.fromMillis(nowMillis()))
+                touch(target, nowMillis())
             }
             written
         }
@@ -465,6 +500,9 @@ class ChunkedUploads internal constructor(
 
         /** Verfall nach der letzten Änderung. */
         const val TTL_MILLIS = 24L * 60 * 60 * 1000
+
+        /** Haltezeit eines wegen des Standorts abgelehnten Teilstands. */
+        const val LOCATION_HOLD_MILLIS = 15L * 60 * 1000
 
         const val MAX_OPEN_PER_PARTICIPANT = 8
 
