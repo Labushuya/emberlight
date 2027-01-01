@@ -106,9 +106,10 @@ internal fun SpaceRunningScreen(
     val missingForHotspot =
         remember(returns, state.hotspotFailure, state.runState) { SetupChecks.missingForHotspot(setup) }
     // Zurück aus der Einrichtung: neu prüfen. Fehlt nichts mehr, verschwindet die Meldung. Gestartet wird nichts.
+    // Die Menge ist die, die beim letzten Zeigen galt: Nur was damals fehlte, kann hier erledigt sein.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.recheckHotspotSetup(setup, shownMissing = missingForHotspot)
         returns++
-        viewModel.recheckHotspotSetup(setup)
     }
     // Ein Tippen auf „Beenden“ in der Benachrichtigung öffnet nur die Bestätigung, nie das Ende selbst.
     LaunchedEffect(confirmEnd) {
