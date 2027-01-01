@@ -642,14 +642,14 @@
     <string name="settings_spaces_ended_size">Beendet · %1$s</string>
     <string name="settings_spaces_running_size">Läuft · %1$s</string>
     <string name="settings_cleanup_title">Reste aufräumen</string>
-    <string name="settings_cleanup_summary">%1$d Dateien, %2$s. Zwischenkopien, Vorschauen des Gast-Zugangs und übrig gebliebene Auswahlen.</string>
+    <string name="settings_cleanup_summary">Dateien: %1$d, Größe: %2$s. Zwischenkopien, Vorschauen des Gast-Zugangs und übrig gebliebene Auswahlen.</string>
     <string name="settings_cleanup_none">Hier gibt es nichts aufzuräumen.</string>
     <string name="settings_cleanup_failed">Die Reste konnten nicht geprüft werden.</string>
     <string name="settings_cleanup_block_unknown">Das Aufräumen ist gesperrt, bis der Stand geprüft werden kann.</string>
     <string name="settings_cleanup_button">Aufräumen</string>
     <string name="settings_cleanup_running">Wird aufgeräumt …</string>
-    <string name="settings_cleanup_done">%1$d Dateien entfernt.</string>
-    <string name="settings_cleanup_partial">%1$d Dateien entfernt, %2$d ließen sich nicht löschen.</string>
+    <string name="settings_cleanup_done">Entfernt: %1$d.</string>
+    <string name="settings_cleanup_partial">Entfernt: %1$d. Nicht löschbar: %2$d.</string>
     <string name="settings_cleanup_confirm_title">Reste aufräumen?</string>
     <string name="settings_cleanup_confirm_text">Zwischenkopien, Vorschauen und übrig gebliebene Auswahlen werden gelöscht. Deine Fotos und Videos in den Spaces bleiben unberührt.</string>
     <string name="settings_cleanup_confirm_yes">Löschen</string>

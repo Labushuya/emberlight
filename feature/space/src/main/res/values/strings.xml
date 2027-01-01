@@ -638,14 +638,14 @@
     <string name="settings_spaces_ended_size">Ended · %1$s</string>
     <string name="settings_spaces_running_size">Running · %1$s</string>
     <string name="settings_cleanup_title">Clean up leftovers</string>
-    <string name="settings_cleanup_summary">%1$d files, %2$s. Intermediate copies, previews of the guest access and leftover selections.</string>
+    <string name="settings_cleanup_summary">Files: %1$d, size: %2$s. Intermediate copies, previews of the guest access and leftover selections.</string>
     <string name="settings_cleanup_none">There is nothing to clean up.</string>
     <string name="settings_cleanup_failed">The leftovers could not be checked.</string>
     <string name="settings_cleanup_block_unknown">Cleaning up is locked until the state can be checked.</string>
     <string name="settings_cleanup_button">Clean up</string>
     <string name="settings_cleanup_running">Cleaning up …</string>
-    <string name="settings_cleanup_done">%1$d files removed.</string>
-    <string name="settings_cleanup_partial">%1$d files removed, %2$d could not be deleted.</string>
+    <string name="settings_cleanup_done">Removed: %1$d.</string>
+    <string name="settings_cleanup_partial">Removed: %1$d. Could not be deleted: %2$d.</string>
     <string name="settings_cleanup_confirm_title">Clean up leftovers?</string>
     <string name="settings_cleanup_confirm_text">Intermediate copies, previews and leftover selections will be deleted. Your photos and videos in the spaces stay.</string>
     <string name="settings_cleanup_confirm_yes">Delete</string>
