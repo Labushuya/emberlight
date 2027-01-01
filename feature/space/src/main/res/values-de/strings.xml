@@ -528,10 +528,12 @@
     <string name="space_join_lost">Verbindung verloren. emberlight verbindet neu …</string>
     <string name="space_join_lost_wifi_off">Verbindung verloren. Schalte das WLAN ein.</string>
     <string name="space_join_lost_waiting">Verbindung verloren. emberlight versucht es in Abständen weiter.</string>
+    <string name="space_join_lost_dialog">Verbindung verloren. Android zeigt gleich ein Fenster zum Verbinden. Die Suche kann etwas dauern. Tippe dort auf den Space.</string>
     <string name="space_join_problem_wifi_off">Das WLAN ist aus. Schalte es ein und versuche es erneut.</string>
     <string name="space_join_problem_refused">Keine Verbindung zum Netz des Gastgebers. Bist du in der Nähe? Wurde der Hotspot neu gestartet, scanne den neuen QR-Code.</string>
     <string name="space_join_problem_unreachable">Verbunden, aber der Gastgeber antwortet nicht.</string>
     <string name="space_join_problem_lost">Keine Verbindung. Tippe auf „Erneut versuchen“. Klappt das nicht und hat der Gastgeber den Hotspot neu gestartet, scanne seinen Code neu.</string>
+    <string name="space_join_problem_lost_dialog">Keine Verbindung. Schließe das Android-Fenster, falls es noch offen ist. Tippe dann hier auf „Erneut versuchen“. Klappt das nicht und hat der Gastgeber den Hotspot neu gestartet, scanne seinen Code neu.</string>
     <string name="space_join_problem_scan_again">Nicht verbunden. Scanne den Code des Gastgebers, um zurückzukommen.</string>
     <string name="space_join_retry">Erneut versuchen</string>
     <string name="space_join_ok">OK</string>

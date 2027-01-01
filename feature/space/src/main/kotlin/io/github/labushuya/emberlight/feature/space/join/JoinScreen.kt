@@ -427,16 +427,21 @@ private fun ColumnScope.SessionContent(
 
         is GuestState.Reconnecting -> {
             Title(state.spaceName)
+            // Auf Android 10 zeigt Android gleich ein Fenster zum Verbinden. Der Text dazu ersetzt den Hinweis darunter.
+            val androidWindow = sdk <= LAST_SDK_DIALOG_EVERY_TIME && !state.wifiOff && !state.waiting
             Progress(
                 stringResource(
                     when {
                         state.wifiOff -> R.string.space_join_lost_wifi_off
                         state.waiting -> R.string.space_join_lost_waiting
+                        androidWindow -> R.string.space_join_lost_dialog
                         else -> R.string.space_join_lost
                     },
                 ),
             )
-            if (sdk <= LAST_SDK_DIALOG_EVERY_TIME) Message(stringResource(R.string.space_join_dialog_hint))
+            if (sdk <= LAST_SDK_DIALOG_EVERY_TIME && !androidWindow) {
+                Message(stringResource(R.string.space_join_dialog_hint))
+            }
             Spacer(Modifier.height(16.dp))
             // In den langen Pausen nicht warten müssen: Meist war nur die Verbindung weg.
             if (state.waiting) {
@@ -455,7 +460,10 @@ private fun ColumnScope.SessionContent(
 
         is GuestState.Failed -> {
             Title(state.spaceName)
-            Message(stringResource(problemText(state.problem)), error = true)
+            // Auf Android 10 liegt das Fenster zum Verbinden oft noch offen: Der Text sagt, es zuerst zu schließen.
+            val lostWindow = sdk <= LAST_SDK_DIALOG_EVERY_TIME && state.problem == GuestProblem.CONNECTION_LOST
+            val problem = if (lostWindow) R.string.space_join_problem_lost_dialog else problemText(state.problem)
+            Message(stringResource(problem), error = true)
             Spacer(Modifier.height(16.dp))
             if (state.canRetry) {
                 Primary(R.string.space_join_retry, actions.onRetry)

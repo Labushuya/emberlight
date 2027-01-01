@@ -714,3 +714,13 @@ Am Gerät noch nicht gelaufen. Die Punkte sind offen, bis sie jemand auf einem H
 ## Nachtrag Runde 19: Grenzen bei großen Dateien (01.01.2027)
 
 - [x] **R19.1 [Entwickler] Große Dateien bleiben bereinigbar, Grenzen sind gemessen.** `ScrubBudgetTest` (share:space, synthetische Dateien): HEIC mit 40 MB Kachel-Items, 20 MB Bild-Item und 21 MB Motion-Video; JPEG mit 20 MB Bilddaten und 15 MB COM; MP4 mit 1 h bei 60 fps und 2 h bei 240 fps. Erwartet: bereinigt. Gemessene Ablehnungen: JPEG-COM ab 17 MB, Samsung-SEF-Fremdblock 20 MB, MP4 mit über 1 Mio. Chunks, `free`-Box 9 MB. Begründung und Tabelle in ADR 0015, Nachtrag 01.01.2027.
+
+## Nachtrag Gerätetest Runde 20 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Android 14. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R20.1 Android-Fenster, Tipp nach 20 s.** Handlung: Gast ist drin, Upload läuft. WLAN-Verbindung zum Gastgeber unterbrechen, 20 s warten, im Android-Fenster das Netz des Space antippen. Erwartet: Gast ist ohne neue Zulassung wieder drin, der Upload läuft am selben Byte weiter, kein Eintrag „Fehler“.
+- [ ] **R20.2 Android-Fenster, Tipp nach 70–100 s.** Handlung: Wie R20.1, der Tipp erst nach 70 bis 100 s. Erwartet: Wie R20.1. Die App gibt vorher nicht auf.
+- [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
+- [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
+- [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.

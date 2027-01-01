@@ -103,7 +103,7 @@ data class GuestTiming(
      * 30 s und bietet dann einen neuen an, manche Geräte zeigen das Netz erst im zweiten (gemessen).
      */
     val wifiTimeoutMillis: Int = 120_000,
-    /** Zeitlimit je Anfrage der Rückkehr nach einem Verbindungsverlust. */
+    /** Zeitlimit je Anfrage der Rückkehr ab Android 11. Android 10 nimmt [wifiTimeoutMillis]. */
     val returnTimeoutMillis: Int = 60_000,
     /** Abstand der Nachfrage, solange die Gast-Ansicht offen ist. */
     val heartbeatMillis: Long = 5_000,
@@ -338,6 +338,8 @@ class GuestSession(
         val silent = sdk >= FIRST_SDK_SILENT_RECONNECT
         val all = timing.reconnectPausesMillis
         val quick = if (silent) all else all.take(1)
+        // Android 10 zeigt ein Fenster zum Verbinden und wartet dort so lange wie beim Beitritt (gemessen).
+        val limit = if (silent) timing.returnTimeoutMillis else timing.wifiTimeoutMillis
         while (true) {
             showReconnecting(target)
             // War das WLAN aus, folgt der erste Versuch ohne Pause, sobald es wieder an ist. Das Warten darauf gibt
@@ -358,7 +360,7 @@ class GuestSession(
                 // Nach der Uhr vorbei: [fail] sagt das, weitere lange Pausen lohnen nicht.
                 if (patient && endedByClock()) break
                 showReconnecting(target)
-                val outcome = connect(target, kinds, timing.returnTimeoutMillis)
+                val outcome = connect(target, kinds, limit)
                 if (outcome == Outcome.DONE || outcome == Outcome.LOST) return outcome
             }
             if (wifi.enabled.value) {
