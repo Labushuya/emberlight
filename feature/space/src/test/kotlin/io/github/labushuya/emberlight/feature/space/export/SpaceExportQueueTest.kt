@@ -37,7 +37,11 @@ class SpaceExportQueueTest {
 
             SpaceExportQueue.cancel(context, SPACE)
 
-            assertEquals("Ein abgebrochener, nie gestarteter Auftrag lässt keine Datei zurück", 0, selectionFiles().size)
+            assertEquals(
+                "Ein abgebrochener, nie gestarteter Auftrag lässt keine Datei zurück",
+                0,
+                selectionFiles().size,
+            )
         }
 
     @Test
@@ -73,7 +77,11 @@ class SpaceExportQueueTest {
         }
 
     private fun selectionFiles() =
-        SpaceExportQueue.selectionDirectory(context).listFiles()?.filter { it.isFile }.orEmpty()
+        SpaceExportQueue
+            .selectionDirectory(context)
+            .listFiles()
+            ?.filter { it.isFile }
+            .orEmpty()
 
     private companion object {
         const val SPACE = "BBBBBBBBBBBBBBBBBBBBBB"
