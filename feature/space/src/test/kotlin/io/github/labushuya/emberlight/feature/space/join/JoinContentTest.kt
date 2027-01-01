@@ -85,11 +85,11 @@ class JoinContentTest {
     }
 
     @Test
-    fun onAndroidTenTheReturnSaysTheWindowComesAndTheSpaceIsTapped() {
+    fun onAndroidTenTheReturnSaysTheWindowComesAndTheNetworkIsTapped() {
         showReconnecting(sdk = 29)
 
         composeRule.onNodeWithText("Android zeigt gleich ein Fenster zum Verbinden", substring = true).assertExists()
-        composeRule.onNodeWithText("Tippe dort auf den Space", substring = true).assertExists()
+        composeRule.onNodeWithText("Tippe dort auf das angezeigte Netz", substring = true).assertExists()
     }
 
     @Test
@@ -122,7 +122,7 @@ class JoinContentTest {
         showReconnecting(sdk = 29)
 
         composeRule.onNodeWithText("Android shows a window to connect", substring = true).assertExists()
-        composeRule.onNodeWithText("Tap the space there", substring = true).assertExists()
+        composeRule.onNodeWithText("Tap the network shown there", substring = true).assertExists()
     }
 
     @Test
