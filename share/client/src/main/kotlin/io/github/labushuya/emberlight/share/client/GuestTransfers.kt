@@ -238,14 +238,17 @@ class GuestTransfers(
         if (job != null) job.cancel() else scope.launch { cleanUp(id, content.value) }
     }
 
-    /** Neuer Versuch. [keepLocation] ist die Einwilligung, eine Datei samt Standort zu senden. */
+    /**
+     * Neuer Versuch. [keepLocation] ist die Einwilligung, eine Datei samt Standort zu senden. Sie gilt für genau diesen
+     * Eintrag, bis er fertig, abgebrochen oder entfernt ist. Ein Versuch ohne Einwilligung nimmt sie nicht zurück.
+     */
     fun retry(
         id: Long,
         keepLocation: Boolean = false,
     ) {
         val current = find(id) ?: return
         if (current.status != TransferStatus.FAILED) return
-        works[id]?.keepLocation = keepLocation
+        if (keepLocation) works[id]?.keepLocation = true
         change(id) { it.copy(status = TransferStatus.WAITING, problem = null) }
     }
 

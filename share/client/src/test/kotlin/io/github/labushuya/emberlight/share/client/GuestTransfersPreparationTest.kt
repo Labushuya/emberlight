@@ -250,4 +250,50 @@ class GuestTransfersPreparationTest {
                     .status == TransferStatus.CANCELLED,
             )
         }
+
+    /**
+     * Die Einwilligung gilt für genau den Eintrag: Ein Fehlschlag und „Erneut versuchen“ ohne neue Angabe nehmen sie nicht
+     * zurück. Ein anderer Eintrag und eine neue Auswahl derselben Datei haben keine.
+     */
+    @Test
+    fun theConsentSurvivesAFailureButNotOtherEntries() =
+        run {
+            val refused: suspend () -> Preparation = { Preparation.Refused(TransferProblem.LOCATION_UNSENT) }
+            val other =
+                UploadSource("b.mp4", 5, "zweite", refused) { ByteArrayInputStream("Zweite".toByteArray()) }
+            transfers.upload(listOf(source(refused), other))
+            await { list -> list.all { it.status == TransferStatus.FAILED } }
+            val first =
+                transfers.transfers.value
+                    .first()
+                    .id
+            assertEquals(emptyList<String>(), events)
+
+            during = { throw SpaceApiException(500, "kaputt") }
+            transfers.retry(first, keepLocation = true)
+            await { list ->
+                list.first().status == TransferStatus.FAILED &&
+                    list.first().problem == TransferProblem.FAILED
+            }
+            settle()
+            during = {}
+
+            transfers.retry(first)
+
+            await { list -> list.first().status == TransferStatus.DONE }
+            assertTrue(events.isNotEmpty() && events.all { it.endsWith("keep=true") })
+            assertTrue(events.none { it.contains("zweite") })
+            assertEquals(TransferProblem.LOCATION_UNSENT, transfers.transfers.value[1].problem)
+
+            val sentSoFar = events.size
+            transfers.upload(listOf(source(refused)))
+            await { list -> list.last().status == TransferStatus.FAILED }
+            assertEquals(
+                TransferProblem.LOCATION_UNSENT,
+                transfers.transfers.value
+                    .last()
+                    .problem,
+            )
+            assertEquals(sentSoFar, events.size)
+        }
 }
