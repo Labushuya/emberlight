@@ -710,3 +710,7 @@ Am Gerät noch nicht gelaufen. Die Punkte sind offen, bis sie jemand auf einem H
 - [ ] **R18.4 Berechtigung fehlt, nach der Einrichtung erteilt.** Handlung: Wie R17.5, „Einrichtung öffnen“, erteilen, zurück. Erwartet: Die Meldung ist weg, der Space startet nicht, „Fortsetzen“ startet ihn. Wiederholt R17.5 mit dem Stand nach diesem Paket.
 - [ ] **R18.5 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadSourceWireTest`, `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space), `SpaceRunningViewModelTest` (feature:space). Erwartet: Alle grün.
 - [x] **R18.6 [Entwickler] Einladung kann nicht erneuert werden.** `SpaceRunnerTest.aResumeThatCannotRenewTheInvitationBindsNothingAndCanBeTriedAgain` (Fortsetzen) und `aRestartAfterAFailedRenewalStaysPausedWithoutHotspotAndCanBeTriedAgain` (Hotspot-Neustart), share:server. Erwartet: Kein Server bindet mit der alten Einladung, kein Hotspot bleibt offen, der Space bleibt aktiv bzw. pausiert, ein zweiter Versuch gelingt.
+
+## Nachtrag Runde 19: Grenzen bei großen Dateien (01.01.2027)
+
+- [x] **R19.1 [Entwickler] Große Dateien bleiben bereinigbar, Grenzen sind gemessen.** `ScrubBudgetTest` (share:space, synthetische Dateien): HEIC mit 40 MB Kachel-Items, 20 MB Bild-Item und 21 MB Motion-Video; JPEG mit 20 MB Bilddaten und 15 MB COM; MP4 mit 1 h bei 60 fps und 2 h bei 240 fps. Erwartet: bereinigt. Gemessene Ablehnungen: JPEG-COM ab 17 MB, Samsung-SEF-Fremdblock 20 MB, MP4 mit über 1 Mio. Chunks, `free`-Box 9 MB. Begründung und Tabelle in ADR 0015, Nachtrag 01.01.2027.
