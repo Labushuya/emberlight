@@ -699,3 +699,13 @@ Zwei Handys mit dem Debug-Build, G = Gastgeber, A = Gast. Testdateien ohne priva
 - [ ] **R17.5 Berechtigung fehlt.** Handlung: Die Hotspot-Berechtigung entziehen, „Fortsetzen“. Erwartet: Die Meldung nennt nur die Berechtigung. „Einrichtung öffnen“, erteilen, zurück: Die Meldung ist weg, der Space läuft nicht, „Fortsetzen“ startet ihn.
 - [ ] **R17.6 Standort aus (bis Android 12).** Handlung: Wie R17.5 mit ausgeschaltetem Standort, auch über die Schnelleinstellungen statt über die Einrichtung einschalten. Erwartet: Die Meldung nennt nur den Standort und verschwindet nach der Rückkehr. Meldet Android hier etwas anderes als eine fehlende Berechtigung, den Wortlaut notieren.
 - [ ] **R17.7 [Entwickler] Prüfungen.** `SpaceRunnerTest`, `SpaceServerServiceTest`, `GuestSessionServerTest`, `AdmissionApiTest` (share:server), `SpaceRunningViewModelTest`, `HostFlowStateTest`, `HotspotSetupChecksTest` (feature:space). Erwartet: Alle grün.
+
+## Nachtrag Gerätetest Runde 18 (01.01.2027)
+
+Am Gerät noch nicht gelaufen. Die Punkte sind offen, bis sie jemand auf einem Handy ausführt.
+
+- [ ] **R18.1 Erneut versuchen nach „Mit Standort senden“.** Handlung: Als Gast eine Datei senden, deren Standort sich nicht entfernen lässt, „Mit Standort senden“ wählen, dann die Verbindung mitten im Senden unterbrechen, bis der Eintrag scheitert, und „Erneut versuchen“ tippen. Erwartet: Die Datei wird mit Standort zu Ende gesendet, es folgt keine erneute Ablehnung wegen des Standorts. Bei G ist sie als „Standort enthalten“ markiert.
+- [ ] **R18.2 Zustimmung nur für den Eintrag.** Handlung: Wie R18.1, danach eine zweite Datei mit nicht entfernbarem Standort auswählen, außerdem dieselbe Datei erneut auswählen. Erwartet: Die zweite und die neue Auswahl verlangen erneut „Mit Standort senden“, nichts davon wird ohne Zustimmung gesendet.
+- [ ] **R18.3 Berechtigung fehlt, Rückkehr ohne fehlende Voraussetzung.** Handlung: Gastgeber mit Meldung „Der Hotspot braucht …“ (Berechtigung ist da), Zurück aus dem Space und wieder öffnen. Erwartet: Die Meldung bleibt stehen, bis sie gelesen oder der Hotspot neu gestartet wurde.
+- [ ] **R18.4 Berechtigung fehlt, nach der Einrichtung erteilt.** Handlung: Wie R17.5, „Einrichtung öffnen“, erteilen, zurück. Erwartet: Die Meldung ist weg, der Space startet nicht, „Fortsetzen“ startet ihn. Wiederholt R17.5 mit dem Stand nach diesem Paket.
+- [ ] **R18.5 [Entwickler] Prüfungen.** `GuestTransfersPreparationTest` (share:client), `GuestUploadSourceWireTest`, `GuestUploadLocationWireTest`, `UploadPreparationTest` (feature:space), `SpaceRunningViewModelTest` (feature:space). Erwartet: Alle grün.

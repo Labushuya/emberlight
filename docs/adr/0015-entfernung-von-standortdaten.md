@@ -436,3 +436,8 @@ Ersetzt im Nachtrag „Teilstände und Ort der Bereinigung“ den Absatz „Ort�
 - **Lebensdauer der Kopie.** Sie verschwindet nach Erfolg, Abbruch, Fehlschlag, beim Verlassen und beim Start der App. Über einen Verbindungsabbruch bleibt sie. Fehlt sie, entsteht sie neu; die Bereinigung ist deterministisch, der Upload wird fortgesetzt.
 - **Ablehnung erst beim Gastgeber** (etwa bei anderem Versionsstand): wie bisher. Vor dem Senden des Originals mit Einwilligung verwirft der Gast den Teilstand der bereinigten Bytes.
 - **Grenzen.** Eine Datei, die sich zwischen Prüfung und Senden ändert, wird beim Gast nicht erneut geprüft; der Gastgeber prüft sie. Die Grenzen der Bereinigung selbst (Nachtrag 30.12.2026) gelten beim Gast genauso. Laufzeit und Speicherbedarf auf Handys sind nicht gemessen (Testkatalog, Runde 16).
+
+## Nachtrag 01.01.2027: Einwilligung gilt für den Eintrag
+
+- **Einwilligung.** „Mit Standort senden“ gibt die Datei für genau diesen Eintrag der Upload-Liste frei. Sie gilt, bis der Eintrag fertig, abgebrochen oder entfernt ist. Ein späteres „Erneut versuchen“ ohne neue Angabe nimmt sie nicht zurück (`GuestTransfers.retry`). Eine andere Datei, eine neue Auswahl derselben Datei oder ein anderer Space bekommen sie nicht. Die Liste lebt nur im Speicher, die Einwilligung wird nicht gespeichert.
+- **Rückkehr in die Einrichtung.** Die Meldung zur fehlenden Hotspot-Berechtigung wird beim Zurückkehren nur ausgeblendet, wenn sie tatsächlich etwas Fehlendes nannte und das jetzt erfüllt ist. Andere Meldungen bleiben stehen (`SpaceRunningViewModel.recheckHotspotSetup`).
