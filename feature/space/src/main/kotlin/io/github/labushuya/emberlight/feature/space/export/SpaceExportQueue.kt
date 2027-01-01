@@ -120,6 +120,16 @@ object SpaceExportQueue {
             .getWorkInfosForUniqueWorkFlow(uniqueWorkName(spaceId))
             .map { infos -> infos.lastOrNull() }
 
+    /** Ob irgendeine Übernahme wartet, läuft oder blockiert ist. Grundlage der Sperre beim Aufräumen. */
+    suspend fun hasLiveWork(context: Context): Boolean =
+        withContext(Dispatchers.IO) {
+            WorkManager
+                .getInstance(context)
+                .getWorkInfosByTag(TAG)
+                .get()
+                .any { it.state in LIVE }
+        }
+
     /**
      * Bricht den Auftrag des Space ab. Ein Auftrag, der noch nie gestartet ist, liest seine Auswahl nie und räumt sie
      * auch nicht auf. Deshalb entfernt diese Funktion seine Datei. Ein bereits laufender Auftrag räumt in seinem eigenen
