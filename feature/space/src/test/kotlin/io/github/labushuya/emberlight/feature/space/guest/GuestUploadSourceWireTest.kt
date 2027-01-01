@@ -200,7 +200,9 @@ class GuestUploadSourceWireTest {
     fun aRemovalThatShortensTheFileSendsTheSizeAndChecksumOfTheCleanedCopy() {
         // Anhang hinter dem letzten Box: Die Bereinigung schneidet ihn ab, die Datei wird kürzer.
         val original = LocationSamples.videoWithLocation() + ByteArray(ATTACHMENT_BYTES) { (it * 7).toByte() }
-        val uri = Uri.fromFile(file("clip.mp4", original))
+        // content:// mit festem Namen. Bei file:// wäre der Name das letzte Pfadsegment des Uri: Unter Robolectric auf Windows
+        // ist das der volle lokale Temp-Pfad (Backslashes), auf Android und Linux nur der Dateiname.
+        val uri = streamOnly("shorten.test", original) {}
 
         send(listOf(uri)) {
             until { it.single().status == TransferStatus.DONE }
@@ -208,11 +210,15 @@ class GuestUploadSourceWireTest {
 
         val cleaned = scrubbedByHost(original)
         assertTrue(cleaned.size < original.size)
+        assertEquals(CLEANED_BYTES, cleaned.size)
         // Angekündigt wurde, was die Vorbereitung für die bereinigte Kopie festgelegt hat.
         val prepared =
             runBlocking { checkNotNull(uploadSourceOf(context, uri)).prepare!!.invoke() } as Preparation.Copy
+        assertEquals("clip.mp4", prepared.source.name)
         assertEquals(cleaned.size.toLong(), prepared.source.size)
         assertEquals(prepared.source.size to prepared.source.fingerprint, host.offers.single())
+        // Fester Wert: CRC32("clip.mp4/3145798") und CRC32 des Kopfes (64 KiB) der bereinigten Fassung, extern nachgerechnet.
+        assertEquals(CLEANED_BYTES.toLong() to CLEANED_FINGERPRINT, host.offers.single())
         prepared.discard()
         // Der Gastgeber prüft die Prüfsumme der empfangenen Bytes. Angekommen ist genau die bereinigte Fassung.
         assertArrayEquals(cleaned, host.completed.single())
@@ -327,5 +333,11 @@ class GuestUploadSourceWireTest {
         /** Öffnungen: 1 Kopf beim Anlegen, 2 Kopf der Vorbereitung, 3 Prüfung am Original. */
         const val INSPECTING_OPEN = 3
         const val ATTACHMENT_BYTES = 201
+
+        /** Größe der bereinigten Fassung bei [ATTACHMENT_BYTES]. */
+        const val CLEANED_BYTES = 3_145_798
+
+        /** CRC32("clip.mp4/3145798") und CRC32 des Kopfes der bereinigten Fassung (extern nachgerechnet). */
+        const val CLEANED_FINGERPRINT = "6e5f9e8c-a20ce4f1"
     }
 }
