@@ -285,9 +285,7 @@ private fun LazyListScope.cleanupSection(
             item { BodyText(text = stringResource(R.string.settings_cleanup_failed)) }
         }
 
-        CleanupPhase.Idle, is CleanupPhase.Blocked -> {
-            Unit
-        }
+        CleanupPhase.Idle, is CleanupPhase.Blocked -> {}
     }
 }
 
