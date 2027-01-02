@@ -33,4 +33,6 @@ Stand: 01.01.2027. Anlass: Der Nutzer will sehen, wie viel Speicher emberlight b
 
 - **Beendete Spaces** zeigen neben der Größe das Löschdatum („Wird heute gelöscht“, „Wird morgen gelöscht“, „Wird am … gelöscht“). Die Frist ist dieselbe wie beim automatischen Löschen (siehe [ADR 0021](0021-ende-aufbewahrung-und-loeschen.md), Nachtrag 02.01.2027 Teil 2).
 - **Reste aufräumen:** Der Knopf „Aufräumen“ erscheint nur, wenn es Reste gibt. Ohne Reste steht nur „Hier gibt es nichts aufzuräumen.“. Vorher stand der Knopf deaktiviert daneben, was wie ein Fehler wirkte.
-
+- **Überschrift „Spaces“** statt „Beendete Spaces“: Die Liste nennt auch den laufenden Space (zuerst, mit Status und Größe), darunter die beendeten mit Löschdatum. Ohne Spaces steht „Hier liegen keine Spaces.“.
+- **Sperrgrund** (Gast, Übertragung, Übernahme) erscheint nur, wenn es Reste gibt. Ohne Reste steht nur „Hier gibt es nichts aufzuräumen.“.
+- **Nach „Beenden“** öffnet die Ansicht das Detail des beendeten Space (Löschdatum, „In Galerie übernehmen“, „Jetzt löschen“), statt der Ansicht des laufenden Space ohne diese Aktionen. Der laufende Space fliegt aus dem Stapel.

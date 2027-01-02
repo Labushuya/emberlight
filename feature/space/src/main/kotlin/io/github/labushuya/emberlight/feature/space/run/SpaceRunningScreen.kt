@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -86,6 +87,7 @@ internal fun SpaceRunningScreen(
     confirmEnd: Boolean,
     onBack: () -> Unit,
     onSetup: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
     viewModel: SpaceRunningViewModel = hiltViewModel(),
     uploadViewModel: HostUploadViewModel = hiltViewModel(),
     mediaViewModel: HostMediaViewModel = hiltViewModel(),
@@ -95,6 +97,8 @@ internal fun SpaceRunningScreen(
     val media by mediaViewModel.state.collectAsStateWithLifecycle()
     var showEndDialog by rememberSaveable { mutableStateOf(false) }
     var showExtendDialog by rememberSaveable { mutableStateOf(false) }
+    // Nur das Beenden in dieser Ansicht führt danach zum Detail. Ein schon beendeter Space bleibt hier.
+    var endRequested by rememberSaveable { mutableStateOf(false) }
     var extendProblem by remember { mutableStateOf<ExtendProblem?>(null) }
     var removing by remember { mutableStateOf<ParticipantInfo?>(null) }
     var rotating by rememberSaveable { mutableStateOf(false) }
@@ -114,6 +118,14 @@ internal fun SpaceRunningScreen(
     // Ein Tippen auf „Beenden“ in der Benachrichtigung öffnet nur die Bestätigung, nie das Ende selbst.
     LaunchedEffect(confirmEnd) {
         if (confirmEnd) showEndDialog = true
+    }
+    val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
+    LaunchedEffect(state.record?.status) {
+        val record = state.record
+        if (endedOpensDetail(endRequested, record?.status) && record != null) {
+            endRequested = false
+            currentOnOpenDetail(record.id.value)
+        }
     }
     // Die Medienansicht folgt dem Space, der gerade angezeigt wird (auch ohne Kennung aus der Benachrichtigung).
     val spaceId = state.record?.id
@@ -252,6 +264,7 @@ internal fun SpaceRunningScreen(
                 TextButton(
                     onClick = {
                         showEndDialog = false
+                        endRequested = true
                         viewModel.end()
                     },
                 ) { Text(stringResource(R.string.space_running_end_confirm)) }
@@ -654,6 +667,15 @@ private fun failureTextRes(failure: StartOutcome?): Int? =
             }
         }
     }
+
+/**
+ * Ob nach dem Beenden das Detail des Space öffnet: nur, wenn in dieser Ansicht beendet wurde und der Space jetzt beendet ist.
+ * Dort stehen Löschdatum, „In Galerie übernehmen“ und „Jetzt löschen“.
+ */
+internal fun endedOpensDetail(
+    endRequested: Boolean,
+    status: SpaceStatus?,
+): Boolean = endRequested && status == SpaceStatus.ENDED
 
 @Composable
 private fun statusLine(

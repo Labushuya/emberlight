@@ -627,9 +627,9 @@
     <string name="settings_storage_total">Total</string>
     <string name="settings_storage_note">Photos and videos you took over are in your phone\'s gallery. They are not counted here.</string>
     <string name="settings_storage_app_info">Open app info</string>
-    <string name="settings_spaces_title">Ended spaces</string>
-    <string name="settings_spaces_none">There are no ended spaces.</string>
-    <string name="settings_spaces_hint">These spaces hold photos and videos. Open a space to delete it.</string>
+    <string name="settings_spaces_title">Spaces</string>
+    <string name="settings_spaces_none">No spaces are stored here.</string>
+    <string name="settings_spaces_hint">The running space is listed first. Open an ended space to delete it.</string>
     <string name="settings_spaces_open">Open space</string>
     <string name="settings_spaces_failed">The spaces could not be read.</string>
     <string name="settings_spaces_ended_size">Ended · %1$s</string>

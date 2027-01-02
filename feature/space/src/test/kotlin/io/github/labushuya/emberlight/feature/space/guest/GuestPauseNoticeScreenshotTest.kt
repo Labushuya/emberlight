@@ -1,5 +1,9 @@
 package io.github.labushuya.emberlight.feature.space.guest
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,12 +31,15 @@ class GuestPauseNoticeScreenshotTest {
     fun pauseNoticeGermanPhone() {
         composeRule.setContent {
             EmberlightTheme {
-                GuestSpaceContent(
-                    state = GuestSpaceUi(spaceName = "Grillabend", pauseNotice = true),
-                    actions = GuestSpaceActions(),
-                    preview = { _, _ -> },
-                    pauseFamily = OemFamily.HONOR,
-                )
+                // Wie die Screen-Ebene: Die Fläche in der Hintergrundfarbe des Themas, sonst steht der Text auf Weiß.
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    GuestSpaceContent(
+                        state = GuestSpaceUi(spaceName = "Grillabend", pauseNotice = true),
+                        actions = GuestSpaceActions(),
+                        preview = { _, _ -> },
+                        pauseFamily = OemFamily.HONOR,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()
@@ -44,12 +51,15 @@ class GuestPauseNoticeScreenshotTest {
     fun pauseNoticeEnglishPhone() {
         composeRule.setContent {
             EmberlightTheme {
-                GuestSpaceContent(
-                    state = GuestSpaceUi(spaceName = "Grillabend", pauseNotice = true),
-                    actions = GuestSpaceActions(),
-                    preview = { _, _ -> },
-                    pauseFamily = OemFamily.HONOR,
-                )
+                // Wie die Screen-Ebene: Die Fläche in der Hintergrundfarbe des Themas, sonst steht der Text auf Weiß.
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    GuestSpaceContent(
+                        state = GuestSpaceUi(spaceName = "Grillabend", pauseNotice = true),
+                        actions = GuestSpaceActions(),
+                        preview = { _, _ -> },
+                        pauseFamily = OemFamily.HONOR,
+                    )
+                }
             }
         }
         composeRule.waitForIdle()

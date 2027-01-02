@@ -78,6 +78,7 @@ fun NavGraphBuilder.spacesScreens(
     onSetup: (String) -> Unit,
     onOpenRunning: (String) -> Unit,
     onRunning: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
     onJoin: () -> Unit,
@@ -128,6 +129,7 @@ fun NavGraphBuilder.spacesScreens(
             confirmEnd = route.confirmEnd,
             onBack = onBack,
             onSetup = onSetup,
+            onOpenDetail = onOpenDetail,
         )
     }
 }
@@ -168,6 +170,17 @@ fun NavController.navigateToSpaceDetail(
     confirmPurge: Boolean = false,
 ) {
     navigate(route = SpaceDetailRoute(id = id, confirmPurge = confirmPurge))
+}
+
+/**
+ * Nach dem Beenden: statt des laufenden Space das Detail des beendeten (Löschdatum, Übernahme, Löschen). Der laufende
+ * Space fliegt aus dem Stapel, „Zurück“ führt nicht mehr in den Lauf.
+ */
+fun NavController.navigateToSpaceDetailAfterEnd(id: String) {
+    navigate(route = SpaceDetailRoute(id = id)) {
+        launchSingleTop = true
+        popUpTo<SpaceRunningRoute> { inclusive = true }
+    }
 }
 
 fun NavController.navigateToSpaceEdit(id: String? = null) {

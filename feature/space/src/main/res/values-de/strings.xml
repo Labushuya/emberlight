@@ -631,9 +631,9 @@
     <string name="settings_storage_total">Gesamt</string>
     <string name="settings_storage_note">Übernommene Fotos und Videos liegen in der Galerie deines Handys. Sie zählen hier nicht dazu.</string>
     <string name="settings_storage_app_info">App-Info öffnen</string>
-    <string name="settings_spaces_title">Beendete Spaces</string>
-    <string name="settings_spaces_none">Es gibt keine beendeten Spaces.</string>
-    <string name="settings_spaces_hint">In diesen Spaces liegen Fotos und Videos. Öffne einen Space, um ihn zu löschen.</string>
+    <string name="settings_spaces_title">Spaces</string>
+    <string name="settings_spaces_none">Hier liegen keine Spaces.</string>
+    <string name="settings_spaces_hint">Der laufende Space steht zuerst. Beendete Spaces öffnest du, um sie zu löschen.</string>
     <string name="settings_spaces_open">Space öffnen</string>
     <string name="settings_spaces_failed">Die Spaces konnten nicht gelesen werden.</string>
     <string name="settings_spaces_ended_size">Beendet · %1$s</string>
