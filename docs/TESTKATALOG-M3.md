@@ -724,3 +724,19 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
 - [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
 - [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.
+
+## 28 Pausenhinweis des Gasts (ADR 0033, Nachtrag 02.01.2027)
+
+### 28a Automatisierte Tests (`./gradlew check`)
+
+- `GuestPauseNoticeTest` (share:client, gestellte Uhr): Lücke über 60 s → Hinweis. WLAN-Abbruch, langsame Antwort, Wechsel offen/verdeckt → kein Hinweis. Verzögerung von 50 s → kein Hinweis. Schließen, erneutes Anhalten, neuer Beitritt und Verlassen setzen zurück.
+- `GuestPauseCardTest` (feature:space, Compose): Titel, Text und Hersteller-Hinweis, Knöpfe rufen je einmal auf, fehlgeschlagenes Öffnen wird gesagt.
+- `GuestPauseNoticeScreenshotTest`: Golden `GuestPauseNotice_phone_de` und `_en`. Die übrigen `GuestSpace*`-Goldens bleiben unverändert.
+
+### 28b Gerätetests (offen)
+
+- [ ] **R28.1 Honor als Gast, 20 Minuten ohne Kabel.** Handlung: Gast im Space, Display aus, kein Kabel, 20 Minuten warten, danach Display an und die App öffnen. Erwartet: Karte „emberlight war angehalten“ erscheint beim Öffnen. Knopf „Einstellung öffnen“ führt zur Honor-Einstellung, „Verstanden“ schließt sie.
+- [ ] **R28.2 Honor mit „App-Start manuell“.** Handlung: Wie R28.1, vorher in der Honor-Einstellung emberlight auf „Manuell verwalten“ mit allen drei Schaltern stellen. Erwartet: Keine Lücke, keine Karte.
+- [ ] **R28.3 WLAN-Abbruch ohne Anhalten.** Handlung: Gast im Space, Gastgeber-WLAN 2 Minuten aus, danach wieder an. Erwartet: Rückkehr ohne Karte.
+- [ ] **R28.4 Langsame Antwort.** Handlung: Gast im Space, Gastgeber unter Last (große Uploads). Erwartet: Keine Karte, solange die App nicht angehalten war.
+- [ ] **R28.5 Zweites Anhalten.** Handlung: Karte schließen, erneut 20 Minuten Display aus. Erwartet: Karte erscheint wieder.
