@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Keep-Regel für den Resource-Shrinker (ADR 0020). Die App lädt raw/aboutlibraries nur über den Namen zur Laufzeit
+  (getIdentifier in AboutLicenses.kt). R8 sieht diesen Zugriff nicht und würde die Lizenzliste im Release entfernen.
+  Debug-Builds erzeugen die Liste nicht. Dort ist die Regel ohne Wirkung. Geprüft wird das Ergebnis mit
+  checkReleaseLicenseList.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/aboutlibraries" />

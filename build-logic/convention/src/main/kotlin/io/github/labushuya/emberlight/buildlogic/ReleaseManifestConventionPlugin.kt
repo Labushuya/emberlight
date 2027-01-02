@@ -37,6 +37,14 @@ class ReleaseManifestConventionPlugin : Plugin<Project> {
                             requiredSymbols.set(ReleaseMappingGuard.SERVER_PIPELINE_REQUIREMENTS)
                         }
                     target.tasks.named("check") { it.dependsOn(mapping) }
+                    // ADR 0020: Die Lizenzliste muss im fertigen Release-APK stehen. R8 entfernt sie sonst, weil die App sie nur per Name lädt.
+                    val license =
+                        target.tasks.register<CheckReleaseLicenseListTask>("checkReleaseLicenseList") {
+                            group = "verification"
+                            description = "Bricht ab, wenn das Release-APK keine Lizenzliste (ADR 0020) hat."
+                            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
+                        }
+                    target.tasks.named("check") { it.dependsOn(license) }
                 }
             }
         }
