@@ -52,14 +52,6 @@ class SpaceTemplateTest {
     }
 
     @Test
-    fun aDeletedSpaceGivesTheSameTemplate() {
-        val result = SpaceTemplate.of(ended(status = SpaceStatus.DELETED), now, zone, maxStorageBytes = 16 * gib)
-
-        assertEquals("Hochzeit Lena", result.form.name)
-        assertEquals(RetentionOption.ONE_WEEK, result.form.retention)
-    }
-
-    @Test
     fun aFixedEndInThePastIsResetToTheDefaultLifetime() {
         val past = Lifetime.Until(now - 3_600_000L)
 

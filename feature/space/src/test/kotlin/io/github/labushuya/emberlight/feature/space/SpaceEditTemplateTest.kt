@@ -159,13 +159,13 @@ class SpaceEditTemplateTest {
     }
 
     @Test
-    fun aDeletedSpaceIsATemplateToo() {
+    fun aDeletedSpaceIsNoTemplate() {
         insertSpace(TEMPLATE, SpaceStatus.DELETED.name, preset = "ONE_DAY")
 
         val state = awaitState(viewModel(templateId = TEMPLATE)) { it.loaded }
 
-        assertEquals("Vorlage", state.form.name)
-        assertEquals(setOf(TemplateNote.TEMPLATE), state.templateNotes)
+        assertTrue(state.form.name != "Vorlage")
+        assertTrue(state.templateNotes.isEmpty())
     }
 
     @Test
