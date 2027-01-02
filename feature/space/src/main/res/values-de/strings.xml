@@ -650,4 +650,9 @@
     <string name="settings_cleanup_blocked_guest">Gesperrt: Du bist gerade als Gast in einem Space. Verlass ihn zuerst.</string>
     <string name="settings_cleanup_blocked_transfer">Gesperrt: Eine Übertragung läuft. Warte, bis sie fertig ist.</string>
     <string name="settings_cleanup_blocked_export">Gesperrt: Eine Übernahme in die Galerie läuft.</string>
+
+    <!-- Pausenhinweis des Gasts (ADR 0033, Nachtrag) -->
+    <string name="space_guest_pause_title">emberlight war angehalten</string>
+    <string name="space_guest_pause_text">Dein Handy hat emberlight angehalten. Übertragungen haben so lange gewartet und laufen jetzt weiter. Lass beim Senden das Display an oder erlaube emberlight, im Hintergrund zu laufen.</string>
+    <string name="space_guest_pause_close">Verstanden</string>
 </resources>

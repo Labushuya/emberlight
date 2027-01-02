@@ -41,3 +41,12 @@ laufen ohne die Erlaubnis.
 ## Nachtrag 31.12.2026: Standort beim Gast
 
 Ersetzt in Entscheidung 3 die Sätze zum Standort: Der Gast entfernt ihn schon vor dem Senden, der Gastgeber prüft weiterhin. Lässt er sich nicht entfernen, wird nichts gesendet, bis der Gast „Mit Standort senden“ wählt. Einzelheiten in [ADR 0015](0015-entfernung-von-standortdaten.md), Nachtrag „Bereinigung schon auf dem Gerät des Gastes“.
+
+## Nachtrag 02.01.2027: Pausenhinweis beim Gast
+
+Messung (01.01.2027): Ein Honor mit Android 16 hielt die App als Gast im Dauertest ohne Kabel bei dunklem Display nach rund 8 Minuten an, insgesamt etwa 15 Minuten. Der Vordergrunddienst lief. Der Gast merkte davon nichts, seine Übertragungen standen still. Für den Gastgeber gibt es Banner und Einrichtungshinweise (ADR 0017, ADR 0012), für den Gast fehlten sie.
+
+- **Erkennen:** `GuestSession.stay()` misst jedes Warten zwischen zwei Nachfragen mit `elapsedMillis` (`SystemClock.elapsedRealtime` auf dem Gerät, läuft im Ruhezustand weiter). Ist das Warten um mehr als `GuestTiming.pauseThresholdMillis` (60 s) länger als geplant (5 s offen, 10 s verdeckt), gilt die App als angehalten. Gemessen wird nur das Warten. Eine langsame Antwort und ein WLAN-Abbruch zählen nicht, denn sie verlängern die Anfrage, nicht das Warten. Ein WLAN-Abbruch beendet `stay()` ohnehin, die nächste Wartezeit beginnt erst nach der Rückkehr.
+- **Zeigen:** `GuestSpaceUi.pauseNotice` bleibt gesetzt, bis der Gast die Karte schließt (`closePauseNotice`). Ein neues Anhalten zeigt sie wieder. Ein neuer Beitritt und das Verlassen setzen sie zurück. Die Karte nutzt `OemSettingsLauncher` und `oemTextRes` aus der Einrichtung des Gastgebers.
+- **Grenzen:** Der Zustand liegt im Speicher der Sitzung. Beendet Android den Prozess, erscheint die Karte beim nächsten Öffnen nicht. Eine Pause, die genau während einer Anfrage geschieht, wird nicht erkannt, weil sie von einer langsamen Antwort nicht zu unterscheiden ist.
+- **Offen am Gerät:** siehe [Testkatalog](../TESTKATALOG-M3.md), Abschnitt 29.

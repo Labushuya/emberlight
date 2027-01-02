@@ -42,6 +42,8 @@ data class GuestSpaceUi(
     val selection: Set<String> = emptySet(),
     val transfers: List<Transfer> = emptyList(),
     val remainingSeconds: Long? = null,
+    /** Der Gast hat bemerkt, dass seine App angehalten war (ADR 0033, Nachtrag Pausenhinweis). */
+    val pauseNotice: Boolean = false,
 )
 
 /** Einmalige Meldung nach einer Aktion. */
@@ -137,18 +139,19 @@ class GuestSpaceViewModel
 
         val state: StateFlow<GuestSpaceUi> =
             combine(
-                combine(runtime.session.state, runtime.session.info, ::Pair),
+                combine(runtime.session.state, runtime.session.info, runtime.session.pauseNotice, ::Triple),
                 guestMedia(runtime.session.content, runtime.session.info, runtime.transfers::reconcileUploads)
                     .combine(removed) { list, gone -> list.copy(items = list.items.filterNot { it.id in gone }) },
                 selection,
                 runtime.transfers.transfers,
-            ) { (session, info), media, selected, transfers ->
+            ) { (session, info, paused), media, selected, transfers ->
                 GuestSpaceUi(
                     spaceName = (session as? GuestState.Joined)?.spaceName.orEmpty(),
                     media = media,
                     selection = selected.intersect(media.items.map { it.id }.toSet()),
                     transfers = transfers,
                     remainingSeconds = info?.remainingSeconds,
+                    pauseNotice = paused,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GuestSpaceUi())
 
@@ -193,6 +196,9 @@ class GuestSpaceViewModel
         fun noticeShown() {
             mutableNotice.value = null
         }
+
+        /** Der Hinweis zur Pause ist geschlossen. */
+        fun closePauseNotice() = runtime.session.closePauseNotice()
 
         fun cancel(id: Long) = runtime.transfers.cancel(id)
 

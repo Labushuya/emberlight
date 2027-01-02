@@ -646,4 +646,9 @@
     <string name="settings_cleanup_blocked_guest">Locked: you are a guest in a space right now. Leave it first.</string>
     <string name="settings_cleanup_blocked_transfer">Locked: a transfer is running. Wait until it is done.</string>
     <string name="settings_cleanup_blocked_export">Locked: a transfer to the gallery is running.</string>
+
+    <!-- Pausenhinweis des Gasts (ADR 0033, Nachtrag) -->
+    <string name="space_guest_pause_title">emberlight was paused</string>
+    <string name="space_guest_pause_text">Your phone paused emberlight. Transfers waited that long and are running again. While sending, keep the screen on or allow emberlight to run in the background.</string>
+    <string name="space_guest_pause_close">Got it</string>
 </resources>

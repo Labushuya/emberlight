@@ -730,7 +730,7 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
 - [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.
 
-## Speicher-Übersicht und Aufräumen der Reste (01.01.2027, ADR 0035)
+## 28 Speicher-Übersicht und Aufräumen der Reste (01.01.2027, ADR 0035)
 
 ### 28a Automatisierte Tests
 
@@ -753,3 +753,19 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - Aufräumen: Zahl und Größe stimmen nach dem Löschen, die Zeile wird neu gezählt.
 - Sprung zum Space: Antippen eines beendeten Space führt zu seiner Detailseite, dort bleibt das endgültige Löschen mit Rückfrage.
 - Sperre bei laufender Übernahme in die Galerie.
+
+## 29 Pausenhinweis des Gasts (ADR 0033, Nachtrag 02.01.2027)
+
+### 29a Automatisierte Tests (`./gradlew check`)
+
+- `GuestPauseNoticeTest` (share:client, gestellte Uhr): Lücke über 60 s → Hinweis. WLAN-Abbruch, langsame Antwort, Wechsel offen/verdeckt → kein Hinweis. Verzögerung von 50 s → kein Hinweis. Schließen, erneutes Anhalten, neuer Beitritt und Verlassen setzen zurück.
+- `GuestPauseCardTest` (feature:space, Compose): Titel, Text und Hersteller-Hinweis, Knöpfe rufen je einmal auf, fehlgeschlagenes Öffnen wird gesagt.
+- `GuestPauseNoticeScreenshotTest`: Golden `GuestPauseNotice_phone_de` und `_en`. Die übrigen `GuestSpace*`-Goldens bleiben unverändert.
+
+### 29b Gerätetests (offen)
+
+- [ ] **R29.1 Honor als Gast, 20 Minuten ohne Kabel.** Handlung: Gast im Space, Display aus, kein Kabel, 20 Minuten warten, danach Display an und die App öffnen. Erwartet: Karte „emberlight war angehalten“ erscheint beim Öffnen. Knopf „Einstellung öffnen“ führt zur Honor-Einstellung, „Verstanden“ schließt sie.
+- [ ] **R29.2 Honor mit „App-Start manuell“.** Handlung: Wie R29.1, vorher in der Honor-Einstellung emberlight auf „Manuell verwalten“ mit allen drei Schaltern stellen. Erwartet: Keine Lücke, keine Karte.
+- [ ] **R29.3 WLAN-Abbruch ohne Anhalten.** Handlung: Gast im Space, Gastgeber-WLAN 2 Minuten aus, danach wieder an. Erwartet: Rückkehr ohne Karte.
+- [ ] **R29.4 Langsame Antwort.** Handlung: Gast im Space, Gastgeber unter Last (große Uploads). Erwartet: Keine Karte, solange die App nicht angehalten war.
+- [ ] **R29.5 Zweites Anhalten.** Handlung: Karte schließen, erneut 20 Minuten Display aus. Erwartet: Karte erscheint wieder.
