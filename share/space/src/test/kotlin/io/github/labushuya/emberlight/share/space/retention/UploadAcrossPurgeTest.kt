@@ -139,6 +139,65 @@ class UploadAcrossPurgeTest {
         assertEquals(emptyList<String>(), filesLeft())
     }
 
+    @Test
+    fun aStreamStopsReadingOnceTheDeletionHasBegunInsteadOfRunningToTheEnd() {
+        // Nur die Kennzeichnung `purging` wird gesetzt, die Vault ist noch offen: der Strom darf nicht weiterlaufen.
+        val bigLimits =
+            SpaceLimits(
+                imageMaxBytes = 16_000_000,
+                videoMaxBytes = 16_000_000,
+                storageLimitBytes = 64_000_000,
+                minDeviceReserveBytes = 0,
+            )
+        val vault =
+            SpaceVault.open(
+                database,
+                spacesDir,
+                space,
+                bigLimits,
+                StorageProbe { Long.MAX_VALUE / 4 },
+                FakeInviteSecretCipher(),
+            )
+        val bytes = MediaFixtures.jpeg(8_000_000)
+        val source =
+            CountingSource(bytes) { reads, _ ->
+                if (reads == 5) database.spaces().markPurging(space.value)
+            }
+
+        val result = runBlocking { vault.ingest(guest, "bild.jpg", bytes.size.toLong(), source) }
+
+        assertEquals(IngestResult.Rejected(RejectReason.SpaceDeleting), result)
+        assertTrue("Der Strom wurde weitergelesen: ${source.reads} Lesevorgänge", source.reads < 64)
+        assertEquals(emptyList<String>(), filesLeft())
+    }
+
+    /** Quelle, die die Bytes in Stücken liefert und nach jedem Lesen [onRead] aufruft. */
+    private class CountingSource(
+        private val bytes: ByteArray,
+        private val onRead: suspend (reads: Int, position: Int) -> Unit,
+    ) : ChunkSource {
+        var reads = 0
+        private var position = 0
+
+        override suspend fun read(
+            buffer: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int {
+            if (position >= bytes.size) return -1
+            val count = minOf(length, bytes.size - position, CHUNK)
+            bytes.copyInto(buffer, offset, position, position + count)
+            position += count
+            reads++
+            onRead(reads, position)
+            return count
+        }
+
+        private companion object {
+            const val CHUNK = 64 * 1024
+        }
+    }
+
     /**
      * Quelle, die nach dem Kopf anhält. Der erste Aufruf liefert den Kopf, der zweite meldet [paused] und wartet auf
      * [release], danach kommt der Rest des Inhalts.
