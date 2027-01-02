@@ -140,14 +140,14 @@ internal fun formatGib(gib: Double): String {
     return format.format(gib)
 }
 
-/** Status als Text. Gelöschte Spaces zeigt die Oberfläche nicht, sie fallen auf „Beendet“ zurück. */
+/** Status als Text. Gelöschte Spaces sind nicht mehr abfragbar (ADR 0021, Nachtrag 02.01.2027). */
 @Composable
 internal fun statusLabel(status: SpaceStatus): String =
     when (status) {
         SpaceStatus.DRAFT -> stringResource(R.string.space_status_draft)
         SpaceStatus.ACTIVE -> stringResource(R.string.space_status_active)
         SpaceStatus.ENDED -> stringResource(R.string.space_status_ended)
-        SpaceStatus.DELETED -> stringResource(R.string.space_status_deleted)
+        SpaceStatus.DELETED -> stringResource(R.string.space_status_ended)
     }
 
 /** Datum und Uhrzeit in der Sprache des Geräts (Mittel-Format), wie im Formular (ADR 0016). */

@@ -21,7 +21,6 @@
     <string name="space_detail_not_editable">Only drafts can be edited. Once a space is active, its settings stay fixed.</string>
     <string name="space_detail_missing">This space no longer exists.</string>
     <string name="space_problem_retention_not_changed">The retention period was not changed.</string>
-    <string name="space_problem_remove_not_deleted">Only a deleted space can be removed from the list.</string>
     <string name="space_detail_select">Select a space to see its details.</string>
 
     <!-- Löschen -->
@@ -392,9 +391,11 @@
     <string name="space_retention_change_save">Set period</string>
     <string name="space_retention_purge">Delete now</string>
     <string name="space_retention_purge_title">Delete now?</string>
-    <string name="space_retention_purge_text">All media, previews, participants and the invitation of “%1$s” will be deleted now. This cannot be undone.</string>
+    <string name="space_retention_purge_text">The photos and videos in “%1$s” will be deleted permanently. The space disappears from the list. Copies already saved to your gallery stay.</string>
     <string name="space_retention_purge_confirm">Delete permanently</string>
-    <string name="space_retention_purge_failed">The deletion was interrupted. It continues the next time the app starts.</string>
+    <string name="space_retention_purge_failed">The deletion was interrupted. You can try again.</string>
+    <string name="space_retention_interrupted">Deletion interrupted</string>
+    <string name="space_retention_retry">Try again</string>
     <string name="space_retention_purging">Being deleted …</string>
     <string name="space_retention_notifications_off">Reminders are off. Allow notifications in the settings so the app can remind you in time.</string>
     <string name="space_retention_media_hint">Here you see what is kept. Use “Save to gallery” to keep media.</string>
@@ -412,17 +413,10 @@
     <string name="space_extend_error_future">The new end must be in the future.</string>
     <string name="space_extend_error_later">The new end must be after the current end.</string>
     <string name="space_extend_error_too_long">A space can run for at most 30 days from its start.</string>
-    <string name="space_status_deleted">Deleted</string>
-    <string name="space_deleted_at">Deleted on %1$s</string>
-    <string name="space_deleted_note">Media, previews, participants and the invitation are gone. The name, color, cover and settings stay.</string>
     <string name="space_template_action">Use as template for new space</string>
     <string name="space_template_hint">The new space takes over the settings and the cover, but no media and no participants.</string>
     <string name="space_template_lifetime_reset">The end of the old space is in the past. The lifetime is set to the default.</string>
     <string name="space_template_limit_reset">The storage limit of the old space is more than this device can offer. It was lowered to the largest allowed value.</string>
-    <string name="space_list_remove">Remove from list</string>
-    <string name="space_list_remove_title">Remove from list?</string>
-    <string name="space_list_remove_text">“%1$s” disappears from the list, and its cover is deleted too. This cannot be undone.</string>
-    <string name="space_list_remove_confirm">Remove</string>
     <string name="space_upload_deleting">The space is being deleted. Uploads are no longer accepted.</string>
     <!-- Übernahme in die Galerie (Paket 3.7, ADR 0022) -->
     <string name="space_export_entry">Save to gallery</string>

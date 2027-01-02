@@ -21,7 +21,6 @@
     <string name="space_detail_not_editable">Nur Entwürfe lassen sich bearbeiten. Ist ein Space aktiv, bleiben seine Einstellungen fest.</string>
     <string name="space_detail_missing">Dieser Space gibt es nicht mehr.</string>
     <string name="space_problem_retention_not_changed">Die Frist wurde nicht geändert.</string>
-    <string name="space_problem_remove_not_deleted">Aus der Liste entfernen geht nur bei einem gelöschten Space.</string>
     <string name="space_detail_select">Wähle einen Space aus, um die Details zu sehen.</string>
 
     <!-- Löschen -->
@@ -396,9 +395,11 @@
     <string name="space_retention_change_save">Frist setzen</string>
     <string name="space_retention_purge">Jetzt löschen</string>
     <string name="space_retention_purge_title">Jetzt löschen?</string>
-    <string name="space_retention_purge_text">Alle Medien, Vorschauen, Teilnehmer und die Einladung von „%1$s“ werden jetzt gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="space_retention_purge_text">Die Fotos und Videos in „%1$s“ werden endgültig gelöscht. Der Space verschwindet aus der Liste. In die Galerie übernommene Kopien bleiben.</string>
     <string name="space_retention_purge_confirm">Endgültig löschen</string>
-    <string name="space_retention_purge_failed">Die Löschung ist unterbrochen. Sie wird beim nächsten Start der App fortgesetzt.</string>
+    <string name="space_retention_purge_failed">Die Löschung ist unterbrochen. Du kannst sie erneut versuchen.</string>
+    <string name="space_retention_interrupted">Löschung unterbrochen</string>
+    <string name="space_retention_retry">Erneut versuchen</string>
     <string name="space_retention_purging">Wird gerade gelöscht …</string>
     <string name="space_retention_notifications_off">Erinnerungen sind aus. Erlaube Benachrichtigungen in den Einstellungen, damit die App rechtzeitig erinnert.</string>
     <string name="space_retention_media_hint">Hier siehst du, was in der Aufbewahrung liegt. Mit „In Galerie übernehmen“ sicherst du Medien.</string>
@@ -416,17 +417,10 @@
     <string name="space_extend_error_future">Das neue Ende muss in der Zukunft liegen.</string>
     <string name="space_extend_error_later">Das neue Ende muss nach dem bisherigen Ende liegen.</string>
     <string name="space_extend_error_too_long">Ein Space darf höchstens 30 Tage ab Start laufen.</string>
-    <string name="space_status_deleted">Gelöscht</string>
-    <string name="space_deleted_at">Gelöscht am %1$s</string>
-    <string name="space_deleted_note">Medien, Vorschauen, Teilnehmer und Einladung sind gelöscht. Name, Farbe, Titelbild und Einstellungen bleiben.</string>
     <string name="space_template_action">Als Vorlage für neuen Space</string>
     <string name="space_template_hint">Der neue Space übernimmt Einstellungen und Titelbild, aber keine Medien und keine Teilnehmer.</string>
     <string name="space_template_lifetime_reset">Das Ende des alten Space liegt in der Vergangenheit. Die Laufzeit steht auf der Voreinstellung.</string>
     <string name="space_template_limit_reset">Das Speicherlimit des alten Space ist auf diesem Gerät nicht mehr verfügbar. Es wurde auf den größten zulässigen Wert gesetzt.</string>
-    <string name="space_list_remove">Aus Liste entfernen</string>
-    <string name="space_list_remove_title">Aus Liste entfernen?</string>
-    <string name="space_list_remove_text">„%1$s“ verschwindet aus der Liste, das Titelbild wird ebenfalls entfernt. Das lässt sich nicht rückgängig machen.</string>
-    <string name="space_list_remove_confirm">Entfernen</string>
     <string name="space_upload_deleting">Der Space wird gelöscht. Uploads werden nicht mehr angenommen.</string>
     <!-- Übernahme in die Galerie (Paket 3.7, ADR 0022) -->
     <string name="space_export_entry">In Galerie übernehmen</string>

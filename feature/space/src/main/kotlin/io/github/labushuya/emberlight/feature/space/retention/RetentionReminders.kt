@@ -7,9 +7,9 @@ import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
-import io.github.labushuya.emberlight.share.space.retention.RemoveResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
 import io.github.labushuya.emberlight.share.space.retention.RetentionRepository
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -34,6 +34,9 @@ class RetentionReminders
         private val notifier: RetentionNotifier,
     ) {
         private val checkLock = Mutex()
+
+        /** Kennungen der Löschungen, die gerade laufen. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
+        val runningPurges: StateFlow<Set<String>> get() = repository.runningPurges
 
         /**
          * Start der App: unterbrochene Löschungen fortsetzen, fällige Löschungen ausführen, verpasste Erinnerungen nachholen
@@ -91,9 +94,6 @@ class RetentionReminders
             notifier.cancel(spaceId)
             return result
         }
-
-        /** Entfernt einen gelöschten Space aus der Liste, samt Titelbild (Paket 3.6c). */
-        suspend fun removeFromList(spaceId: SpaceId): RemoveResult = repository.remove(spaceId)
 
         /** Setzt den Wecker auf [atMillis], oder hebt ihn auf bei `null`. Ein inexakter Wecker reicht für Erinnerungen. */
         fun scheduleAt(atMillis: Long?) {
