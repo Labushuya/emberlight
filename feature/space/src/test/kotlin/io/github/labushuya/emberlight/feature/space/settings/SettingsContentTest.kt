@@ -129,6 +129,23 @@ class SettingsContentTest {
     }
 
     @Test
+    fun withoutLeftoversTheLockReasonStaysHidden() {
+        show(state(block = CleanupBlock.GUEST_SESSION, files = 0))
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.settings_cleanup_none))
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertEquals(
+            0,
+            composeRule
+                .onAllNodesWithText(context.getString(R.string.settings_cleanup_blocked_guest))
+                .fetchSemanticsNodes()
+                .size,
+        )
+    }
+
+    @Test
     fun anEndedSpaceShowsItsDeletionDayNextToTheSize() {
         val today = ended.copy(deletionUntil = System.currentTimeMillis())
         show(state().copy(spaces = Load.Ready(listOf(running, today))))

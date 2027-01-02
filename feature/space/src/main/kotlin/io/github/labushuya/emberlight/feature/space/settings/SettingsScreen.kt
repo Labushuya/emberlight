@@ -242,14 +242,16 @@ private fun LazyListScope.cleanupSection(
             }
         }
     }
+    // Sperrgründe zählen nur, wenn es Reste gibt. Ohne Reste steht nur „nichts aufzuräumen“.
+    val hasLeftovers = (leftovers as? Load.Ready)?.value?.files?.let { it > 0 }
     val reason = (block as? Load.Ready)?.value
-    if (block is Load.Failed) {
+    if (block is Load.Failed && hasLeftovers != false) {
         item { BodyText(text = stringResource(R.string.settings_cleanup_block_unknown)) }
     }
-    if (reason != null) {
+    if (reason != null && hasLeftovers == true) {
         item { BodyText(text = stringResource(blockText(reason))) }
     }
-    if (phase is CleanupPhase.Blocked) {
+    if (phase is CleanupPhase.Blocked && hasLeftovers == true) {
         item { BodyText(text = stringResource(blockText(phase.reason))) }
     }
     // Ohne Reste gibt es nichts aufzuräumen. Dann fehlt der Knopf ganz, statt deaktiviert zu erscheinen.
