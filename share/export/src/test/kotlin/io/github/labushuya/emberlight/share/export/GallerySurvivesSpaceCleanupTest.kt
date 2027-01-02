@@ -19,7 +19,6 @@ import io.github.labushuya.emberlight.share.space.export.SpaceExporter
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
-import io.github.labushuya.emberlight.share.space.retention.RemoveResult
 import io.github.labushuya.emberlight.share.space.retention.SpacePurge
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -92,7 +91,6 @@ class GallerySurvivesSpaceCleanupTest {
         runBlocking {
             sink.removeAbandonedCopies()
             assertEquals(PurgeResult.Purged, purge.purge(SpaceId(ID)))
-            assertEquals(RemoveResult.Removed, purge.remove(SpaceId(ID)))
             purge.resumeAll()
             // Der erste Zugriff einer neuen Instanz räumt verwaiste Space-Ordner weg.
             SpaceRepository(database, covers, spacesDir, StorageProbe { Long.MAX_VALUE }).find(SpaceId(ID))

@@ -9,6 +9,7 @@ import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -77,7 +78,7 @@ class RetentionFailureLogTest {
         fail = false
         runBlocking { repository.purgeDue(now = ENDED_AT) }
 
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
         // Ein neuer Fehler nach dem Erfolg beginnt wieder bei Versuch 1. Der Space ist dann schon gelöscht,
         // daher prüft der Test nur den Zähler über einen zweiten, neu angelegten Space.
         insertEndedWithId(OTHER_ID)
