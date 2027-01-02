@@ -782,3 +782,24 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R29.3 WLAN-Abbruch ohne Anhalten.** Handlung: Gast im Space, Gastgeber-WLAN 2 Minuten aus, danach wieder an. Erwartet: Rückkehr ohne Karte.
 - [ ] **R29.4 Langsame Antwort.** Handlung: Gast im Space, Gastgeber unter Last (große Uploads). Erwartet: Keine Karte, solange die App nicht angehalten war.
 - [ ] **R29.5 Zweites Anhalten.** Handlung: Karte schließen, erneut 20 Minuten Display aus. Erwartet: Karte erscheint wieder.
+
+## 30 Befunde des Reviews vor v0.4.0 (ADR 0021, Nachtrag 02.01.2027 (3))
+
+### 30a Automatisierte Tests (`./gradlew check`)
+
+- `SpaceDetailScreenTest`: „Sofort löschen“ über das Detail fragt erst nach der Löschbestätigung, vorher ändert sich nichts.
+- `EndDialogSofortTest`: Der Beenden-Dialog warnt bei „Sofort löschen“.
+- `RetentionRemindersTest`: Abgelaufene Frist ohne Warnung wird einmal verlängert und gewarnt (auch nach dem Start und mit Wecker). Eine gewarnte Frist wird gelöscht. Ein Sprung der Uhr verlängert kein zweites Mal, auch ohne Berechtigung. Das Löschen läuft zu Ende, wenn die Ansicht vorher verlassen wird.
+- `RetentionReminderPlannerTest`: `extendDue` für ungewarnte, `purgeDue` für gewarnte und für eine Warnung zu einer älteren Frist `extendDue`.
+- `RetentionRepositoryTest`: Eine laufende Übernahme hält nur ihren Space zurück, die anderen werden gelöscht.
+- `UploadAcrossPurgeTest`: Der Strom eines Uploads liest nach der Kennzeichnung `purging` nicht weiter.
+- `SpaceExporterTest`: Eine sichtbare Kopie wird nie verworfen, auch wenn der Vermerk scheitert (Fehler `UNKNOWN`).
+- `SpaceRepositoryTest`: `delete` löscht nur Entwürfe, ein beendeter Space mit Medien bleibt.
+- `LeftoverCleanerTest`: Eine Sperre, die mitten im Lauf entsteht, stoppt das Aufräumen vor der nächsten Datei.
+
+### 30b Gerätetests (offen)
+
+- Frist „Sofort löschen“ im Detail: Bestätigung erscheint, Abbrechen lässt die Frist, Bestätigen löscht.
+- Beenden mit „Sofort löschen“: der Dialog zeigt den Warnhinweis.
+- Space mit abgelaufener Frist nach Neustart des Geräts oder mit vorgestellter Uhr: Warnung erscheint, Löschdatum ist einen Tag später, danach wird gelöscht.
+- Die Liste verlassen während einer Löschung: die Löschung ist danach trotzdem vollständig.

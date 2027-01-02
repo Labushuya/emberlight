@@ -232,3 +232,25 @@ Scheitert die erneute Löschung, bleibt der Eintrag mit Chip stehen. Der nächst
 
 **Begründung.** Ein Rest darf nicht unsichtbar sein: Dann bleiben Medien im Speicher, ohne dass jemand sieht, dass der Space noch da ist. Der Hinweis steht deshalb am Eintrag selbst, nicht in einer eigenen Ansicht.
 
+
+## Nachtrag 02.01.2027 (3): Review vor v0.4.0 (Löschen, Fristen, Übernahme)
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 30b). Ergänzt die Nachträge oben. Wo sie sich widersprechen, gilt dieser.
+
+**Sofort löschen über das Detail.** Wählt man bei einem beendeten Space „Sofort löschen“, erscheint dieselbe Bestätigung wie bei „Jetzt löschen“. Erst nach dem Bestätigen wird gelöscht. Abbrechen lässt die alte Frist stehen (`SpaceDetailScreen`). Der Beenden-Dialog warnt bei einem Space mit „Sofort löschen“, dass das Beenden alle Medien sofort löscht.
+
+**Abgelaufene Frist ohne Vorwarnung.** Eine Löschung erfolgt nur, wenn die Warnung zu dieser Frist gesendet ist oder „Sofort löschen“ ausdrücklich bestätigt wurde. Ist die Frist abgelaufen und wurde für sie keine Warnung ausgelöst (Handy aus, Uhr vorgesprungen, Start nach langer Pause), wird die Frist **einmal** auf jetzt plus einen Tag verlängert. Die Warnung zum neuen Ende wird gezeigt, bzw. als gesendet vermerkt, wenn Benachrichtigungen nicht erlaubt sind. Das neue Löschdatum steht im Detail und in der Liste. Der Vermerk `retention_reminded_for` ist dafür der einzige Zustand, kein Schemawechsel. Ein späterer Ablauf löscht, weil die Warnung vermerkt ist, auch nach Zeitsprüngen. Es gibt also kein wiederholtes Verlängern. Planung: `RetentionReminderPlanner.plan` liefert `extendDue`, `RetentionRepository.extendExpired` verlängert. Die Regel in einem Satz: Gelöscht wird nur nach gesendeter Warnung oder bestätigtem „Sofort“, sonst einmal um einen Tag verlängern und warnen.
+
+**Keine Löschung, während eine Übernahme läuft.** Die automatische Löschung (Start, Lauf, Wecker, Liste, Änderung der Frist) wartet nicht auf die Übernahmesperre `SpaceExportGate`. Sie überspringt den Space (`PurgeResult.Busy`) bis zum nächsten Lauf und hält die übrigen Spaces nicht auf. Die Löschung aus dem Detail wartet weiter (`purge`). `SpaceExportGate.tryExclusive` ist dafür die nicht wartende Variante.
+
+**Löschen und Prüfen sind vom Bildschirm entkoppelt.** `RetentionReminders` führt Löschen, Verlängern und Prüfen in einem prozessweiten Scope aus (Muster wie `GuestRuntime`). Der Aufrufer wartet nur auf das Ergebnis. Verlässt die Nutzerin bzw. der Nutzer die Ansicht, läuft die Löschung zu Ende.
+
+**Uploads während der Löschung.** Der Strom eines Uploads prüft alle 16 Stücke, ob der Space gelöscht wird oder die Vault geschlossen ist. Dann bricht er ab und liest nicht weiter (`SpaceVault.writeBody`). Die Teildatei wird entfernt.
+
+**Fertige Kopien.** Nach dem Sichtbarmachen einer Kopie in der Galerie wird sie nie mehr verworfen (`SpaceExporter.copyOne`, `GuestDownloads.commit`). Scheitert der Vermerk, wird das als Fehler gemeldet. Der Vermerk wird in `NonCancellable` nachgeholt.
+
+**Gelöscht werden nur Entwürfe über den Speicher-Zugriff.** `SpaceRepository.delete` löscht nur `DRAFT`. Ein gespeicherter Space geht nur über die Aufbewahrung (ADR 0021).
+
+**Nicht geändert.** Das Verzeichnis eines Space wird beim Öffnen des Speichers weiter angelegt (`SpaceStorage.init`). Das Anlegen hängt an Lese- und Schreibwegen (Titelbild, Vorschau, Temp). Eine Änderung dort könnte Gast-Uploads brechen. Folge: Ein leerer Ordner kann nach dem Löschen wieder entstehen, ohne Medien. Bleibt so.
+
+**Nicht bestätigt.** Ein offenes Datei-Handle nach dem Löschen (Note 20, Android 10) ließ sich im Code nicht belegen. Vorschau-Renderer und Stückuploads schließen ihre Handles über `use` oder `finally`. Einzige nicht selbst geschlossene Stelle ist die Auslieferung über Ktor (`LocalFileContent`). Ein Gerätetest wäre nötig.

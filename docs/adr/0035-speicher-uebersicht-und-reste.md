@@ -34,3 +34,7 @@ Stand: 01.01.2027. Anlass: Der Nutzer will sehen, wie viel Speicher emberlight b
 - **Beendete Spaces** zeigen neben der Größe das Löschdatum („Wird heute gelöscht“, „Wird morgen gelöscht“, „Wird am … gelöscht“). Die Frist ist dieselbe wie beim automatischen Löschen (siehe [ADR 0021](0021-ende-aufbewahrung-und-loeschen.md), Nachtrag 02.01.2027 Teil 2).
 - **Reste aufräumen:** Der Knopf „Aufräumen“ erscheint nur, wenn es Reste gibt. Ohne Reste steht nur „Hier gibt es nichts aufzuräumen.“. Vorher stand der Knopf deaktiviert daneben, was wie ein Fehler wirkte.
 
+
+## Nachtrag 02.01.2027: Review vor v0.4.0
+
+- Die Sperre wird vor jeder Datei erneut geprüft (`LeftoverCleaner.clean`). Entsteht sie mitten im Lauf, hört das Aufräumen dort auf. Bereits gelöschte Dateien bleiben gelöscht, das Ergebnis meldet `Blocked`.
