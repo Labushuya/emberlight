@@ -26,6 +26,7 @@ import io.github.labushuya.emberlight.share.space.StorageProbe
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
+import io.github.labushuya.emberlight.share.space.retention.SpacePurge
 import io.github.labushuya.emberlight.share.space.run.RunClock
 import io.github.labushuya.emberlight.share.space.run.SpaceRunRepository
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +147,26 @@ class SpaceRunningAfterEndTest {
         composeRule.waitUntil(TIMEOUT_MS) { openedList > 0 }
         assertEquals(1, openedList)
         assertNull(openedDetail)
+    }
+
+    @Test
+    fun aSofortEndingWithTheRealPurgeLandsInTheListAndTheSpaceIsGone() {
+        // Zusammenspiel mit der echten Löschung (ADR 0021, Nachtrag 02.01.2027 (4)): Nach dem Beenden und der Löschung
+        // führt die Ansicht ohne weiteren Tipp in die Liste, und der Space ist aus dem Index verschwunden.
+        seed(retentionDays = 0)
+        show(routeId = id.value)
+        waitForEndButton()
+
+        endFromDialog()
+        finishEndingAsTheService()
+        runBlocking {
+            SpacePurge(database, SpaceCoverStore(spacesDir), forgetVault = {}).purgeSofortAfterEnd(id)
+        }
+
+        composeRule.waitUntil(TIMEOUT_MS) { openedList > 0 }
+        assertEquals(1, openedList)
+        assertNull(openedDetail)
+        assertNull(runBlocking { database.spaces().find(id.value) })
     }
 
     @Test
