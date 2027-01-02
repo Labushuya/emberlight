@@ -79,6 +79,7 @@ fun NavGraphBuilder.spacesScreens(
     onOpenRunning: (String) -> Unit,
     onRunning: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
+    onOpenList: () -> Unit,
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
     onJoin: () -> Unit,
@@ -130,6 +131,7 @@ fun NavGraphBuilder.spacesScreens(
             onBack = onBack,
             onSetup = onSetup,
             onOpenDetail = onOpenDetail,
+            onOpenList = onOpenList,
         )
     }
 }
@@ -173,14 +175,22 @@ fun NavController.navigateToSpaceDetail(
 }
 
 /**
- * Nach dem Beenden: statt des laufenden Space das Detail des beendeten (Löschdatum, Übernahme, Löschen). Der laufende
- * Space fliegt aus dem Stapel, „Zurück“ führt nicht mehr in den Lauf.
+ * Nach dem Beenden mit Frist: statt des laufenden Space das Detail des beendeten (Löschdatum, Übernahme, Löschen). Der laufende
+ * Space fliegt aus dem Stapel, die Liste liegt darunter. „Zurück“ führt in die Liste, auch beim Einstieg über die
+ * Benachrichtigung, der keine Liste im Stapel hat.
  */
 fun NavController.navigateToSpaceDetailAfterEnd(id: String) {
-    navigate(route = SpaceDetailRoute(id = id)) {
-        launchSingleTop = true
-        popUpTo<SpaceRunningRoute> { inclusive = true }
-    }
+    navigateToSpacesAfterEnd()
+    navigate(route = SpaceDetailRoute(id = id)) { launchSingleTop = true }
+}
+
+/**
+ * Nach dem Beenden ohne Frist („Sofort“): direkt in die Liste, ohne Tipp. Der laufende Space fliegt aus dem Stapel. Die Liste
+ * steht danach als einziges Ziel darüber (Galerie darunter), wie beim Öffnen aus der Leiste.
+ */
+fun NavController.navigateToSpacesAfterEnd() {
+    popBackStack<SpaceRunningRoute>(inclusive = true)
+    navigateToSpacesList()
 }
 
 fun NavController.navigateToSpaceEdit(id: String? = null) {

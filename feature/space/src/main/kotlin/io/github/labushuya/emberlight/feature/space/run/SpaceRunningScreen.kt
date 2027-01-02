@@ -88,6 +88,7 @@ internal fun SpaceRunningScreen(
     onBack: () -> Unit,
     onSetup: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
+    onOpenList: () -> Unit = {},
     viewModel: SpaceRunningViewModel = hiltViewModel(),
     uploadViewModel: HostUploadViewModel = hiltViewModel(),
     mediaViewModel: HostMediaViewModel = hiltViewModel(),
@@ -99,6 +100,8 @@ internal fun SpaceRunningScreen(
     var showExtendDialog by rememberSaveable { mutableStateOf(false) }
     // Nur das Beenden in dieser Ansicht führt danach zum Detail. Ein schon beendeter Space bleibt hier.
     var endRequested by rememberSaveable { mutableStateOf(false) }
+    // Beim Bestätigen gemerkt: Bei „Sofort“ geht es nach dem Ende in die Liste, nicht ins Detail.
+    var endedImmediately by rememberSaveable { mutableStateOf(false) }
     var extendProblem by remember { mutableStateOf<ExtendProblem?>(null) }
     var removing by remember { mutableStateOf<ParticipantInfo?>(null) }
     var rotating by rememberSaveable { mutableStateOf(false) }
@@ -120,11 +123,17 @@ internal fun SpaceRunningScreen(
         if (confirmEnd) showEndDialog = true
     }
     val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
-    LaunchedEffect(state.record?.status) {
+    val currentOnOpenList by rememberUpdatedState(onOpenList)
+    // Nach dem Beenden: Frist führt ins Detail, „Sofort“ in die Liste. Ist der Space schon gelöscht, geht es auch in die Liste,
+    // damit die Ansicht nicht hängt. „Noch nicht geladen“ löst nichts aus.
+    LaunchedEffect(state.record?.status, state.loaded) {
+        if (!endRequested || !state.loaded) return@LaunchedEffect
         val record = state.record
-        if (endedOpensDetail(endRequested, record?.status) && record != null) {
-            endRequested = false
-            currentOnOpenDetail(record.id.value)
+        if (record != null && !endedOpensDetail(endRequested, record.status)) return@LaunchedEffect
+        endRequested = false
+        when {
+            record == null || endedImmediately -> currentOnOpenList()
+            else -> currentOnOpenDetail(record.id.value)
         }
     }
     // Die Medienansicht folgt dem Space, der gerade angezeigt wird (auch ohne Kennung aus der Benachrichtigung).
@@ -264,6 +273,7 @@ internal fun SpaceRunningScreen(
                 TextButton(
                     onClick = {
                         showEndDialog = false
+                        endedImmediately = state.record?.settings?.retentionDays == 0
                         endRequested = true
                         viewModel.end()
                     },
