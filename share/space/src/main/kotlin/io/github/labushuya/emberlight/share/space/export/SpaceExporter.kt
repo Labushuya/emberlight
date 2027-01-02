@@ -252,16 +252,25 @@ class SpaceExporter(
                 return CopyOutcome.Failed(ExportFailureReason.HASH_MISMATCH)
             }
             sink.publish(created)
-            exports.insertExported(
-                ExportedMediaEntity(
-                    mediaId = medium.id,
-                    spaceId = id.value,
-                    targetName = created.fileName,
-                    targetUri = created.uri,
-                    exportedAt = nowMillis(),
-                ),
-            )
-            CopyOutcome.Copied
+            // Ab hier ist die Kopie in der Galerie. Sie wird nie mehr verworfen (ADR 0022). Nur der vermerk wird nachgeholt.
+            handle = null
+            try {
+                withContext(NonCancellable) {
+                    exports.insertExported(
+                        ExportedMediaEntity(
+                            mediaId = medium.id,
+                            spaceId = id.value,
+                            targetName = created.fileName,
+                            targetUri = created.uri,
+                            exportedAt = nowMillis(),
+                        ),
+                    )
+                }
+                CopyOutcome.Copied
+            } catch (failed: Exception) {
+                // Die Kopie bleibt sichtbar, aber ohne Vermerk: Das wird gemeldet, nicht verschwiegen.
+                CopyOutcome.Failed(ExportFailureReason.UNKNOWN)
+            }
         } catch (cancelled: CancellationException) {
             handle?.let { withContext(NonCancellable) { sink.discard(it) } }
             throw cancelled

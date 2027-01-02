@@ -248,6 +248,21 @@ class SpaceExporterTest {
     }
 
     @Test
+    fun aCopyThatIsAlreadyInTheGalleryIsNeverDiscardedWhenItsLedgerEntryFails() {
+        addMedium(MEDIUM_A, MediaFixtures.jpeg(), "a.jpg", "image/jpeg")
+        // Der Vermerk scheitert, nachdem die Kopie sichtbar ist. Verwerfen würde eine fertige Kopie löschen (ADR 0022).
+        sink.afterPublish = { database.close() }
+
+        val outcome = runBlocking { exporter().export(SpaceId(ID), setOf(MEDIUM_A)) }
+
+        assertEquals(1, sink.published.size)
+        assertTrue("Eine sichtbare Kopie darf nicht verworfen werden", sink.discarded.isEmpty())
+        assertTrue(sink.contents.containsKey(sink.published.single().uri))
+        val summary = (outcome as ExportOutcome.Finished).summary
+        assertEquals(listOf(ExportFailure(MEDIUM_A, ExportFailureReason.UNKNOWN)), summary.failed)
+    }
+
+    @Test
     fun aPurgeMarkerSetDuringTheRunStopsItBeforeTheNextFile() {
         addMedium(MEDIUM_A, MediaFixtures.jpeg(), "a.jpg", "image/jpeg")
         addMedium(MEDIUM_B, MediaFixtures.png(), "b.png", "image/png")
