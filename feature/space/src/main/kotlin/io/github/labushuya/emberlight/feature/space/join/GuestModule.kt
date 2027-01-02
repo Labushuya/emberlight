@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
@@ -181,6 +182,7 @@ object GuestModule {
                 vault = StoredGuestVault(store),
                 role = role,
                 sdk = Build.VERSION.SDK_INT,
+                elapsedMillis = SystemClock::elapsedRealtime,
                 trace = trace,
             )
         (context as Application).registerActivityLifecycleCallbacks(ForegroundWatcher(session::setForeground))

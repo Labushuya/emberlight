@@ -64,7 +64,7 @@ internal class GuestHarness {
     val wifi = FakeGuestWifi()
     val links = FakeLinks()
     val vault = MemoryVault()
-    val session = GuestSession(scope, wifi, links, vault, FreeRole, sdk = 34)
+    val session = GuestSession(scope, wifi, links, vault, FreeRole, sdk = 34, elapsedMillis = { 0L })
     val cache = GuestMediaCache(context)
     val sink = FakeSink()
     val downloads = GuestDownloads(context, sink)

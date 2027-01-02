@@ -164,6 +164,7 @@ class GuestSessionServerTest {
                     override fun release() = Unit
                 },
             sdk = 34,
+            elapsedMillis = { 0L },
             timing =
                 GuestTiming(
                     heartbeatMillis = 50,

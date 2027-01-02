@@ -124,6 +124,13 @@ data class GuestTiming(
     val patientPausesMillis: List<Long> = listOf(60_000L, 120_000L) + List(6) { 300_000L },
     val busyPauseMillis: Long = 6_000,
     val retryPauseMillis: Long = 1_000,
+    /**
+     * Um so viel länger als geplant darf das Warten zwischen zwei Nachfragen dauern, bevor der Gast von einer Pause seiner
+     * eigenen App ausgeht. Die Zeit einer Anfrage zählt nicht: Eine langsame Antwort oder ein WLAN-Abbruch ist keine Pause.
+     * 60 s liegen über dem verzögerten Aufwachen eines Geräts und deutlich unter den Minuten, die ein Gerät die App
+     * angehalten hat (ADR 0033, Nachtrag Pausenhinweis).
+     */
+    val pauseThresholdMillis: Long = 60_000L,
 )
 
 private const val WIFI_GRACE_MILLIS = 5_000L
@@ -149,6 +156,11 @@ class GuestSession(
     private val sdk: Int,
     private val timing: GuestTiming = GuestTiming(),
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    /**
+     * Uhr, die auch im Ruhezustand weiterläuft (`SystemClock.elapsedRealtime` auf dem Gerät). Nur damit misst der Gast, ob
+     * seine App angehalten war. Die Wand-Uhr taugt dafür nicht, der Nutzer kann sie verstellen.
+     */
+    private val elapsedMillis: () -> Long,
     private val trace: GuestTrace = GuestTrace(nowMillis),
 ) {
     private enum class Outcome { DONE, LOST, REFUSED, UNREACHABLE }
@@ -172,6 +184,13 @@ class GuestSession(
     private val screen = MutableStateFlow(Screen())
     private val foreground = MutableStateFlow(true)
     private val mutableState = MutableStateFlow(idle())
+    private val pauseShown = MutableStateFlow(false)
+
+    /**
+     * Ob der Gast bemerkt hat, dass seine App angehalten war, und den Hinweis noch nicht geschlossen hat. Gilt für eine
+     * Sitzung: Ein neuer Beitritt oder das Verlassen setzt ihn zurück. Ein neues Anhalten zeigt ihn wieder.
+     */
+    val pauseNotice: StateFlow<Boolean> = pauseShown.asStateFlow()
 
     val state: StateFlow<GuestState> = mutableState.asStateFlow()
 
@@ -218,6 +237,7 @@ class GuestSession(
         admitted = false
         mutableInfo.value = null
         origin = "beitritt"
+        pauseShown.value = false
         start(target)
     }
 
@@ -258,12 +278,18 @@ class GuestSession(
         vault.clear()
         admitted = false
         target = null
+        pauseShown.value = false
         if (inSpace) {
             screen.update { it.copy(leaving = true) }
         } else {
             job?.cancel()
         }
         mutableState.value = GuestState.Idle
+    }
+
+    /** Der Hinweis zur Pause ist geschlossen. Erst ein neues Anhalten zeigt ihn in dieser Sitzung wieder. */
+    fun closePauseNotice() {
+        pauseShown.value = false
     }
 
     /** Die Meldung zum Ende ist gelesen. */
@@ -643,13 +669,28 @@ class GuestSession(
                 val visible = screen.value.visible
                 val pause = if (visible) timing.heartbeatMillis else timing.backgroundHeartbeatMillis
                 // Nur das Zeigen der Ansicht fragt sofort nach, das Verdecken (etwa die Galerie) löst nichts aus.
+                val waitingSince = elapsedMillis()
                 withTimeoutOrNull(pause) { screen.first { (it.visible && !visible) || it.leaving } }
+                noteWait(waitingSince, pause)
             }
         } finally {
             inSpace = false
             // Vor dem Schließen der Verbindung: Übertragungen sehen den Verlust und nicht einen Fehler.
             mutableContent.value = null
         }
+    }
+
+    /**
+     * Prüft ein Warten zwischen zwei Nachfragen. Gemessen wird nur das Warten, nicht die Anfrage: Eine langsame Antwort
+     * und ein WLAN-Abbruch verlängern es nicht. Ist es um mehr als [GuestTiming.pauseThresholdMillis] länger gewesen als
+     * geplant, hat das Gerät die App angehalten.
+     */
+    private fun noteWait(
+        sinceElapsed: Long,
+        plannedMillis: Long,
+    ) {
+        val excess = elapsedMillis() - sinceElapsed - plannedMillis
+        if (excess > timing.pauseThresholdMillis) pauseShown.value = true
     }
 
     /** Ein gemerkter Zugang, dessen bekanntes Ende vorbei ist. */
