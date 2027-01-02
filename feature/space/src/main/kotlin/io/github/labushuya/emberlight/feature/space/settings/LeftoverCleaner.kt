@@ -59,15 +59,21 @@ internal class LeftoverCleaner(
             LeftoverSummary(files = files.size, bytes = files.sumOf { it.length() })
         }
 
-    /** Löscht die Reste, sofern keine Sperre gilt. Teilfehler werden gezählt, nicht verschwiegen. */
+    /**
+     * Löscht die Reste, sofern keine Sperre gilt. Vor jeder Datei wird die Sperre erneut geprüft: Entsteht sie mitten im Lauf,
+     * hört das Aufräumen dort auf (ADR 0035). Bereits gelöschte Dateien bleiben gelöscht. Teilfehler werden gezählt, nicht
+     * verschwiegen.
+     */
     suspend fun clean(): CleanResult =
         withContext(Dispatchers.IO) {
             blockedBy()?.let { return@withContext CleanResult.Blocked(it) }
             var removed = 0
             var failed = 0
-            (knownFiles(guestSpaceDir, GUEST_SPACE) + knownFiles(guestUploadDir, GUEST_UPLOAD)).forEach { file ->
+            for (file in knownFiles(guestSpaceDir, GUEST_SPACE) + knownFiles(guestUploadDir, GUEST_UPLOAD)) {
+                blockedBy()?.let { return@withContext CleanResult.Blocked(it) }
                 if (deleteFile(file)) removed++ else failed++
             }
+            blockedBy()?.let { return@withContext CleanResult.Blocked(it) }
             val selections = removeSelectionLeftovers()
             CleanResult.Done(removed = removed + selections.removed, failed = failed + selections.failed)
         }
