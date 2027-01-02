@@ -158,3 +158,57 @@ Ergänzung: Auch das Öffnen des Speichers selbst verträgt einen gleichzeitig v
 werden auf dem Haupt-Thread aufgelöst). Entfernt der Gastgeber ein Medium oder einen Gast und das Löschen der Dateien
 scheitert mit einer `IOException`, protokolliert `SpaceHostActions` nur die Art und meldet „nicht gefunden“, statt die
 App zu beenden. Reste räumt `SpaceVault.recover` beim nächsten Start auf.
+
+## Nachtrag 02.01.2027: Gelöscht heißt ganz weg
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 10, Punkte 10.48 bis 10.52). Dieser Nachtrag ersetzt die Abschnitte „Status `DELETED` mit Listeneintrag“ und „Aus Liste entfernen“ aus dem Nachtrag 3.6c. Die übrigen Nachträge gelten, soweit sie nicht widersprechen.
+
+**Entscheidung des Nutzers.** Ein gelöschter Space bleibt nicht mehr als Eintrag „Gelöscht“ in der Liste. „Jetzt löschen“ und die automatische Löschung nach Fristende entfernen den Space ganz: Eintrag, Medien, Vorschauen, Teilnehmer, Einladung, Verzeichnis und Titelbild. Die Aktion „Aus Liste entfernen“ entfällt.
+
+**Begründung.** Der Eintrag „Gelöscht“ hatte außer der Vorlage und dem Löschdatum keinen praktischen Nutzen. Nach dem Löschen lässt sich nichts mehr öffnen, weiterführen oder herunterladen, und das Löschdatum brauchte niemand. Die Vorlage gibt es weiter für beendete Spaces, die noch nicht gelöscht sind. In der Praxis blieben dadurch Dutzende leere Einträge stehen.
+
+### Ablauf des Löschens
+
+`SpacePurge.purge` (share/space, `retention/SpacePurge.kt`) in dieser Reihenfolge:
+
+1. Merkmal `purging` setzen. Der Space ist dann als „Löschung unterbrochen“ erkennbar, falls der Vorgang abbricht.
+2. Vault freigeben (`forgetVault`), Medien und Vorschauen entfernen (`SpaceCoverStore.deleteMediaOf`). Das Titelbild bleibt.
+3. In einer Transaktion Medien, Teilnehmer, Pausen und Exporte löschen und den Übergang nach `DELETED` setzen (`SpaceDao.markDeleted`). `DELETED` ist nur noch ein kurzer Zwischenzustand. Die Abfragen für Liste und Detail lassen ihn aus (`SpacesDatabase`, `observeAll` und `observe`).
+4. `discard`: erst das Verzeichnis samt Titelbild (`SpaceCoverStore.deleteSpace`), dann die Zeile (`SpaceDao.delete`).
+
+Es gibt keinen Schemawechsel. Die Spalte `deleted_at` bleibt in der Datenbank, wird aber nicht mehr angezeigt.
+
+### Abbruch an jeder Stelle
+
+| Abbruch nach | Zustand beim nächsten Start | Was passiert |
+|---|---|---|
+| vor Schritt 1 | unverändert | nichts |
+| Schritt 1 bis 2, Dateien noch da | `ENDED`, `purging` | `resumeAll` setzt fort; der Eintrag bleibt sichtbar mit „Löschung unterbrochen“ und „Erneut versuchen“ |
+| Schritt 2, Medien schon weg | `ENDED`, `purging` | `resumeAll` setzt fort; Medienzeilen fallen mit der Transaktion |
+| Schritt 3 (Transaktion) | atomar: entweder `ENDED`+`purging` oder `DELETED` | wie oben |
+| Schritt 4, Verzeichnis weg, Zeile noch da | `DELETED` | `resumeAll` entfernt den Rest |
+| Schritt 4, Zeile wird entfernt | fertig | — |
+
+Ein Eintrag verschwindet nie aus der Liste, solange Medien im Space liegen. Die Liste zeigt `DELETED` nicht. Scheitert das Entfernen des Verzeichnisses nach dem Übergang, liegen nur noch Titelbild und Zwischenzustand vor, keine Medien. Der Eintrag ist dann aus der Liste verschwunden und wird beim nächsten Start ganz entfernt.
+
+**Start.** `resumeAll` entfernt zuerst alle `DELETED`-Reste samt Verzeichnis (auch Altbestand aus v0.3.0-rc.2). Danach setzt es alle `purging`-Spaces fort. Beendete, nicht gelöschte Spaces mit Medien bleiben unberührt.
+
+### Oberfläche
+
+- Liste und Detail zeigen keinen Status „Gelöscht“, kein „Gelöscht am“ und keinen Eintrag „Aus Liste entfernen“. Texte, Dialoge und toter Code sind entfernt (`space_status_deleted`, `space_deleted_at`, `space_deleted_note`, `space_list_remove*`, `space_problem_remove_not_deleted`, `DetailProblem.REMOVE_NOT_DELETED`, `RemoveResult`, `SpacePurge.remove`, `SpaceCoverStore.clearLeftovers`).
+- Ein beendeter Space mit `purging` zeigt im Detail „Löschung unterbrochen“ mit „Erneut versuchen“. Während des Vorgangs in diesem Prozess steht „Wird gerade gelöscht …“. Laufende Löschungen meldet `SpacePurge.runningIds`, im Speicher dieses Prozesses.
+- Nach dem Löschen im Detail verlässt die Anzeige das Detail von selbst, sobald der Eintrag fehlt (`SpaceDetailScreen`, Effekt über `state.record == null`). Das gilt auch für eine offene Detailseite eines automatisch gelöschten Space und für einen Link auf einen entfernten Space. Beides führt zur Liste, ohne Absturz.
+- Die Rückfrage sagt: „Die Fotos und Videos in „…“ werden endgültig gelöscht. Der Space verschwindet aus der Liste. In die Galerie übernommene Kopien bleiben.“ (de) bzw. „The photos and videos in “…” will be deleted permanently. The space disappears from the list. Copies already saved to your gallery stay.“ (en).
+- „Als Vorlage für neuen Space“ bleibt für beendete, nicht gelöschte Spaces. Die Vorlage nimmt keinen gelöschten Space mehr an (`SpaceEditViewModel`).
+- Ein Bestätigungshinweis nach dem Löschen entfällt. Die App hat dafür keinen Baustein; die Meldungsleiste ist für Fehler gedacht (`DetailProblem`).
+
+### Randfälle
+
+- Erinnerung, Wecker und WorkManager für entfernte Spaces: Die Planung liest nur `ENDED` und `ACTIVE`. Ein entfernter Space bekommt keine Erinnerung mehr.
+- Laufende Übernahme (`exportGate`): Die Löschung wartet weiter auf die Übernahme, wie in 3.7 (ADR 0022).
+- Gäste mit altem Zugang: Während des Nachlaufs antwortet der Server mit `410 space_closed` (ADR 0014). Danach läuft kein Server mehr, der Gast bekommt eine Verbindungsablehnung. Das entspricht dem Verhalten beendeter Spaces vor diesem Nachtrag.
+- Exportierte Medien in der Galerie werden nie angefasst.
+
+### Geänderte und entfallene Tests
+
+Siehe Testkatalog, Abschnitt 10, Punkte 10.30 bis 10.32, 10.44 (entfallen) und 10.48 bis 10.52 (neu, offen). Die Goldens `SpaceRemoveDialog` und `SpacesDeletedList` (de und en) entfallen. Geändert hat sich nur `SpaceRetentionPurge` (de und en), wegen des neuen Dialogtexts.
