@@ -770,6 +770,13 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R28.12 Nach Beenden zum Detail.** Handlung: Einen laufenden Space über „Beenden“ und Bestätigung beenden. Erwartet: Sofort die Ansicht des beendeten Space mit Löschdatum, „In Galerie übernehmen“ und „Jetzt löschen“. „Zurück“ führt zur Liste, nicht in den Lauf. *(Unit-Test `SpaceRunningEndedTest`; Gerät offen)*
 
 
+## Nachtrag Navigation nach dem Beenden (02.01.2027)
+
+### Automatisierte Tests (`./gradlew check`)
+
+- `SpaceRunningAfterEndTest`: Beenden aus einer geöffneten Kennung führt ins Detail (Frist größer 0). Beenden aus der Benachrichtigung (ohne Kennung) führt ins Detail. „Sofort“ führt in die Liste, nicht ins Detail. Ein Space, der sofort nach dem Ende gelöscht ist, lässt die Ansicht nicht hängen. Eine Ansicht, die noch nicht geladen ist, navigiert nicht.
+- `SpacesNavigationStackTest`: Nach dem Beenden liegt das Detail über der Liste, „Zurück“ führt in die Liste, auch beim Einstieg über die Benachrichtigung. „Sofort“ landet in der Liste, von beiden Einstiegen aus.
+
 ## 29 Pausenhinweis des Gasts (ADR 0033, Nachtrag 02.01.2027)
 
 ### 29a Automatisierte Tests (`./gradlew check`)

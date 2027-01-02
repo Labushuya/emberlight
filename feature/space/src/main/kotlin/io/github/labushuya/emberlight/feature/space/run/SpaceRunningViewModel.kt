@@ -144,14 +144,23 @@ class SpaceRunningViewModel
          * Ohne Kennung (Route aus der Benachrichtigung) folgt der Zustand dem aktiven Space. Gibt es keinen, ist die Anzeige
          * leer und sagt es.
          */
-        @OptIn(ExperimentalCoroutinesApi::class)
         val state: StateFlow<SpaceRunningUiState> =
-            (
-                spaceId?.let { observeSpace(it) }
-                    ?: runs.observeActive().flatMapLatest { active ->
-                        active?.let { observeSpace(it.id) } ?: flowOf(SpaceRunningUiState(loaded = true))
-                    }
-            ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SpaceRunningUiState())
+            (spaceId?.let { observeSpace(it) } ?: followActive())
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SpaceRunningUiState())
+
+        /**
+         * Ohne Kennung folgt die Ansicht dem aktiven Space. Nach dem Beenden ist er nicht mehr aktiv. Die Ansicht bleibt dann bei
+         * ihm, damit die Navigation nach dem Beenden (Detail oder Liste) ihn noch kennt. Leer ist sie erst, wenn nie ein Space
+         * aktiv war.
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private fun followActive(): Flow<SpaceRunningUiState> {
+            var lastActive: SpaceId? = null
+            return runs.observeActive().flatMapLatest { active ->
+                active?.let { lastActive = it.id }
+                lastActive?.let { observeSpace(it) } ?: flowOf(SpaceRunningUiState(loaded = true))
+            }
+        }
 
         init {
             viewModelScope.launch { closeIfExpired() }

@@ -70,6 +70,7 @@ import io.github.labushuya.emberlight.feature.space.navigateToSpaceRunning
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceSetup
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceTemplate
 import io.github.labushuya.emberlight.feature.space.navigateToSpaces
+import io.github.labushuya.emberlight.feature.space.navigateToSpacesAfterEnd
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesList
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesSelecting
 import io.github.labushuya.emberlight.feature.space.retention.RetentionRoutes
@@ -240,6 +241,7 @@ private fun AppNavHost(navController: NavHostController) {
             onSetup = { id -> navController.navigateToSpaceSetup(id) },
             onOpenRunning = { id -> navController.navigateToSpaceRunning(id) },
             onOpenDetail = { id -> navController.navigateToSpaceDetailAfterEnd(id) },
+            onOpenList = { navController.navigateToSpacesAfterEnd() },
             onRunning = { id -> navController.navigateToSpaceRunning(id, afterStart = true) },
             onBack = { navController.popBackStack() },
         )
