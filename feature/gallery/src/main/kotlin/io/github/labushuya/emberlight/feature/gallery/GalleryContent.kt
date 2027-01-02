@@ -59,6 +59,7 @@ internal fun GalleryContent(
     onZoomLevelChange: (Int) -> Unit,
     playback: ViewerPlaybackViewModel,
     onAbout: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
     exif: ExifLookup = ExifLookup.None,
@@ -84,6 +85,7 @@ internal fun GalleryContent(
             onAlbumClick = onAlbumClick,
             onZoomLevelChange = onZoomLevelChange,
             onAbout = onAbout,
+            onSettings = onSettings,
             browser = browser,
             photosGridState = photosGridState,
             albumsGridState = albumsGridState,
@@ -103,6 +105,7 @@ private fun GalleryScaffold(
     onAlbumClick: (Long?) -> Unit,
     onZoomLevelChange: (Int) -> Unit,
     onAbout: () -> Unit,
+    onSettings: () -> Unit,
     browser: MediaBrowserState,
     photosGridState: LazyGridState,
     albumsGridState: LazyGridState,
@@ -115,7 +118,7 @@ private fun GalleryScaffold(
             Column {
                 TopAppBar(
                     title = { Text(text = stringResource(R.string.feature_gallery_title)) },
-                    actions = { GalleryOverflowMenu(onAbout = onAbout) },
+                    actions = { GalleryOverflowMenu(onAbout = onAbout, onSettings = onSettings) },
                     scrollBehavior = scrollBehavior,
                 )
                 SecondaryTabRow(selectedTabIndex = tab.ordinal) {

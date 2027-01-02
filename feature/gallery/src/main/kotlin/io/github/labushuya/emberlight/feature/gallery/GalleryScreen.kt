@@ -21,6 +21,7 @@ import io.github.labushuya.emberlight.feature.gallery.viewer.ViewerPlaybackViewM
 internal fun GalleryScreen(
     onAlbumClick: (Long?) -> Unit,
     onAbout: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: GalleryViewModel = hiltViewModel(),
     playback: ViewerPlaybackViewModel = hiltViewModel(),
@@ -38,6 +39,7 @@ internal fun GalleryScreen(
         onOpenSettings = rememberAppSettingsOpener(),
         onAlbumClick = onAlbumClick,
         onAbout = onAbout,
+        onSettings = onSettings,
         onZoomLevelChange = viewModel::onZoomLevelChanged,
         playback = playback,
         exif = details,

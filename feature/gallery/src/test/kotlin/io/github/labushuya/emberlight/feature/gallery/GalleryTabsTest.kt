@@ -179,6 +179,7 @@ class GalleryTabsTest {
                     playback = testPlayback(),
                     onAlbumClick = onAlbumClick,
                     onAbout = {},
+                    onSettings = {},
                     onZoomLevelChange = {},
                 )
             }

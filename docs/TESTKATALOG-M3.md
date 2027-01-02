@@ -724,3 +724,27 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
 - [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
 - [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.
+
+## Speicher-Übersicht und Aufräumen der Reste (01.01.2027, ADR 0035)
+
+### 28a Automatisierte Tests
+
+- Werteableitung: Cache wird aus „Daten“ herausgerechnet, „Gesamt“ ohne Doppelzählung, negative Werte werden auf 0 gesetzt (`StorageModelTest`).
+- Fehlerzweig: Eine fehlgeschlagene Abfrage wird zur Zeile „Fehler“, der Abbruch der Coroutine bleibt erhalten (`StorageModelTest`).
+- Zählen nur erlaubter Ordner: Nur bekannte Dateien in `guest-space` und `guest-upload` zählen, unbekannte und Dateien außerhalb bleiben außen vor (`LeftoverCleanerTest`).
+- Sperre: Laufende Gast-Sitzung, Übertragung oder Übernahme verhindert das Löschen, bevor eine Datei entfernt ist. Die Sperre wird direkt vor dem Löschen erneut geprüft (`LeftoverCleanerTest`, `SettingsContentTest`).
+- Teilfehler: Nicht entfernbare Dateien werden gezählt und gemeldet (`LeftoverCleanerTest`).
+- Medien beendeter Spaces bleiben beim Aufräumen unberührt, mit echten Dateien im Testordner (`LeftoverCleanerTest`).
+- Symbolische Links werden weder gezählt noch verfolgt noch gelöscht (`LeftoverCleanerTest`).
+- Auswahldateien: Ein abgebrochener, nie gestarteter Auftrag und ein durch KEEP verworfener Auftrag lassen keine Datei zurück. Wartende und laufende Auswahl zählt nie als Rest (`SpaceExportQueueTest`, Rot-Nachweis im Commit `59f7ee2`).
+- Bedienung: Tippen auf einen beendeten Space öffnet dessen Detailseite, der laufende Space hat keinen Weg zum Löschen, Aufräumen fragt vor dem Löschen (`SettingsContentTest`).
+- Navigation: Überlaufmenü öffnet „Einstellungen“ und kehrt zur Galerie zurück (`SettingsNavigationTest`).
+- Goldens: `Settings_phone_de.png`, `Settings_phone_en.png` (über `recordRoborazziDebug`, jeweils angesehen).
+
+### 28b Messung am Gerät (offen)
+
+- Werte gegen die App-Info auf Android 10 und auf Android 14 vergleichen (App, Daten ohne Cache, Zwischenspeicher).
+- Sperre bei laufender Gast-Sitzung: Aufräumen ist gesperrt, mit dem passenden Grund.
+- Aufräumen: Zahl und Größe stimmen nach dem Löschen, die Zeile wird neu gezählt.
+- Sprung zum Space: Antippen eines beendeten Space führt zu seiner Detailseite, dort bleibt das endgültige Löschen mit Rückfrage.
+- Sperre bei laufender Übernahme in die Galerie.

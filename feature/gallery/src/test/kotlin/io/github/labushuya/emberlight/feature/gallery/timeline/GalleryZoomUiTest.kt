@@ -260,6 +260,7 @@ class GalleryZoomUiTest {
                         playback = testPlayback(),
                         onAlbumClick = {},
                         onAbout = {},
+                        onSettings = {},
                         onZoomLevelChange = { next ->
                             changes += next
                             level = next

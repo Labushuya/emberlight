@@ -92,6 +92,7 @@ class GalleryWiringTest {
                 GalleryScreen(
                     onAlbumClick = {},
                     onAbout = {},
+                    onSettings = {},
                     viewModel = viewModel,
                     playback = testPlayback(),
                     details = ViewerDetailsViewModel(NoPhotoExifSource, emptySet()),

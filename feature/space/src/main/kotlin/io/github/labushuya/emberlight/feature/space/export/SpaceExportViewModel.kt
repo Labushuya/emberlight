@@ -141,7 +141,7 @@ class SpaceExportViewModel
         fun toggle(mediaId: String) = update { it.toggle(mediaId) }
 
         fun cancel() {
-            SpaceExportQueue.cancel(context, spaceId)
+            viewModelScope.launch { SpaceExportQueue.cancel(context, spaceId) }
         }
 
         /** Prüft den Platz und reiht die Übernahme ein. Ohne Auswahl oder während eines Laufs geschieht nichts. */

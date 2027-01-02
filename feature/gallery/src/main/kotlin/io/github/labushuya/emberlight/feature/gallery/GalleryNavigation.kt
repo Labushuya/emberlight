@@ -18,9 +18,10 @@ data object GalleryRoute
 fun NavGraphBuilder.galleryScreen(
     onAlbumClick: (Long?) -> Unit,
     onAbout: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     composable<GalleryRoute> {
-        GalleryScreen(onAlbumClick = onAlbumClick, onAbout = onAbout)
+        GalleryScreen(onAlbumClick = onAlbumClick, onAbout = onAbout, onSettings = onSettings)
     }
 }
 
