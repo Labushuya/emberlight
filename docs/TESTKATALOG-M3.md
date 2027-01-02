@@ -806,3 +806,19 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - Beenden mit „Sofort löschen“: der Dialog zeigt den Warnhinweis.
 - Space mit abgelaufener Frist nach Neustart des Geräts oder mit vorgestellter Uhr: Warnung erscheint, Löschdatum ist einen Tag später, danach wird gelöscht.
 - Die Liste verlassen während einer Löschung: die Löschung ist danach trotzdem vollständig.
+
+## 31 Sofort löschen beim Beenden (ADR 0021, Nachtrag 02.01.2027 (4))
+
+### 31a Automatisierte Tests (`./gradlew check`)
+
+- `SpacePurgeTest`: Bestätigtes „Sofort“ entfernt Medien, Teilnehmer, Verzeichnis und Zeile direkt. Frist größer null, geänderte Frist und laufender Space bleiben unberührt. Ein Abbruch mitten in der Löschung wird beim nächsten Start fortgesetzt.
+- `SpaceRunnerTest`: Die Löschung wird erst nach dem Nachlauf gemeldet. Ohne Bestätigung gibt es keine Meldung. Ein Ende des Dienstes im Nachlauf meldet die bestätigte Löschung trotzdem. Ein unterbrochener Space ohne Server wird sofort gemeldet. Ohne Ende gibt es nichts.
+- `SpaceRunningViewModelTest`: Das Beenden mit Frist 0 gibt die Bestätigung an den Dienst weiter, mit Frist 7 nicht.
+
+### 31b Gerätetests (offen)
+
+- Space mit „Sofort löschen“ beenden: Der Space verschwindet nach dem Nachlauf von 60 s aus Liste und Detail, ohne weiteren Tipp.
+- Während des Nachlaufs die Liste öffnen: Der Space bleibt bis zum Ende des Nachlaufs erhalten.
+- Beenden mit „Sofort löschen“ und die App danach in den Hintergrund legen: Die Löschung läuft trotzdem zu Ende.
+- Beenden mit „Sofort löschen“ und die App während des Nachlaufs beenden: Nach dem nächsten Start ist der Space vollständig weg oder als „Nicht vollständig gelöscht“ mit „Nochmal löschen“ zu sehen.
+- Frist „1 Tag“ beenden: Der Space bleibt erhalten, Medien sind weiter da.

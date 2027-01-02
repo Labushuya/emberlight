@@ -1,16 +1,24 @@
 package io.github.labushuya.emberlight.share.space.retention
 
+import android.content.Context
 import androidx.room.withTransaction
 import io.github.labushuya.emberlight.share.space.SpaceId
+import io.github.labushuya.emberlight.share.space.SpaceVaults
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.export.SpaceExportGate
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Ergebnis einer Löschung. */
 sealed interface PurgeResult {
@@ -51,6 +59,9 @@ class SpacePurge(
     private val spaces = database.spaces()
     private val running = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Nur eine Löschung je Space zur Zeit. Ein zweiter Aufruf wartet und findet danach den Space schon weg. */
+    private val lock = Mutex()
+
     /** Kennungen der Löschungen, die in diesem Prozess gerade laufen. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
     val runningIds: StateFlow<Set<String>> = running.asStateFlow()
 
@@ -63,45 +74,60 @@ class SpacePurge(
      */
     suspend fun purgeWhenNotExporting(id: SpaceId): PurgeResult = purgeAs(id, waitForExport = false)
 
+    /**
+     * Löscht einen beendeten Space sofort nach dem Ende, weil der Gastgeber „Sofort löschen“ beim Beenden bestätigt hat. Der
+     * Aufrufer wartet, bis Server und Hotspot aus sind. Gilt nur für einen beendeten Space mit der Frist „sofort“ (0 Tage, ohne
+     * geänderte Frist). Jeder andere Space bleibt unberührt und liefert [PurgeResult.NotEnded] (ADR 0021, Nachtrag 02.01.2027 (4)).
+     */
+    suspend fun purgeSofortAfterEnd(id: SpaceId): PurgeResult = purgeAs(id, waitForExport = true, sofortOnly = true)
+
     private suspend fun purgeAs(
         id: SpaceId,
         waitForExport: Boolean,
-    ): PurgeResult {
-        val row = spaces.find(id.value) ?: return PurgeResult.Purged
-        // `DELETED` ist nur ein Zwischenzustand. Ein solcher Rest (Altbestand oder Abbruch) wird jetzt ganz entfernt.
-        if (row.status == SpaceStatus.DELETED.name) {
-            running.update { it + id.value }
-            try {
-                discard(id)
-            } finally {
-                running.update { it - id.value }
+        sofortOnly: Boolean = false,
+    ): PurgeResult =
+        lock.withLock {
+            // Der Zustand wird erst unter der Sperre gelesen, damit eine Änderung der Frist davor gilt.
+            val row = spaces.find(id.value) ?: return@withLock PurgeResult.Purged
+            // `DELETED` ist nur ein Zwischenzustand. Ein solcher Rest (Altbestand oder Abbruch) wird jetzt ganz entfernt.
+            if (row.status == SpaceStatus.DELETED.name) {
+                running.update { it + id.value }
+                try {
+                    discard(id)
+                } finally {
+                    running.update { it - id.value }
+                }
+                return@withLock PurgeResult.Purged
             }
-            return PurgeResult.Purged
+            if (!row.purging && row.status != SpaceStatus.ENDED.name) return@withLock PurgeResult.NotEnded
+            if (sofortOnly &&
+                (row.retentionDays != 0 || row.retentionUntil != null)
+            ) {
+                return@withLock PurgeResult.NotEnded
+            }
+            if (waitForExport) {
+                // Eine laufende Übernahme sieht `purging` vor der nächsten Datei und bricht ab. Hier wird auf sie gewartet,
+                // damit nie eine Kopie mitten im Schreiben aus dem Space fällt (Paket 3.7, ADR 0022).
+                if (!row.purging) spaces.markPurging(id.value)
+                running.update { it + id.value }
+                try {
+                    exportGate.exclusive(id) { removeSpace(id) }
+                } finally {
+                    running.update { it - id.value }
+                }
+                return@withLock PurgeResult.Purged
+            }
+            exportGate.tryExclusive(id) {
+                if (!row.purging) spaces.markPurging(id.value)
+                running.update { it + id.value }
+                try {
+                    removeSpace(id)
+                } finally {
+                    running.update { it - id.value }
+                }
+                PurgeResult.Purged
+            } ?: PurgeResult.Busy
         }
-        if (!row.purging && row.status != SpaceStatus.ENDED.name) return PurgeResult.NotEnded
-        if (waitForExport) {
-            // Eine laufende Übernahme sieht `purging` vor der nächsten Datei und bricht ab. Hier wird auf sie gewartet,
-            // damit nie eine Kopie mitten im Schreiben aus dem Space fällt (Paket 3.7, ADR 0022).
-            if (!row.purging) spaces.markPurging(id.value)
-            running.update { it + id.value }
-            try {
-                exportGate.exclusive(id) { removeSpace(id) }
-            } finally {
-                running.update { it - id.value }
-            }
-            return PurgeResult.Purged
-        }
-        return exportGate.tryExclusive(id) {
-            if (!row.purging) spaces.markPurging(id.value)
-            running.update { it + id.value }
-            try {
-                removeSpace(id)
-            } finally {
-                running.update { it - id.value }
-            }
-            PurgeResult.Purged
-        } ?: PurgeResult.Busy
-    }
 
     /** Die Löschung selbst. Nur aufrufen, während die Übernahme-Sperre des Space gehalten wird. */
     private suspend fun removeSpace(id: SpaceId) {
@@ -156,5 +182,50 @@ class SpacePurge(
             }
         }
         return pending.size
+    }
+
+    companion object {
+        @Volatile
+        private var sharedInstance: SpacePurge? = null
+
+        /** Läuft im Prozess zu Ende, auch wenn der Dienst oder die Ansicht schon beendet sind (ADR 0021, Nachtrag 02.01.2027 (4)). */
+        private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /**
+         * Die eine Löschung des Prozesses. Oberfläche und Dienst teilen sie, damit „wird gerade gelöscht“ überall stimmt und nie
+         * zwei Löschungen je Space laufen.
+         */
+        fun shared(context: Context): SpacePurge =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: create(context.applicationContext).also { sharedInstance = it }
+            }
+
+        private fun create(context: Context): SpacePurge {
+            val vaults = SpaceVaults.shared(context)
+            return SpacePurge(
+                database = SpacesDatabase.shared(context),
+                covers = SpaceCoverStore(SpacesDatabase.spacesDirectory(context)),
+                forgetVault = { id -> vaults.forget(id) },
+            )
+        }
+
+        /**
+         * Startet die Sofort-Löschung nach dem Ende im Prozess. Ein Fehler wird protokolliert, der Space bleibt `purging` und
+         * der nächste Lauf oder Start setzt ihn fort.
+         */
+        fun launchSofortAfterEnd(
+            context: Context,
+            id: SpaceId,
+        ) {
+            processScope.launch {
+                try {
+                    shared(context).purgeSofortAfterEnd(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    RetentionLog.purgeFailed(id, failed)
+                }
+            }
+        }
     }
 }

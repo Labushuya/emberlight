@@ -101,6 +101,84 @@ class SpaceRunnerTest {
         }
 
     @Test
+    fun aConfirmedSofortStopRequestsThePurgeOnlyAfterTheGraceIsOver() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            env.submit(RunCommand.Stop(StopReason.USER, purgeSofort = true))
+            runCurrent()
+            assertTrue("Im Nachlauf darf noch nichts gelöscht werden.", env.host.sofortPurges.isEmpty())
+
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(listOf(spaceId), env.host.sofortPurges)
+            assertEquals(RunState.Idle, env.state.value)
+        }
+
+    @Test
+    fun aStopWithoutTheConfirmedSofortRequestsNoPurge() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            env.submit(RunCommand.Stop(StopReason.USER))
+            runCurrent()
+            advanceTimeBy(SpaceRunner.CLOSE_GRACE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(1, env.host.ended.size)
+            assertTrue(env.host.sofortPurges.isEmpty())
+        }
+
+    @Test
+    fun aDestroyedServiceDuringTheGraceStillRequestsTheConfirmedPurge() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.submit(RunCommand.Start(spaceId, port = 0))
+            runCurrent()
+
+            env.submit(RunCommand.Stop(StopReason.USER, purgeSofort = true))
+            runCurrent()
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertEquals(listOf(spaceId), env.host.sofortPurges)
+        }
+
+    @Test
+    fun aConfirmedSofortStopOfAnInterruptedSpaceRequestsThePurgeAfterTheEnd() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+            env.beats.save(RunBeat(spaceId, START, 0L, START, 0L, FIXED_PORT))
+
+            env.submit(RunCommand.Stop(StopReason.USER, purgeSofort = true))
+            runCurrent()
+
+            assertEquals(listOf(spaceId), env.host.ended.map { it.first })
+            assertEquals(listOf(spaceId), env.host.sofortPurges)
+        }
+
+    @Test
+    fun aDestroyedServiceWithoutEndNeverRequestsAPurge() =
+        runTest {
+            val env = Env(this)
+            env.setup = persistedSetup()
+
+            env.submit(RunCommand.Stop(StopReason.DESTROYED))
+            runCurrent()
+
+            assertTrue(env.host.sofortPurges.isEmpty())
+        }
+
+    @Test
     fun aStopOfAQueuedStartThatDiedRevertsItToDraft() =
         runTest {
             val env = Env(this)
@@ -1886,6 +1964,13 @@ class SpaceRunnerTest {
 
         override suspend fun abortStart(spaceId: SpaceId) {
             aborted += spaceId
+        }
+
+        /** Sofort-Löschungen, die der Betrieb nach dem Ende angefordert hat. */
+        val sofortPurges = mutableListOf<SpaceId>()
+
+        override fun purgeSofort(spaceId: SpaceId) {
+            sofortPurges += spaceId
         }
 
         /** Die Merkung des wartenden Start, wie sie die Einstellungsdatei des Dienstes hält. */

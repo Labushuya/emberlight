@@ -50,8 +50,13 @@ internal sealed interface RunCommand {
     /** Der Gastgeber startet den verlorenen Hotspot neu. */
     data object RestartHotspot : RunCommand
 
+    /**
+     * Beendet den Space. Mit [purgeSofort] hat der Gastgeber „Sofort löschen“ im Beenden-Dialog bestätigt. Dann löscht der
+     * Betrieb den Space, sobald Server und Hotspot aus sind (ADR 0021, Nachtrag 02.01.2027 (4)). Ohne Bestätigung nie.
+     */
     data class Stop(
         val reason: StopReason,
+        val purgeSofort: Boolean = false,
     ) : RunCommand
 
     /** Regelmäßiger Herzschlag: Ablauf prüfen, Pausen erkennen, Benachrichtigung aktualisieren. */
@@ -230,6 +235,12 @@ internal interface RunHost {
     /** Der gemerkte wartende Start aus einem früheren Lauf, `null` wenn keiner wartet. */
     fun queuedStart(): SpaceId? = null
 
+    /**
+     * Der Space wurde mit bestätigtem „Sofort löschen“ beendet, und Server und Hotspot sind aus. Die Löschung läuft im Prozess
+     * weiter, der Betrieb wartet nicht darauf.
+     */
+    fun purgeSofort(spaceId: SpaceId) {}
+
     fun onEvent(event: RunEvent)
 
     /** Aktualisiert die Dauermeldung des laufenden Space (z. B. „noch 2 Std.“). */
@@ -309,6 +320,12 @@ internal class SpaceRunner(
     /** Wartet die Frist des Nachlaufs ab und meldet dann [RunCommand.GraceOver]. */
     private var graceJob: Job? = null
 
+    /**
+     * Der Space, den der Gastgeber mit bestätigtem „Sofort löschen“ beendet hat. Die Löschung wird gemeldet, sobald Server und
+     * Hotspot aus sind ([purgeAfterEnd]). Ohne Bestätigung bleibt das Feld leer.
+     */
+    private var sofortPurge: SpaceId? = null
+
     /** Startet den Verarbeiter. Einmal aufrufen. */
     fun run(): Job = scope.launch { for (command in commands) handle(command) }
 
@@ -352,7 +369,7 @@ internal class SpaceRunner(
     private suspend fun handle(command: RunCommand) {
         when (command) {
             is RunCommand.Start -> start(command)
-            is RunCommand.Stop -> stop(command.reason)
+            is RunCommand.Stop -> stop(command.reason, command.purgeSofort)
             RunCommand.Heartbeat -> heartbeat()
             RunCommand.Expire -> expire()
             RunCommand.GraceOver -> graceOver()
@@ -713,7 +730,10 @@ internal class SpaceRunner(
      * fallen. Pausiert ist der Server schon aus, dann endet der Betrieb sofort. Nur [StopReason.DESTROYED] lässt den Nachlauf
      * aus, weil der Dienst dann ohnehin endet.
      */
-    private suspend fun stop(reason: StopReason) {
+    private suspend fun stop(
+        reason: StopReason,
+        purgeSofort: Boolean = false,
+    ) {
         val current = phase
         if (current is Phase.Closing) {
             // Der Nachlauf läuft schon. Ein Stopp gilt dem wartenden Start (er wird abgebrochen). Nur das Ende des Dienstes
@@ -740,7 +760,7 @@ internal class SpaceRunner(
         }
         if (current is Phase.Idle) {
             // Ein Ende des Dienstes (DESTROYED) lässt den Space aktiv, nur der Gastgeber beendet ihn.
-            if (reason == StopReason.USER) endInterrupted()
+            if (reason == StopReason.USER) endInterrupted(purgeSofort)
             host.onIdle()
             return
         }
@@ -763,7 +783,10 @@ internal class SpaceRunner(
         val endedAt = if (reason == StopReason.EXPIRED) minOf(now, setup.expiresAtMillis ?: now) else now
         // Ab hier gilt das Ende für jede Anfrage, auch während die Datenbank den Space schreibt.
         if (current is Phase.Running) closedAt = endedAt
-        if (setup.persisted) host.endSpace(setup.spaceId, endedAt)
+        if (setup.persisted) {
+            host.endSpace(setup.spaceId, endedAt)
+            if (purgeSofort) sofortPurge = setup.spaceId
+        }
         // Ein beendeter Space hat keinen Lauf mehr zum Fortsetzen.
         beats.clear()
         runBeat = null
@@ -784,6 +807,7 @@ internal class SpaceRunner(
             host.stopHotspot()
             closedAt = null
             host.releaseLocks()
+            purgeAfterEnd()
             phase = Phase.Idle
             publish(RunState.Idle)
             host.onIdle()
@@ -795,7 +819,7 @@ internal class SpaceRunner(
      * Prozess-Tod. Er endet wie beim Ablauf ohne Server, ohne Server oder Hotspot zu starten. War die Frist schon um, gilt
      * sie als Ende. Ein Start, der im Nachlauf gewartet hat und nie lief, geht dagegen zurück auf Entwurf.
      */
-    private suspend fun endInterrupted() {
+    private suspend fun endInterrupted(purgeSofort: Boolean) {
         val (spaceId, endedAt) =
             when (val decision = decideIdle()) {
                 RestartDecision.NothingToDo -> return
@@ -812,6 +836,21 @@ internal class SpaceRunner(
         host.cancelExpiry()
         endWithoutServer(spaceId, endedAt)
         host.dismissAlert()
+        // Ohne Server gibt es nichts mehr abzuwarten: Die bestätigte Sofort-Löschung kann sofort gehen.
+        if (purgeSofort) {
+            sofortPurge = spaceId
+            purgeAfterEnd()
+        }
+    }
+
+    /**
+     * Meldet die bestätigte Sofort-Löschung, sobald Server und Hotspot aus sind. Ohne Bestätigung gibt es nichts zu melden,
+     * und die Meldung wird nur einmal gegeben.
+     */
+    private fun purgeAfterEnd() {
+        val spaceId = sofortPurge ?: return
+        sofortPurge = null
+        host.purgeSofort(spaceId)
     }
 
     /** Die Frist des Nachlaufs ist um. Der Server stoppt. Ein Befehl, der nach dem Ende kommt, bleibt folgenlos. */
@@ -833,6 +872,8 @@ internal class SpaceRunner(
         hotspot = null
         host.releaseLocks()
         closedAt = null
+        // Server und Hotspot sind aus: Erst jetzt darf die bestätigte Sofort-Löschung beginnen (ADR 0021, Nachtrag (4)).
+        purgeAfterEnd()
         phase = Phase.Idle
         publish(RunState.Idle)
         val next = pendingStart

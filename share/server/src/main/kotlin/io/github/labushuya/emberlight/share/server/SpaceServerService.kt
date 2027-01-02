@@ -34,6 +34,7 @@ import io.github.labushuya.emberlight.share.space.invite.AndroidKeyStoreHostKey
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.participants.AndroidKeyStoreInviteSecretCipher
 import io.github.labushuya.emberlight.share.space.participants.InviteSecretCipher
+import io.github.labushuya.emberlight.share.space.retention.SpacePurge
 import io.github.labushuya.emberlight.share.space.run.ActiveSpan
 import io.github.labushuya.emberlight.share.space.run.PauseEvent
 import io.github.labushuya.emberlight.share.space.run.PrefsRunBeatStore
@@ -109,7 +110,9 @@ class SpaceServerService : Service() {
         }
         when (intent.action) {
             ACTION_STOP -> {
-                runner.submit(RunCommand.Stop(StopReason.USER))
+                // Nur die App selbst sendet den Stopp (nicht exportiert). „Sofort löschen“ kommt nur mit der Bestätigung im Dialog.
+                val purgeSofort = intent.getBooleanExtra(EXTRA_PURGE_SOFORT, false)
+                runner.submit(RunCommand.Stop(StopReason.USER, purgeSofort = purgeSofort))
                 return START_STICKY
             }
 
@@ -323,6 +326,11 @@ class SpaceServerService : Service() {
             } catch (failure: IOException) {
                 Log.w("EmberlightServer", "Teilstände nicht gelöscht")
             }
+        }
+
+        override fun purgeSofort(spaceId: SpaceId) {
+            // Im Prozess, nicht im Dienst: Die Löschung läuft zu Ende, auch wenn der Dienst schon gestoppt ist.
+            SpacePurge.launchSofortAfterEnd(applicationContext, spaceId)
         }
 
         override suspend fun abortStart(spaceId: SpaceId) {
@@ -751,6 +759,7 @@ class SpaceServerService : Service() {
         const val EXTRA_PORT = "io.github.labushuya.emberlight.share.server.PORT"
         const val EXTRA_SPACE_ID = "io.github.labushuya.emberlight.share.server.SPACE_ID"
         const val EXTRA_RESUME = "io.github.labushuya.emberlight.share.server.RESUME"
+        const val EXTRA_PURGE_SOFORT = "io.github.labushuya.emberlight.share.server.PURGE_SOFORT"
         const val EXTRA_ENDS_AT = "io.github.labushuya.emberlight.share.server.ENDS_AT"
 
         /** Ziel, das die App beim Öffnen per Benachrichtigung bekommt. Die App wertet es aus. */
@@ -883,9 +892,17 @@ class SpaceServerService : Service() {
                 .putExtra(EXTRA_RESUME, resume)
                 .apply { spaceId?.let { putExtra(EXTRA_SPACE_ID, it.value) } }
 
-        /** Stoppintent. Beendet den Space durch den Gastgeber und gibt die Sperren frei. */
-        fun stopIntent(context: Context): Intent =
-            Intent(context, SpaceServerService::class.java).setAction(ACTION_STOP)
+        /**
+         * Stoppintent. Beendet den Space durch den Gastgeber und gibt die Sperren frei. Mit [purgeSofort] hat der Gastgeber
+         * „Sofort löschen“ im Beenden-Dialog bestätigt.
+         */
+        fun stopIntent(
+            context: Context,
+            purgeSofort: Boolean = false,
+        ): Intent =
+            Intent(context, SpaceServerService::class.java)
+                .setAction(ACTION_STOP)
+                .putExtra(EXTRA_PURGE_SOFORT, purgeSofort)
 
         /** Intent für den Wecker am geplanten Ende (ADR 0017). */
         fun expireIntent(context: Context): Intent =

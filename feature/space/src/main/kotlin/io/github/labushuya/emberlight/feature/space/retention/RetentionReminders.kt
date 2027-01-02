@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.labushuya.emberlight.share.server.SpaceServerService
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
@@ -68,7 +69,11 @@ class RetentionReminders internal constructor(
     suspend fun checkNow(now: Long) =
         detached {
             checkLock.withLock {
-                repository.purgeDue(now).forEach { notifier.cancel(it) }
+                // Läuft ein Nachlauf, bleibt der Server bis zu seinem Ende an. Gelöscht wird erst danach (ADR 0021, Nachtrag (4)).
+                val closing = SpaceServerService.closing.value
+                if (!closing) {
+                    repository.purgeDue(now).forEach { notifier.cancel(it) }
+                }
                 // Die Verlängerung zählt nur einmal: Danach ist die Warnung zum neuen Ende vermerkt (auch ohne Berechtigung).
                 repository.plan(now).extendDue.forEach { id ->
                     repository.extendExpired(id, now)?.let { notifier.post(it) }
@@ -78,7 +83,11 @@ class RetentionReminders internal constructor(
                     // Ohne Berechtigung bleibt die Erinnerung offen. Die Liste und das Detail zeigen den Hinweis.
                     if (notifier.post(reminder)) repository.markReminded(reminder.spaceId, reminder.plannedAt)
                 }
-                scheduleAt(plan.nextCheckAt)
+                // Wurde im Nachlauf nichts gelöscht, prüft der Wecker nach dem Nachlauf erneut. Sonst bliebe ein abgelaufener
+                // Space bis zum nächsten Auslöser liegen.
+                val recheck =
+                    if (closing) now + SpaceServerService.closeGraceSeconds * 1000L + RECHECK_MARGIN_MILLIS else null
+                scheduleAt(listOfNotNull(plan.nextCheckAt, recheck).minOrNull())
             }
         }
 
@@ -144,5 +153,8 @@ class RetentionReminders internal constructor(
 
     private companion object {
         const val REQUEST_CHECK = 0x5245_5443
+
+        /** Zuschlag nach dem Nachlauf, damit der Wecker nicht vor dessen Ende klingelt. */
+        const val RECHECK_MARGIN_MILLIS = 5_000L
     }
 }

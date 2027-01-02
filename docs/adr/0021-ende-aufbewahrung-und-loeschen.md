@@ -254,3 +254,53 @@ Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 30b). Ergänzt die N
 **Nicht geändert.** Das Verzeichnis eines Space wird beim Öffnen des Speichers weiter angelegt (`SpaceStorage.init`). Das Anlegen hängt an Lese- und Schreibwegen (Titelbild, Vorschau, Temp). Eine Änderung dort könnte Gast-Uploads brechen. Folge: Ein leerer Ordner kann nach dem Löschen wieder entstehen, ohne Medien. Bleibt so.
 
 **Nicht bestätigt.** Ein offenes Datei-Handle nach dem Löschen (Note 20, Android 10) ließ sich im Code nicht belegen. Vorschau-Renderer und Stückuploads schließen ihre Handles über `use` oder `finally`. Einzige nicht selbst geschlossene Stelle ist die Auslieferung über Ktor (`LocalFileContent`). Ein Gerätetest wäre nötig.
+
+## Nachtrag 02.01.2027 (4): „Sofort löschen“ beim Beenden
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 30b). Ergänzt den Nachtrag (3). Wo sie sich widersprechen, gilt dieser.
+
+**Befund (Integration 17, Xperia Android 14 und Note 20 Android 10).** Das Beenden mit bestätigtem „Sofort löschen“ setzte nur den
+Status `ENDED`. Die Löschung lief erst mit dem nächsten Prüflauf `RetentionReminders.checkNow`. Nach dem Beenden startete niemand
+einen Prüflauf. Der Space stand als „Wird heute gelöscht“, bis ein anderer Auslöser kam.
+
+**Entscheidung.** Bestätigt die Nutzerin bzw. der Nutzer im Beenden-Dialog „Sofort löschen“ (Frist 0 Tage, ohne geänderte Frist),
+löscht der Betrieb den Space direkt nach dem Ende: sobald Server und Hotspot aus sind. Der Nachlauf von 60 s bleibt, damit Gäste das
+Ende wie bisher erfahren. Die Löschung folgt danach und läuft wie „Jetzt löschen“ (`SpacePurge.purgeSofortAfterEnd`).
+
+**Weg der Bestätigung.**
+- `SpaceRunningViewModel.end` gibt die Bestätigung nur weiter, wenn die Frist 0 Tage ist. Der Stopp-Intent trägt das Extra
+  `EXTRA_PURGE_SOFORT`. Der Dienst ist nicht exportiert, also kann nur die App selbst diesen Stopp mit Löschung senden.
+- `RunCommand.Stop(USER, purgeSofort = true)` merkt den Space im Betrieb (`SpaceRunner.sofortPurge`). Gemeldet wird er über
+  `RunHost.purgeSofort` erst dann: nach dem Nachlauf (`finishClosing`), bei einer Pause direkt nach dem Stopp des Servers, bei einem
+  unterbrochenen Space ohne Server direkt nach dem Ende. Ein Abbruch des Nachlaufs durch den Dienst (`DESTROYED`) meldet ebenfalls.
+- Die Löschung läuft im Prozess (`SpacePurge.launchSofortAfterEnd`, eigener Prozess-Scope). Sie hängt nicht an der Ansicht und nicht am
+  Dienst. Die Bedingung (beendet, Frist 0, keine geänderte Frist) wird unter der Sperre der Löschung erneut geprüft.
+- Oberfläche und Dienst teilen sich eine Instanz (`SpacePurge.shared`). Eine Sperre serialisiert Löschungen je Instanz, damit zwei
+  Läufe nie denselben Space gleichzeitig räumen.
+
+**Während des Nachlaufs.** Der Prüflauf `checkNow` löscht dann nichts. Er plant nach dem Nachlauf erneut (Wecker), damit der Fall
+„Ablauf ohne Bestätigung“ nach dem Nachlauf trotzdem gelöscht wird.
+
+**Wege, auf denen ein Space endet (Stand nach diesem Nachtrag).**
+
+| Weg | Frist | Verhalten |
+|---|---|---|
+| Beenden im Dialog, bestätigt | 0 Tage, keine Änderung | `ENDED`, Nachlauf 60 s, dann direkt gelöscht (neu) |
+| Beenden im Dialog, bestätigt | 1 bis 90 Tage | unverändert: `ENDED`, Löschung nach Frist |
+| Beenden im Dialog, bei Unterbrechung ohne Server | 0 Tage | Ende, sofort gelöscht (neu) |
+| Frist läuft ab, Server läuft | 0 Tage | `ENDED`, Vorwarnung zehn Minuten vor dem Ende, Nachlauf; Löschung durch den Wecker nach dem Nachlauf (Prüflauf ist im Nachlauf gesperrt, der Wecker plant erneut) |
+| Frist läuft ab, kein Server | 0 Tage | wie oben ohne Nachlauf, Löschung durch den Wecker |
+| Frist abgelaufen ohne Vorwarnung | beliebig | einmal um einen Tag verlängert und gewarnt (Nachtrag 3), keine Löschung |
+| Benachrichtigung „Ansehen“ | beliebig | nur Detail öffnen, kein Ende |
+| Benachrichtigung „1 Tag länger“ | beliebig | Frist verlängern, nichts löschen |
+| Benachrichtigung „Jetzt löschen“ | nach Ende | öffnet die Bestätigung im Detail, Löschung nur nach dem Bestätigen |
+| Hotspot fällt aus | beliebig | Space bleibt aktiv, Pause, kein Ende, keine Löschung |
+| App-Abbruch oder Prozess-Tod (`DESTROYED`) | beliebig | Space bleibt aktiv, kein Ende, keine Löschung; der nächste Start setzt ihn fort |
+| Neustart des Handys | beliebig | wie App-Abbruch: aktiv, kein Ende, keine Löschung |
+| Unterbrechung ohne Server, Gastgeber beendet nicht | 0 Tage | Ende erst durch Bestätigung oder Fristende |
+
+**Was unverändert bleibt.** Die Löschung ohne Bestätigung folgt nur nach gesendeter Warnung oder bestätigtem „Sofort“ (Nachtrag 3).
+Scheitert eine Löschung, bleibt der Space `purging`. Die Liste zeigt „Nicht vollständig gelöscht“ mit „Nochmal löschen“.
+
+**Tests.** `SpacePurgeTest` (Sofort mit Medien, Frist größer null, geänderte Frist, laufender Space, Abbruch mitten in der Löschung),
+`SpaceRunnerTest` (Sofort erst nach dem Nachlauf, ohne Bestätigung nichts, Abbruch im Nachlauf, unterbrochener Space, `DESTROYED`).

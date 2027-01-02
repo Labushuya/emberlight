@@ -95,17 +95,12 @@ object SpacesModule {
     @Singleton
     fun provideRetentionRepository(
         database: SpacesDatabase,
-        vaults: SpaceVaults,
         @ApplicationContext context: Context,
     ): RetentionRepository =
         RetentionRepository(
             database = database,
-            purge =
-                SpacePurge(
-                    database = database,
-                    covers = SpaceCoverStore(spacesDirectory(context)),
-                    forgetVault = { id -> vaults.forget(id) },
-                ),
+            // Dieselbe Löschung wie im Dienst: Oberfläche und Dienst teilen sich die Sperre und den Stand „läuft“.
+            purge = SpacePurge.shared(context),
         )
 
     @Provides

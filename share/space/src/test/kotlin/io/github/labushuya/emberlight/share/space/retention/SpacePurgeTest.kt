@@ -119,6 +119,81 @@ class SpacePurgeTest {
         assertTrue(runBlocking { database.spaces().observeAll().first() }.isEmpty())
     }
 
+    @Test
+    fun sofortWithMediaRemovesFilesAndEntryRightAway() {
+        // Bestätigtes „Sofort löschen“ beim Beenden: Medien, Teilnehmer, Verzeichnis und Zeile gehen direkt, ohne Prüfzyklus.
+        insertSpace(ID, "ENDED", purging = false, retentionDays = 0)
+        insertMedium(ID)
+        insertParticipant(ID)
+        dir().apply { mkdirs() }.resolve("abc").writeText("datei")
+        dir().resolve("cover-$SHA256").writeText("bild")
+
+        val result = runBlocking { purger().purgeSofortAfterEnd(SpaceId(ID)) }
+
+        assertEquals(PurgeResult.Purged, result)
+        assertNull(runBlocking { database.spaces().find(ID) })
+        assertTrue(runBlocking { database.media().allOf(ID) }.isEmpty())
+        assertTrue(runBlocking { database.participants().activeOf(ID) }.isEmpty())
+        assertFalse(dir().exists())
+        assertEquals(listOf(SpaceId(ID)), forgotten)
+    }
+
+    @Test
+    fun aRetentionGreaterThanZeroIsNotPurgedByTheSofortPath() {
+        insertSpace(ID, "ENDED", purging = false, retentionDays = 1)
+        insertMedium(ID)
+        dir().apply { mkdirs() }.resolve("abc").writeText("datei")
+
+        assertEquals(PurgeResult.NotEnded, runBlocking { purger().purgeSofortAfterEnd(SpaceId(ID)) })
+        assertEquals("ENDED", runBlocking { database.spaces().find(ID) }?.status)
+        assertEquals(false, runBlocking { database.spaces().find(ID) }?.purging)
+        assertTrue(runBlocking { database.media().allOf(ID) }.isNotEmpty())
+        assertTrue(dir().resolve("abc").exists())
+        assertTrue(forgotten.isEmpty())
+    }
+
+    @Test
+    fun aChangedRetentionIsNotPurgedByTheSofortPath() {
+        // Die Frist wurde nach dem Ende geändert: Dann ist „Sofort“ nicht mehr die gültige Frist.
+        insertSpace(ID, "ENDED", purging = false, retentionDays = 0, retentionUntil = 9_000L)
+        insertMedium(ID)
+
+        assertEquals(PurgeResult.NotEnded, runBlocking { purger().purgeSofortAfterEnd(SpaceId(ID)) })
+        assertTrue(runBlocking { database.media().allOf(ID) }.isNotEmpty())
+    }
+
+    @Test
+    fun aRunningSpaceIsNotPurgedByTheSofortPath() {
+        insertSpace(ID, "ACTIVE", purging = false, retentionDays = 0)
+        insertMedium(ID)
+        dir().apply { mkdirs() }.resolve("abc").writeText("datei")
+
+        assertEquals(PurgeResult.NotEnded, runBlocking { purger().purgeSofortAfterEnd(SpaceId(ID)) })
+        assertEquals("ACTIVE", runBlocking { database.spaces().find(ID) }?.status)
+        assertTrue(dir().resolve("abc").exists())
+    }
+
+    @Test
+    fun anAbortInTheSofortPurgeIsContinuedByTheNextStart() {
+        insertSpace(ID, "ENDED", purging = false, retentionDays = 0)
+        insertMedium(ID)
+        dir().apply { mkdirs() }.resolve("cover-$SHA256").writeText("bild")
+
+        failForget = true
+        try {
+            runBlocking { purger().purgeSofortAfterEnd(SpaceId(ID)) }
+            fail("Der Abbruch muss den Vorgang unterbrechen")
+        } catch (expected: IllegalStateException) {
+            // Erwartet: die Löschung ist mitten im Vorgang abgebrochen.
+        }
+        assertEquals(true, runBlocking { database.spaces().find(ID) }?.purging)
+
+        failForget = false
+        assertEquals(1, runBlocking { purger().resumeAll() })
+        assertNull(runBlocking { database.spaces().find(ID) })
+        assertFalse(dir().exists())
+    }
+
     private fun dir(id: String = ID): File = File(spacesDir, id)
 
     @Test
@@ -287,6 +362,8 @@ class SpacePurgeTest {
         id: String,
         status: String,
         purging: Boolean,
+        retentionDays: Int = 1,
+        retentionUntil: Long? = null,
     ) {
         runBlocking {
             database.spaces().upsert(
@@ -297,12 +374,13 @@ class SpacePurgeTest {
                     coverSha256 = null,
                     lifetimePreset = "ONE_DAY",
                     lifetimeUntil = null,
-                    retentionDays = 1,
+                    retentionDays = retentionDays,
                     storageLimitBytes = 4L * 1024 * 1024 * 1024,
                     status = status,
                     createdAt = 1_000L,
                     updatedAt = 2_000L,
                     endedAt = if (status == "ENDED") 2_000L else null,
+                    retentionUntil = retentionUntil,
                     purging = purging,
                 ),
             )

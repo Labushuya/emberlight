@@ -279,9 +279,16 @@ class SpaceRunningViewModel
             if (clock.wallMillis() >= expires) controller.expire()
         }
 
-        /** Beendet den Space. Die Oberfläche hat die Bestätigung eingeholt. */
+        /**
+         * Beendet den Space. Die Oberfläche hat die Bestätigung eingeholt. Bei der Frist „sofort“ (0 Tage) löscht der Betrieb
+         * den Space nach dem Nachlauf, weil der Dialog genau das angekündigt hat.
+         */
         fun end() {
-            controller.end()
+            val sofort =
+                state.value.record
+                    ?.settings
+                    ?.retentionDays == 0
+            controller.end(purgeSofort = sofort)
         }
 
         /**
