@@ -377,7 +377,8 @@ interface SpaceDao {
     @Query("SELECT id FROM space")
     suspend fun allIds(): List<String>
 
-    @Query("SELECT * FROM space WHERE id = :id AND status != 'DELETED'")
+    /** Auch `DELETED` ist sichtbar, solange der Eintrag noch da ist: dann sind Dateien übrig (ADR 0021, Nachtrag 02.01.2027). */
+    @Query("SELECT * FROM space WHERE id = :id")
     fun observe(id: String): Flow<SpaceEntity?>
 
     /** Der aktive Space, höchstens einer (Paket 3.3: nur ein aktiver Space gleichzeitig). */
@@ -390,7 +391,11 @@ interface SpaceDao {
     @Query("SELECT * FROM space WHERE status = 'ACTIVE'")
     suspend fun allActive(): List<SpaceEntity>
 
-    @Query("SELECT * FROM space WHERE status != 'DELETED' ORDER BY created_at DESC, id")
+    /**
+     * Alle Zeilen, auch `DELETED`. Ein solcher Eintrag steht nur noch, weil Dateien übrig sind. Er bleibt sichtbar, bis er
+     * ganz weg ist (Liste: „Nicht vollständig gelöscht“).
+     */
+    @Query("SELECT * FROM space ORDER BY created_at DESC, id")
     fun observeAll(): Flow<List<SpaceEntity>>
 
     @Query("DELETE FROM space WHERE id = :id")

@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.labushuya.emberlight.feature.space.ConfirmDialogProperties
 import io.github.labushuya.emberlight.feature.space.R
+import io.github.labushuya.emberlight.feature.space.deletionText
 
 /**
  * Bildschirm „Einstellungen“ (ADR 0035): Speicher der App, beendete Spaces und Reste zum Aufräumen. Jedes Mal, wenn der
@@ -251,16 +252,18 @@ private fun LazyListScope.cleanupSection(
     if (phase is CleanupPhase.Blocked) {
         item { BodyText(text = stringResource(blockText(phase.reason))) }
     }
-    item {
-        val canClean =
-            leftovers is Load.Ready && leftovers.value.files > 0 &&
+    // Ohne Reste gibt es nichts aufzuräumen. Dann fehlt der Knopf ganz, statt deaktiviert zu erscheinen.
+    if (leftovers is Load.Ready && leftovers.value.files > 0) {
+        item {
+            val canClean =
                 block is Load.Ready && block.value == null && phase !is CleanupPhase.Running
-        OutlinedButton(
-            onClick = onAskClean,
-            enabled = canClean,
-            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-        ) {
-            Text(text = stringResource(R.string.settings_cleanup_button))
+            OutlinedButton(
+                onClick = onAskClean,
+                enabled = canClean,
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.settings_cleanup_button))
+            }
         }
     }
     when (phase) {
@@ -311,12 +314,25 @@ private fun SpaceRow(
     ListItem(
         headlineContent = { Text(text = row.name) },
         supportingContent = {
+            val until = row.deletionUntil
             Text(
                 text =
-                    if (running) {
-                        stringResource(R.string.settings_spaces_running_size, size)
-                    } else {
-                        stringResource(R.string.settings_spaces_ended_size, size)
+                    when {
+                        running -> {
+                            stringResource(R.string.settings_spaces_running_size, size)
+                        }
+
+                        until != null -> {
+                            stringResource(
+                                R.string.settings_spaces_ended_size_until,
+                                size,
+                                deletionText(until, System.currentTimeMillis()),
+                            )
+                        }
+
+                        else -> {
+                            stringResource(R.string.settings_spaces_ended_size, size)
+                        }
                     },
             )
         },

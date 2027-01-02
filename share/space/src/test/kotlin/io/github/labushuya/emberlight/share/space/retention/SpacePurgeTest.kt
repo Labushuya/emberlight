@@ -8,6 +8,7 @@ import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,6 +57,67 @@ class SpacePurgeTest {
             if (failForget) throw IllegalStateException("Abbruch im Test")
             forgotten += id
         }
+
+    @Test
+    fun aDeletedLeftoverStaysInTheListUntilItIsGoneAndIsNoLongerRunning() {
+        // Zwischenzustand mit übrig gebliebenem Verzeichnis (Abbruch nach dem Übergang, vor dem Entfernen der Zeile).
+        insertSpace(ID, "DELETED", purging = false)
+        dir().apply { mkdirs() }.resolve("cover-$SHA256").writeText("bild")
+
+        val listed = runBlocking { database.spaces().observeAll().first() }.map { it.id }
+        assertEquals(listOf(ID), listed)
+        assertEquals("DELETED", runBlocking { database.spaces().observe(ID).first() }?.status)
+
+        assertEquals(PurgeResult.Purged, runBlocking { purger().purge(SpaceId(ID)) })
+
+        assertNull(runBlocking { database.spaces().find(ID) })
+        assertFalse(dir().exists())
+        assertTrue(runBlocking { database.spaces().observeAll().first() }.isEmpty())
+        assertTrue(purger().runningIds.value.isEmpty())
+    }
+
+    @Test
+    fun aRunningPurgeIsMarkedWhileItRunsAndUnmarkedAfterwards() {
+        insertSpace(ID, "ENDED", purging = false)
+        insertMedium(ID)
+        val seen = mutableListOf<Set<String>>()
+        // Der Vergessen-Schritt läuft mitten in der Löschung: dort muss der Space als laufend gemerkt sein.
+        lateinit var recording: SpacePurge
+        recording =
+            SpacePurge(database, covers, forgetVault = { id ->
+                seen += recording.runningIds.value
+                forgotten += id
+            })
+
+        runBlocking { recording.purge(SpaceId(ID)) }
+
+        assertEquals(listOf(setOf(ID)), seen)
+        assertTrue(recording.runningIds.value.isEmpty())
+    }
+
+    @Test
+    fun aFailedRetryKeepsTheEntryInTheListWithItsMarkerAndTheNextTryRemovesIt() {
+        // Der erste Versuch scheitert mitten in der Löschung. Der Eintrag bleibt sichtbar, der nächste Versuch schafft ihn weg.
+        insertSpace(ID, "ENDED", purging = false)
+        insertMedium(ID)
+        failForget = true
+        try {
+            runBlocking { purger().purge(SpaceId(ID)) }
+            fail("Der Abbruch muss den Vorgang unterbrechen")
+        } catch (expected: IllegalStateException) {
+            // Erwartet: erster Versuch gescheitert.
+        }
+
+        val listed = runBlocking { database.spaces().observeAll().first() }
+        assertEquals(listOf(ID), listed.map { it.id })
+        assertEquals(true, listed.single().purging)
+        assertTrue(purger().runningIds.value.isEmpty())
+
+        failForget = false
+        assertEquals(PurgeResult.Purged, runBlocking { purger().purge(SpaceId(ID)) })
+        assertNull(runBlocking { database.spaces().find(ID) })
+        assertTrue(runBlocking { database.spaces().observeAll().first() }.isEmpty())
+    }
 
     private fun dir(id: String = ID): File = File(spacesDir, id)
 

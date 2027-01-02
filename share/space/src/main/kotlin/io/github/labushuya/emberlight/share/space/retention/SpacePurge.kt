@@ -55,7 +55,12 @@ class SpacePurge(
         val row = spaces.find(id.value) ?: return PurgeResult.Purged
         // `DELETED` ist nur ein Zwischenzustand. Ein solcher Rest (Altbestand oder Abbruch) wird jetzt ganz entfernt.
         if (row.status == SpaceStatus.DELETED.name) {
-            discard(id)
+            running.update { it + id.value }
+            try {
+                discard(id)
+            } finally {
+                running.update { it - id.value }
+            }
             return PurgeResult.Purged
         }
         if (!row.purging && row.status != SpaceStatus.ENDED.name) return PurgeResult.NotEnded

@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -107,6 +108,35 @@ class SettingsContentTest {
 
         composeRule.onNodeWithText(context.getString(R.string.settings_cleanup_confirm_yes)).performClick()
         assertEquals(1, cleaned)
+    }
+
+    @Test
+    fun withoutLeftoversThereIsNoCleanupButtonAtAll() {
+        show(state(files = 0))
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.settings_cleanup_none))
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertEquals(
+            0,
+            composeRule
+                .onAllNodesWithText(
+                    context.getString(R.string.settings_cleanup_button),
+                ).fetchSemanticsNodes()
+                .size,
+        )
+    }
+
+    @Test
+    fun anEndedSpaceShowsItsDeletionDayNextToTheSize() {
+        val today = ended.copy(deletionUntil = System.currentTimeMillis())
+        show(state().copy(spaces = Load.Ready(listOf(running, today))))
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.space_deletion_today), substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

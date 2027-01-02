@@ -28,3 +28,9 @@ Stand: 01.01.2027. Anlass: Der Nutzer will sehen, wie viel Speicher emberlight b
 - Eine Gast-Sitzung oder Übertragung blockiert das Aufräumen. Ein Zugriff während eines Ladevorgangs ist damit ausgeschlossen, bis zur letzten Prüfung vor dem Löschen.
 - Gelöscht werden nur Dateien, die die App selbst ablegt. Was ein Nutzer in die Ordner legt, bleibt unangetastet.
 - Die Zahlen für „App“ und „Daten“ hängen von Android ab. Die Nachprüfung gegen die App-Info erfolgt auf Android 10 und 14 am Gerät.
+
+## Nachtrag 02.01.2027: Löschdatum und Aufräumen nur mit Resten
+
+- **Beendete Spaces** zeigen neben der Größe das Löschdatum („Wird heute gelöscht“, „Wird morgen gelöscht“, „Wird am … gelöscht“). Die Frist ist dieselbe wie beim automatischen Löschen (siehe [ADR 0021](0021-ende-aufbewahrung-und-loeschen.md), Nachtrag 02.01.2027 Teil 2).
+- **Reste aufräumen:** Der Knopf „Aufräumen“ erscheint nur, wenn es Reste gibt. Ohne Reste steht nur „Hier gibt es nichts aufzuräumen.“. Vorher stand der Knopf deaktiviert daneben, was wie ein Fehler wirkte.
+

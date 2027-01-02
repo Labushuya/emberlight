@@ -746,6 +746,14 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - Navigation: Überlaufmenü öffnet „Einstellungen“ und kehrt zur Galerie zurück (`SettingsNavigationTest`).
 - Goldens: `Settings_phone_de.png`, `Settings_phone_en.png` (über `recordRoborazziDebug`, jeweils angesehen).
 
+- Nicht vollständig gelöscht (`SpaceLeftoverListTest`, Compose): Eintrag mit Chip „Nicht vollständig gelöscht“ und Knopf „Nochmal löschen“, der Knopf löst ohne Rückfrage aus. Läuft die Löschung gerade, gibt es keinen Chip und der Knopf ist gesperrt („Wird gelöscht …“). Ein normal beendeter Space bekommt keinen Hinweis.
+- Zwischenzustand `DELETED` (`SpacePurgeTest`): Bleibt ein Verzeichnis übrig, steht der Eintrag weiter in der Liste, bis er ganz weg ist. Während des Vorgangs ist die Löschung als laufend gemerkt, danach nicht mehr. Rot-Nachweis: Mit dem alten Filter `status != 'DELETED'` schlägt `aDeletedLeftoverStaysInTheListUntilItIsGoneAndIsNoLongerRunning` fehl, ohne die Chip-Anzeige schlägt `SpaceLeftoverListTest` fehl.
+- Löschdatum (`DeletionDateTest`, Robolectric): heute, morgen, Datum, Jahreswechsel, Zeitzone des Geräts, Sprache Deutsch und Englisch, dieselbe Frist wie beim automatischen Löschen, Sofort-Löschung.
+- Einstellungen (`SettingsContentTest`): ohne Reste fehlt der Knopf „Aufräumen“ ganz. Das Löschdatum steht neben der Größe.
+- Update-Test (`PublishedReleaseUpgradeTest.rc2SpaceResumesWithNewInviteAndKeepsMedia`, Robolectric): Der Name ist kürzer als zuvor. Ein Lauf mit dem langen Namen brach einmal mit `SQLiteCantOpenDatabaseException` ab, danach fünf Läufe grün. Die Ursache ist nicht belegt (Vermutung: Pfadlänge unter Windows, nicht geprüft). Offen, kein Befund am Update-Pfad, siehe Testkommentar.
+- Goldens `SpacesRetentionList_phone_de` und `SpacesRetentionList_phone_en` neu aufgenommen: Die Karte zeigt jetzt „Wird am … gelöscht“ statt „Löschung am …“. Die Uhr für „heute“ ist dort fest gesetzt (`LocalDeletionClock`), damit der Text nicht vom Kalendertag des Prüflaufs abhängt.
+- Golden `SpacesLeftover_phone_de` (neu, angesehen): Der Eintrag mit Chip „Nicht vollständig gelöscht“ und Knopf „Nochmal löschen“, darunter ein normal beendeter Space mit „Wird am 21. Oktober gelöscht“.
+
 ### 28b Messung am Gerät (offen)
 
 - Werte gegen die App-Info auf Android 10 und auf Android 14 vergleichen (App, Daten ohne Cache, Zwischenspeicher).
@@ -753,6 +761,11 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - Aufräumen: Zahl und Größe stimmen nach dem Löschen, die Zeile wird neu gezählt.
 - Sprung zum Space: Antippen eines beendeten Space führt zu seiner Detailseite, dort bleibt das endgültige Löschen mit Rückfrage.
 - Sperre bei laufender Übernahme in die Galerie.
+- [ ] **R28.6 Nicht vollständig gelöscht, Neustart.** Handlung: Beendeten Space mit Medien über „Jetzt löschen“ bestätigen, während des Löschens die App beenden (aus dem Speicher wischen), danach neu öffnen. Erwartet: Beim Öffnen setzt die App die Löschung fort, der Eintrag verschwindet ohne Chip. Medien und Verzeichnis sind weg.
+- [ ] **R28.7 Nochmal löschen ohne Rückfrage.** Handlung: Falls ein Eintrag mit „Nicht vollständig gelöscht“ stehen bleibt, in der Liste „Nochmal löschen“ tippen. Erwartet: Die Löschung startet sofort ohne Rückfrage, der Knopf zeigt „Wird gelöscht …“, danach verschwindet der Eintrag. Lässt sich der Zustand am Gerät nicht herstellen, Punkt als „nicht herstellbar“ markieren. Die automatischen Tests decken ihn ab.
+- [ ] **R28.8 Löschdatum.** Handlung: Space mit Aufbewahrung „1 Tag“ beenden, danach Übersicht und Einstellungen ansehen. Erwartet: „Wird morgen gelöscht“ auf der Karte und neben der Größe unter „Beendete Spaces“. Bei „Sofort löschen“: „Wird heute gelöscht“.
+- [ ] **R28.9 Aufräumen ohne Reste.** Handlung: Einstellungen öffnen, wenn keine Reste da sind. Erwartet: Nur „Hier gibt es nichts aufzuräumen.“, kein Knopf „Aufräumen“. Mit Resten erscheint der Knopf.
+
 
 ## 29 Pausenhinweis des Gasts (ADR 0033, Nachtrag 02.01.2027)
 

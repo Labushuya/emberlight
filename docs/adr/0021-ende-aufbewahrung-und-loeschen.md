@@ -212,3 +212,23 @@ Ein Eintrag verschwindet nie aus der Liste, solange Medien im Space liegen. Die 
 ### Geänderte und entfallene Tests
 
 Siehe Testkatalog, Abschnitt 10, Punkte 10.30 bis 10.32, 10.44 (entfallen) und 10.48 bis 10.52 (neu, offen). Die Goldens `SpaceRemoveDialog` und `SpacesDeletedList` (de und en) entfallen. Geändert hat sich nur `SpaceRetentionPurge` (de und en), wegen des neuen Dialogtexts.
+
+## Nachtrag 02.01.2027 (2): Rest bleibt sichtbar, Löschdatum
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 28b). Dieser Nachtrag ändert den Abschnitt „Oberfläche“ des vorigen Nachtrags: Die Abfragen `SpaceDao.observeAll` und `SpaceDao.observe` lassen `DELETED` nicht mehr aus, solange die Zeile da ist. Ein Eintrag bleibt damit sichtbar, bis wirklich alles weg ist, auch wenn nur noch das Verzeichnis oder das Titelbild übrig ist.
+
+**Nicht vollständig gelöscht.** Ein Eintrag mit `purging` oder im Zwischenzustand `DELETED`, dessen Löschung in diesem Prozess nicht läuft (`SpacePurge.runningIds`), zeigt:
+
+- an der Karte in der Übersicht den Chip „Nicht vollständig gelöscht“ und direkt darunter den Knopf „Nochmal löschen“,
+- in der Detailseite denselben Text und den Knopf.
+
+Ein Tipp auf „Nochmal löschen“ startet `SpacePurge.purge` sofort, ohne Detailseite und ohne erneute Rückfrage, denn das Löschen wurde schon bestätigt (`SpacesListViewModel.retryDelete`). Während die Löschung läuft, gibt es keinen Chip. Der Knopf ist gesperrt und zeigt „Wird gelöscht …“.
+
+Scheitert die erneute Löschung, bleibt der Eintrag mit Chip stehen. Der nächste Start (`resumeAll`) und jede Prüfung (`checkNow`) setzen die Löschung fort. Ist der Eintrag danach weg, ist er ganz weg.
+
+`DELETED` läuft in `SpacePurge.purge` jetzt ebenfalls als laufende Löschung, also auch beim Entfernen des Verzeichnisses.
+
+**Löschdatum.** Beendete Spaces zeigen auf der Karte und in den Einstellungen neben der Größe, wann sie gelöscht werden: „Wird heute gelöscht“, „Wird morgen gelöscht“ oder „Wird am 9. Januar gelöscht“. Das Jahr steht nur dabei, wenn es vom laufenden Jahr abweicht. Der Tag kommt aus derselben Rechnung wie das automatische Löschen (`RetentionRules.effectiveUntil`) in der Zeitzone des Geräts (`DeletionDay`, `deletionDay`). Eine Frist „ohne Ablauf“ gibt es nicht. Die Frist liegt zwischen 0 und 90 Tagen, deshalb entfällt die Variante „Bleibt, bis du ihn löschst“.
+
+**Begründung.** Ein Rest darf nicht unsichtbar sein: Dann bleiben Medien im Speicher, ohne dass jemand sieht, dass der Space noch da ist. Der Hinweis steht deshalb am Eintrag selbst, nicht in einer eigenen Ansicht.
+

@@ -210,6 +210,8 @@ internal fun SpaceDetailContent(
     val settings = record.settings
     val editable = record.status == SpaceStatus.DRAFT
     val ended = record.status == SpaceStatus.ENDED
+    // Ein Rest ist nicht vollständig gelöscht: `purging` oder der Zwischenzustand `DELETED` (ADR 0021, Nachtrag 02.01.2027).
+    val leftover = record.purging || record.status == SpaceStatus.DELETED
     val untilMillis =
         record.endedAt?.let {
             RetentionRules.effectiveUntil(it, settings.retentionDays, record.retentionUntil)
@@ -345,8 +347,14 @@ internal fun SpaceDetailContent(
                     media()
                 }
 
-                // Gelöschte Spaces sind nicht mehr abfragbar (ADR 0021, Nachtrag 02.01.2027). Der Zweig steht nur für die Vollständigkeit.
-                SpaceStatus.DELETED -> {}
+                // Gelöschte Spaces sind nicht mehr abfragbar. Bleibt ein Rest übrig, steht er hier als unvollständig (ADR 0021, Nachtrag 02.01.2027).
+                SpaceStatus.DELETED -> {
+                    Text(
+                        text = stringResource(R.string.space_retention_interrupted),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
             if (!editable) {
                 Spacer(Modifier.height(8.dp))
@@ -361,11 +369,11 @@ internal fun SpaceDetailContent(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            if (ended && !purgeRunning) {
-                // Unterbrochen: erneut versuchen. Die Bestätigung gilt schon für diese Löschung, sie wird nicht noch einmal gefragt.
+            if ((ended || leftover) && !purgeRunning) {
+                // Nicht vollständig: erneut löschen. Die Bestätigung gilt schon für diese Löschung, sie wird nicht noch einmal gefragt.
                 OutlinedButton(
                     onClick = {
-                        if (record.purging) {
+                        if (leftover) {
                             onPurge()
                         } else {
                             confirmPurge = true
@@ -376,7 +384,7 @@ internal fun SpaceDetailContent(
                 ) {
                     Text(
                         stringResource(
-                            if (record.purging) R.string.space_retention_retry else R.string.space_retention_purge,
+                            if (leftover) R.string.space_retention_retry else R.string.space_retention_purge,
                         ),
                     )
                 }

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.os.storage.StorageManager
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
+import io.github.labushuya.emberlight.share.space.retention.RetentionRules
 import java.io.IOException
 
 /**
@@ -54,12 +55,17 @@ internal fun readAppStorage(context: Context): AppStorage {
 /** Wo ein Space steht: läuft er, oder ist er beendet und wartet auf das Löschen. */
 internal enum class SpaceStorageState { RUNNING, ENDED }
 
-/** Eine Zeile „Beendete Spaces“ mit der Belegung des Space in Bytes. Fotos und Videos zählen hier mit. */
+/**
+ * Eine Zeile „Beendete Spaces“ mit der Belegung des Space in Bytes. Fotos und Videos zählen hier mit. [deletionUntil] ist
+ * das Ende der Aufbewahrung, also der Tag der automatischen Löschung. `null` beim laufenden Space und bei einer Löschung,
+ * die schon läuft.
+ */
 internal data class SpaceStorageRow(
     val id: String,
     val name: String,
     val bytes: Long,
     val state: SpaceStorageState,
+    val deletionUntil: Long? = null,
 )
 
 /**
@@ -76,7 +82,22 @@ internal suspend fun spaceStorageRows(database: SpacesDatabase): List<SpaceStora
     val ended =
         spaces
             .allEnded()
-            .map { SpaceStorageRow(it.id, it.name, media.usedBytes(it.id), SpaceStorageState.ENDED) }
-            .sortedByDescending { it.bytes }
+            .map {
+                SpaceStorageRow(
+                    id = it.id,
+                    name = it.name,
+                    bytes = media.usedBytes(it.id),
+                    state = SpaceStorageState.ENDED,
+                    // Dieselbe Frist wie das automatische Löschen (RetentionRules, siehe RetentionReminderPlanner.purgeAt).
+                    deletionUntil =
+                        if (it.purging) {
+                            null
+                        } else {
+                            it.endedAt?.let { ended ->
+                                RetentionRules.effectiveUntil(ended, it.retentionDays, it.retentionUntil)
+                            }
+                        },
+                )
+            }.sortedByDescending { it.bytes }
     return listOfNotNull(running) + ended
 }

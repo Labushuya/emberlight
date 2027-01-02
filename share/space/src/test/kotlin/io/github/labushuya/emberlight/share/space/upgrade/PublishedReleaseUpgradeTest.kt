@@ -61,9 +61,14 @@ class PublishedReleaseUpgradeTest {
     /**
      * rc.2 mit einem noch laufenden Space: Die neue Version hat dessen Einladung nicht mehr lesbar, weil der Schlüssel
      * `emberlight.space.host.v1` fehlt. Die Einladung wird neu ausgestellt (ein gültiger QR-Code), die Medien bleiben.
+     *
+     * Der Name ist kürzer als zuvor. Ein Lauf mit dem alten, langen Namen brach einmal mit `SQLiteCantOpenDatabaseException`
+     * ab, danach liefen fünf Läufe mit dem kürzeren Namen grün. Die Ursache ist nicht belegt. Vermutet wird die Pfadlänge
+     * unter Windows (Robolectric-Testordner mit Methodenname und Zufallszahl), das ist nicht geprüft. Auf dem Gerät gilt
+     * diese Grenze nicht.
      */
     @Test
-    fun aSpaceThatWasRunningInVersion030Rc2ResumesWithANewInviteAndKeepsItsMedia() {
+    fun rc2SpaceResumesWithNewInviteAndKeepsMedia() {
         val spacesDir = File(context.noBackupFilesDir, "spaces").apply { mkdirs() }
         val databaseFile = File(spacesDir, "spaces.db")
         val spaceDir = File(spacesDir, SPACE).apply { mkdirs() }
