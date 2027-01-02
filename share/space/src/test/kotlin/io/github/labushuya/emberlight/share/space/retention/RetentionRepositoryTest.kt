@@ -5,8 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.labushuya.emberlight.share.space.SpaceEntity
 import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
+import io.github.labushuya.emberlight.share.space.export.SpaceExportGate
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -171,10 +176,45 @@ class RetentionRepositoryTest {
         val dueBeforeTheDay = runBlocking { repository.purgeDue(now = endedAt + day - 1) }
         assertTrue(dueBeforeTheDay.isEmpty())
 
+        runBlocking { database.spaces().setRemindedFor(ID, endedAt + day / 2) }
         val due = runBlocking { repository.purgeDue(now = endedAt + day) }
         assertEquals(listOf(SpaceId(ID)), due)
         assertNull(runBlocking { database.spaces().find(ID) })
         assertEquals("ENDED", runBlocking { database.spaces().find(OTHER_ID) }?.status)
+    }
+
+    @Test
+    fun aRunningExportHoldsOnlyItsOwnSpaceBackFromTheAutomaticPurge() {
+        // Übernahme läuft für ID. Die automatische Löschung überspringt ihn (nächster Lauf), die andere Löschung läuft weiter.
+        val gate = SpaceExportGate()
+        val repository =
+            RetentionRepository(database, SpacePurge(database, SpaceCoverStore(spacesDir), exportGate = gate) {})
+        insertEnded(ID, retentionDays = 1)
+        insertEnded(OTHER_ID, retentionDays = 1)
+        runBlocking {
+            database.spaces().setRemindedFor(ID, endedAt + day / 2)
+            database.spaces().setRemindedFor(OTHER_ID, endedAt + day / 2)
+        }
+        runBlocking {
+            val holding = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                launch(Dispatchers.Default) {
+                    gate.exclusive(SpaceId(ID)) {
+                        holding.complete(Unit)
+                        release.await()
+                    }
+                }
+            holding.await()
+
+            val done = withTimeoutOrNull(3_000) { repository.purgeDue(now = endedAt + day) }
+
+            assertEquals(listOf(SpaceId(OTHER_ID)), done)
+            assertEquals("ENDED", database.spaces().find(ID)?.status)
+            assertEquals(false, database.spaces().find(ID)?.purging)
+            release.complete(Unit)
+            holder.join()
+        }
     }
 
     @Test
@@ -190,12 +230,14 @@ class RetentionRepositoryTest {
         runBlocking { repository.changeUntil(SpaceId(ID), days = 5, now = endedAt + day) }
 
         assertTrue(runBlocking { repository.purgeDue(now = endedAt + 2 * day) }.isEmpty())
+        runBlocking { database.spaces().setRemindedFor(ID, endedAt + 5 * day) }
         assertEquals(listOf(SpaceId(ID)), runBlocking { repository.purgeDue(now = endedAt + 6 * day) })
     }
 
     @Test
     fun aPurgedSpaceIsGoneFromTheDatabaseAndTheListDoesNotShowIt() {
         insertEnded(ID, retentionDays = 1)
+        runBlocking { database.spaces().setRemindedFor(ID, endedAt + day / 2) }
         runBlocking { repository.purgeDue(now = endedAt + day) }
 
         assertNull(runBlocking { database.spaces().find(ID) })

@@ -331,6 +331,7 @@
     <string name="space_participant_remove_confirm">Remove</string>
     <string name="space_running_media_uploader_removed">%1$s (removed)</string>
     <string name="space_running_end_notice">Connected guests see it in emberlight within a few seconds. Anyone not connected right now only sees that the connection is missing.</string>
+    <string name="space_running_end_sofort">Retention is “delete immediately”: ending deletes all photos and videos in the space right away. Save first what you want to keep.</string>
     <string name="space_upload_add">Add photos or videos</string>
     <string name="space_upload_cancel">Cancel upload</string>
     <string name="space_upload_storage_warning">The space has reached the storage warning level.</string>

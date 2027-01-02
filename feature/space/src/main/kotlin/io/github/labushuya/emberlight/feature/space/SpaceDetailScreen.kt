@@ -417,7 +417,8 @@ internal fun SpaceDetailContent(
                 currentDays = currentDays,
                 onConfirm = { days ->
                     changingRetention = false
-                    onChangeRetention(days)
+                    // „Sofort“ löscht beim Bestätigen. Vorher kommt dieselbe Rückfrage wie bei „Jetzt löschen“ (ADR 0021).
+                    if (days == 0) confirmPurge = true else onChangeRetention(days)
                 },
                 onDismiss = { changingRetention = false },
             )

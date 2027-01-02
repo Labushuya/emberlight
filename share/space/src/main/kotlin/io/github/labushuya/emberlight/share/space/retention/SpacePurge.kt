@@ -19,6 +19,9 @@ sealed interface PurgeResult {
 
     /** Nur beendete Spaces werden gelöscht. Ein aktiver oder entworfener Space bleibt unberührt. */
     data object NotEnded : PurgeResult
+
+    /** Eine Übernahme dieses Space läuft. Die automatische Löschung überspringt ihn, der nächste Lauf versucht es erneut. */
+    data object Busy : PurgeResult
 }
 
 /**
@@ -51,7 +54,19 @@ class SpacePurge(
     /** Kennungen der Löschungen, die in diesem Prozess gerade laufen. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
     val runningIds: StateFlow<Set<String>> = running.asStateFlow()
 
-    suspend fun purge(id: SpaceId): PurgeResult {
+    /** Löscht den Space aus der Oberfläche. Wartet auf eine laufende Übernahme, bevor Dateien gehen. */
+    suspend fun purge(id: SpaceId): PurgeResult = purgeAs(id, waitForExport = true)
+
+    /**
+     * Löscht den Space für die automatische Löschung (Fristende, Start, Lauf). Ist eine Übernahme aktiv, wartet es nicht und
+     * liefert [PurgeResult.Busy] (ADR 0021, Nachtrag S2).
+     */
+    suspend fun purgeWhenNotExporting(id: SpaceId): PurgeResult = purgeAs(id, waitForExport = false)
+
+    private suspend fun purgeAs(
+        id: SpaceId,
+        waitForExport: Boolean,
+    ): PurgeResult {
         val row = spaces.find(id.value) ?: return PurgeResult.Purged
         // `DELETED` ist nur ein Zwischenzustand. Ein solcher Rest (Altbestand oder Abbruch) wird jetzt ganz entfernt.
         if (row.status == SpaceStatus.DELETED.name) {
@@ -64,29 +79,44 @@ class SpacePurge(
             return PurgeResult.Purged
         }
         if (!row.purging && row.status != SpaceStatus.ENDED.name) return PurgeResult.NotEnded
-        if (!row.purging) spaces.markPurging(id.value)
-        running.update { it + id.value }
-        try {
+        if (waitForExport) {
             // Eine laufende Übernahme sieht `purging` vor der nächsten Datei und bricht ab. Hier wird auf sie gewartet,
             // damit nie eine Kopie mitten im Schreiben aus dem Space fällt (Paket 3.7, ADR 0022).
-            exportGate.exclusive(id) {
-                // Eine offene Vorschau-Vault darf danach nichts mehr schreiben. Ihr Eintrag wird vergessen, bevor Dateien gehen.
-                forgetVault(id)
-                covers.deleteMediaOf(id)
-                database.withTransaction {
-                    spaces.deleteMediaOf(id.value)
-                    database.participants().deleteOf(id.value)
-                    database.pauses().deleteOf(id.value)
-                    database.exports().deleteExportedOf(id.value)
-                    database.exports().deleteFolderOf(id.value)
-                    spaces.markDeleted(id.value, nowMillis())
-                }
-                discard(id)
+            if (!row.purging) spaces.markPurging(id.value)
+            running.update { it + id.value }
+            try {
+                exportGate.exclusive(id) { removeSpace(id) }
+            } finally {
+                running.update { it - id.value }
             }
-        } finally {
-            running.update { it - id.value }
+            return PurgeResult.Purged
         }
-        return PurgeResult.Purged
+        return exportGate.tryExclusive(id) {
+            if (!row.purging) spaces.markPurging(id.value)
+            running.update { it + id.value }
+            try {
+                removeSpace(id)
+            } finally {
+                running.update { it - id.value }
+            }
+            PurgeResult.Purged
+        } ?: PurgeResult.Busy
+    }
+
+    /** Die Löschung selbst. Nur aufrufen, während die Übernahme-Sperre des Space gehalten wird. */
+    private suspend fun removeSpace(id: SpaceId) {
+        // Eine offene Vorschau-Vault darf danach nichts mehr schreiben. Ihr Eintrag wird vergessen, bevor Dateien gehen.
+        forgetVault(id)
+        covers.deleteMediaOf(id)
+        database.withTransaction {
+            spaces.deleteMediaOf(id.value)
+            database.participants().deleteOf(id.value)
+            database.pauses().deleteOf(id.value)
+            database.exports().deleteExportedOf(id.value)
+            database.exports().deleteFolderOf(id.value)
+            spaces.markDeleted(id.value, nowMillis())
+        }
+        discard(id)
     }
 
     /**
@@ -118,8 +148,7 @@ class SpacePurge(
         pending.forEach { row ->
             val id = SpaceId(row.id)
             try {
-                purge(id)
-                RetentionLog.purgeSucceeded(id)
+                if (purgeWhenNotExporting(id) == PurgeResult.Purged) RetentionLog.purgeSucceeded(id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failed: Exception) {

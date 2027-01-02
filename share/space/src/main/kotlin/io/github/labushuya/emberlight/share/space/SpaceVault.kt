@@ -246,7 +246,8 @@ class SpaceVault internal constructor(
         val temp = storage.newTempPath()
         try {
             // Der Hash des Stroms entsteht beim Schreiben. Bleibt die Datei unverändert, gilt er weiter (ADR 0015).
-            val (size, streamedSha256) = writeBody(temp, source, buffer, head, Limit(maxBytes, budget))
+            val (size, streamedSha256) =
+                writeBody(temp, source, buffer, head, Limit(maxBytes, budget)) { closedForUploads() }
             // Eine Löschung kann während des Stroms begonnen haben. Dann wird die Teildatei nicht weiter verarbeitet.
             if (closedForUploads()) throw Rejection(RejectReason.SpaceDeleting)
             return verifyAndCommit(uploader, rawFileName, format, temp, size, streamedSha256, keepLocation)
@@ -563,18 +564,24 @@ class SpaceVault internal constructor(
         )
     }
 
+    /**
+     * Schreibt den Strom in [target]. Alle [CLOSED_CHECK_CHUNKS] Stücke prüft es, ob der Space inzwischen gelöscht wird oder die
+     * Vault geschlossen ist ([closed]). Dann bricht es mit [Rejection] ab und liest nicht weiter (ADR 0021, Nachtrag S3).
+     */
     private suspend fun writeBody(
         target: Path,
         source: ChunkSource,
         buffer: ByteArray,
         head: Int,
         limit: Limit,
+        closed: suspend () -> Boolean,
     ): Pair<Long, String> =
         withContext(Dispatchers.IO) {
             val digest = MessageDigest.getInstance(SHA_256)
             Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { out ->
                 var written = 0L
                 var length = head
+                var chunks = 0
                 while (true) {
                     if (length > 0) {
                         written += length
@@ -584,6 +591,8 @@ class SpaceVault internal constructor(
                     }
                     length = source.read(buffer, 0, buffer.size)
                     if (length < 0) break
+                    chunks++
+                    if (chunks % CLOSED_CHECK_CHUNKS == 0 && closed()) throw Rejection(RejectReason.SpaceDeleting)
                 }
                 written to digest.digest().toHex()
             }
@@ -797,6 +806,9 @@ class SpaceVault internal constructor(
         const val STATE_READY = "READY"
         const val STATE_DELETING = "DELETING"
         private const val BUFFER_BYTES = 64 * 1024
+
+        /** Alle 16 Stücke (1 MiB bei 64-KiB-Puffern) prüft der Strom, ob die Vault noch Uploads annimmt. */
+        private const val CLOSED_CHECK_CHUNKS = 16
         private const val ID_ATTEMPTS = 3
         private const val SHA_256 = "SHA-256"
     }

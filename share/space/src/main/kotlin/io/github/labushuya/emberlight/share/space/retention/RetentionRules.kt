@@ -40,6 +40,12 @@ object RetentionRules {
         days: Int,
     ): Long = now + days.coerceAtLeast(0) * DAY_MILLIS
 
+    /**
+     * Ende der Aufbewahrung nach einer abgelaufenen Frist ohne Vorwarnung (ADR 0021, Nachtrag 02.01.2027 Teil 3): einen Tag ab
+     * jetzt. Die Verlängerung geschieht genau einmal, danach gilt die gesendete Warnung.
+     */
+    fun extendedAfterExpiry(now: Long): Long = now + DAY_MILLIS
+
     /** Aktion „1 Tag länger aufbewahren“: ab dem späteren von Ende der Frist und jetzt, plus einen Tag. */
     fun extendedByOneDay(
         until: Long,

@@ -9,6 +9,10 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
 import io.github.labushuya.emberlight.share.space.retention.RetentionRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,36 +28,51 @@ import javax.inject.Singleton
  *
  * [checkNow] läuft nie doppelt gleichzeitig: Wecker, WorkManager, Start und Liste rufen es auf, und ein paralleler
  * Lauf könnte dieselbe Erinnerung zweimal senden.
+ *
+ * Löschen, Verlängern und Prüfen laufen im Prozess und nicht im Bereich der Oberfläche ([detached]). Verlässt die Nutzerin bzw.
+ * der Nutzer die Ansicht, bricht das eine Löschung nicht ab (ADR 0021, Nachtrag S5).
  */
 @Singleton
-class RetentionReminders
+class RetentionReminders internal constructor(
+    @ApplicationContext private val context: Context,
+    private val repository: RetentionRepository,
+    private val notifier: RetentionNotifier,
+    private val scope: CoroutineScope,
+) {
     @Inject
     constructor(
-        @ApplicationContext private val context: Context,
-        private val repository: RetentionRepository,
-        private val notifier: RetentionNotifier,
-    ) {
-        private val checkLock = Mutex()
+        @ApplicationContext context: Context,
+        repository: RetentionRepository,
+        notifier: RetentionNotifier,
+    ) : this(context, repository, notifier, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
-        /** Kennungen der Löschungen, die gerade laufen. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
-        val runningPurges: StateFlow<Set<String>> get() = repository.runningPurges
+    private val checkLock = Mutex()
 
-        /**
-         * Start der App: unterbrochene Löschungen fortsetzen, fällige Löschungen ausführen, verpasste Erinnerungen nachholen
-         * und den Wecker neu setzen. Der periodische Lauf wird beim Start des Prozesses eingeplant (siehe [RetentionWork]).
-         */
-        suspend fun startupCatchUp() {
-            repository.resumePurges()
-            checkNow(System.currentTimeMillis())
-        }
+    /** Kennungen der Löschungen, die gerade laufen. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
+    val runningPurges: StateFlow<Set<String>> get() = repository.runningPurges
 
-        /**
-         * Prüft jetzt: löscht abgelaufene Aufbewahrungen (Paket 3.6c), sendet fällige Erinnerungen und plant den nächsten
-         * Wecker. Die Löschung kommt vor der Planung, damit für einen gelöschten Space keine Erinnerung mehr geht.
-         */
-        suspend fun checkNow(now: Long) {
+    /**
+     * Start der App: unterbrochene Löschungen fortsetzen, fällige Löschungen ausführen, verpasste Erinnerungen nachholen
+     * und den Wecker neu setzen. Der periodische Lauf wird beim Start des Prozesses eingeplant (siehe [RetentionWork]).
+     */
+    suspend fun startupCatchUp() {
+        repository.resumePurges()
+        checkNow(System.currentTimeMillis())
+    }
+
+    /**
+     * Prüft jetzt: löscht abgelaufene Aufbewahrungen (Paket 3.6c), verlängert abgelaufene ohne Vorwarnung einmal und warnt dazu
+     * (ADR 0021, Nachtrag 02.01.2027 Teil 3), sendet fällige Erinnerungen und plant den nächsten Wecker. Die Löschung kommt vor
+     * der Planung, damit für einen gelöschten Space keine Erinnerung mehr geht.
+     */
+    suspend fun checkNow(now: Long) =
+        detached {
             checkLock.withLock {
                 repository.purgeDue(now).forEach { notifier.cancel(it) }
+                // Die Verlängerung zählt nur einmal: Danach ist die Warnung zum neuen Ende vermerkt (auch ohne Berechtigung).
+                repository.plan(now).extendDue.forEach { id ->
+                    repository.extendExpired(id, now)?.let { notifier.post(it) }
+                }
                 val plan = repository.plan(now)
                 plan.due.forEach { reminder ->
                     // Ohne Berechtigung bleibt die Erinnerung offen. Die Liste und das Detail zeigen den Hinweis.
@@ -63,59 +82,67 @@ class RetentionReminders
             }
         }
 
-        /** Ob Erinnerungen gezeigt werden dürfen. Ohne Berechtigung zeigt die App den Hinweis im Detail. */
-        fun notificationsAllowed(): Boolean = notifier.canNotify()
+    /** Ob Erinnerungen gezeigt werden dürfen. Ohne Berechtigung zeigt die App den Hinweis im Detail. */
+    fun notificationsAllowed(): Boolean = notifier.canNotify()
 
-        /** Neue Frist aus dem Detail. Eine Änderung plant die Erinnerung neu. */
-        suspend fun changeRetention(
-            spaceId: SpaceId,
-            days: Int,
-            now: Long,
-        ): RetentionChange {
+    /** Neue Frist aus dem Detail. Eine Änderung plant die Erinnerung neu. */
+    suspend fun changeRetention(
+        spaceId: SpaceId,
+        days: Int,
+        now: Long,
+    ): RetentionChange =
+        detached {
             val result = repository.changeUntil(spaceId, days, now)
             if (result is RetentionChange.Changed) notifier.cancel(spaceId)
             checkNow(now)
-            return result
+            result
         }
 
-        /** „1 Tag länger aufbewahren“ aus der Benachrichtigung. Löscht nichts. */
-        suspend fun extendByOneDay(
-            spaceId: SpaceId,
-            now: Long,
-        ) {
-            val result = repository.extendByOneDay(spaceId, now)
-            if (result is RetentionChange.Changed) notifier.cancel(spaceId)
-            checkNow(now)
-        }
+    /** „1 Tag länger aufbewahren“ aus der Benachrichtigung. Löscht nichts. */
+    suspend fun extendByOneDay(
+        spaceId: SpaceId,
+        now: Long,
+    ) = detached {
+        val result = repository.extendByOneDay(spaceId, now)
+        if (result is RetentionChange.Changed) notifier.cancel(spaceId)
+        checkNow(now)
+    }
 
-        /** Löscht einen Space nach der Bestätigung im Detail. Gibt das Ergebnis zurück. */
-        suspend fun purge(spaceId: SpaceId): PurgeResult {
+    /** Löscht einen Space nach der Bestätigung im Detail. Gibt das Ergebnis zurück. */
+    suspend fun purge(spaceId: SpaceId): PurgeResult =
+        detached {
             val result = repository.purge(spaceId)
             notifier.cancel(spaceId)
-            return result
+            result
         }
 
-        /** Setzt den Wecker auf [atMillis], oder hebt ihn auf bei `null`. Ein inexakter Wecker reicht für Erinnerungen. */
-        fun scheduleAt(atMillis: Long?) {
-            val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-            alarms.cancel(checkIntent())
-            if (atMillis != null) {
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, checkIntent())
-            }
-        }
-
-        private fun checkIntent(): PendingIntent {
-            val intent =
-                Intent(context, RetentionReceiver::class.java).setAction(RetentionReceiver.ACTION_CHECK)
-            return PendingIntent.getBroadcast(
-                context,
-                REQUEST_CHECK,
-                intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-        }
-
-        private companion object {
-            const val REQUEST_CHECK = 0x5245_5443
+    /** Setzt den Wecker auf [atMillis], oder hebt ihn auf bei `null`. Ein inexakter Wecker reicht für Erinnerungen. */
+    fun scheduleAt(atMillis: Long?) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        alarms.cancel(checkIntent())
+        if (atMillis != null) {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, checkIntent())
         }
     }
+
+    /**
+     * Führt [block] im Prozess aus. Der Aufrufer wartet auf das Ergebnis, kann es aber abbrechen, ohne dass die Arbeit abbricht:
+     * Das Löschen läuft zu Ende, auch wenn die Ansicht schon weg ist.
+     */
+    private suspend fun <T> detached(block: suspend () -> T): T = scope.async { block() }.await()
+
+    private fun checkIntent(): PendingIntent {
+        val intent =
+            Intent(context, RetentionReceiver::class.java).setAction(RetentionReceiver.ACTION_CHECK)
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CHECK,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    private companion object {
+        const val REQUEST_CHECK = 0x5245_5443
+    }
+}

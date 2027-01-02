@@ -110,6 +110,22 @@ class LeftoverCleanerTest {
         }
 
     @Test
+    fun aLockThatStartsMidwayStopsTheRunBeforeTheNextFile() =
+        runBlocking {
+            val first = file(guestSpace, "ABC123.preview", 10)
+            val second = file(guestSpace, "DEF456.original", 10)
+            val third = file(guestUpload, "upload1.tmp", 10)
+            // Die Sperre kommt erst nach der ersten Datei: Vor jeder weiteren Datei wird erneut geprüft.
+            val answers = ArrayDeque(listOf<CleanupBlock?>(null, null, CleanupBlock.TRANSFER))
+            val cleaner = cleaner(block = { answers.removeFirstOrNull() })
+
+            val result = cleaner.clean()
+
+            assertEquals(CleanResult.Blocked(CleanupBlock.TRANSFER), result)
+            assertEquals("Nur die erste Datei darf fallen", 2, listOf(first, second, third).count { it.exists() })
+        }
+
+    @Test
     fun aPartialFailureIsCountedNotHidden() =
         runBlocking {
             val cleaner =
