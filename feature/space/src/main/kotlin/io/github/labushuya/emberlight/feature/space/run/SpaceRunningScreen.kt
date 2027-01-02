@@ -247,7 +247,7 @@ internal fun SpaceRunningScreen(
             onDismissRequest = { showEndDialog = false },
             properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_running_end_title)) },
-            text = { EndDialogText() },
+            text = { EndDialogText(sofort = state.record?.settings?.retentionDays == 0) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -701,10 +701,17 @@ private fun statusLine(
  * damit die Goldens dieselben Zeilen zeigen wie die App.
  */
 @Composable
-internal fun EndDialogText() {
+internal fun EndDialogText(sofort: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.space_running_end_text))
         Text(stringResource(R.string.space_running_end_notice))
+        // Bei „Sofort löschen“ (ADR 0021) löscht das Beenden alle Medien gleich: das muss vor dem Bestätigen klar sein.
+        if (sofort) {
+            Text(
+                text = stringResource(R.string.space_running_end_sofort),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 
