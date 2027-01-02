@@ -89,32 +89,15 @@ class RetentionDetailViewModelTest {
     }
 
     @Test
-    fun purgingAnEndedSpaceRemovesItAndReturns() {
+    fun purgingAnEndedSpaceRemovesItCompletely() {
         insertEnded()
         val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
-        var done = false
 
-        vm.purge(onDone = { done = true })
+        vm.purge()
 
-        eventually { done }
-        assertEquals("DELETED", runBlocking { repository.find(SpaceId.parse(ID)!!) }?.status?.name)
+        eventually { runBlocking { repository.find(SpaceId.parse(ID)!!) } == null }
         assertFalse(vm.failure.value)
-    }
-
-    @Test
-    fun removingADeletedSpaceFromTheListGoesBackAndRemovesIt() {
-        insertEnded()
-        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
-        vm.select(ID)
-        vm.purge(onDone = {})
-        eventually { runBlocking { repository.find(SpaceId.parse(ID)!!) }?.status?.name == "DELETED" }
-        var done = false
-
-        vm.removeFromList(onDone = { done = true })
-
-        eventually { done }
-        assertNull(runBlocking { repository.find(SpaceId.parse(ID)!!) })
     }
 
     @Test
@@ -122,12 +105,10 @@ class RetentionDetailViewModelTest {
         insertEnded(status = "ACTIVE")
         val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
         vm.select(ID)
-        var done = false
 
-        vm.purge(onDone = { done = true })
+        vm.purge()
 
         eventually { vm.failure.value }
-        assertFalse(done)
         assertTrue(runBlocking { repository.find(SpaceId.parse(ID)!!) } != null)
     }
 
@@ -165,20 +146,6 @@ class RetentionDetailViewModelTest {
         vm.changeRetention(days = 3)
 
         eventually { vm.problem.value == DetailProblem.NOT_FOUND }
-    }
-
-    @Test
-    fun removingAnEndedSpaceFromTheListIsRefusedAndReported() {
-        insertEnded()
-        val vm = viewModels.add(SpaceDetailViewModel(SavedStateHandle(mapOf("id" to ID)), repository, retention))
-        vm.select(ID)
-        var done = false
-
-        vm.removeFromList(onDone = { done = true })
-
-        eventually { vm.problem.value == DetailProblem.REMOVE_NOT_DELETED }
-        assertFalse(done)
-        assertTrue(runBlocking { repository.find(SpaceId.parse(ID)!!) } != null)
     }
 
     /** Die Löschung und das Speichern laufen auf dem Thread von Room. Die Prüfung wartet deshalb kurz. */

@@ -27,23 +27,6 @@ internal object RetentionFixtures {
             SpaceFixtures.draft(SpaceFixtures.ID_WANDERUNG, "Wanderung"),
         )
 
-    /** Ein gelöschter Space: Name, Farbe und Einstellungen bleiben, das Löschdatum steht dabei (Paket 3.6c). */
-    fun deleted(
-        name: String,
-        days: Int,
-    ): SpaceRecord =
-        ended(name, days).copy(
-            status = SpaceStatus.DELETED,
-            deletedAt = SpaceFixtures.NOW - RetentionRules.DAY_MILLIS,
-        )
-
-    /** Liste mit einem gelöschten Space und einem Entwurf (Paket 3.6c). */
-    fun deletedList(): List<SpaceRecord> =
-        listOf(
-            deleted("Sommerfest", days = 7),
-            SpaceFixtures.draft(SpaceFixtures.ID_WANDERUNG, "Wanderung"),
-        )
-
     /** Formular einer Vorlage aus einem beendeten Space: Hinweis auf die Vorlage und auf eine zurückgesetzte Laufzeit (Paket 3.6c). */
     fun templateState(): SpaceEditUiState {
         val form =

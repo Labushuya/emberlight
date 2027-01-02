@@ -7,6 +7,7 @@ import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.management.toSpaceRecord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
 
 /** Ergebnis einer Änderung der Frist. */
 sealed interface RetentionChange {
@@ -85,8 +86,11 @@ class RetentionRepository(
         spaces.setRemindedFor(id.value, plannedAt)
     }
 
-    /** Löscht einen beendeten Space (siehe [SpacePurge]). */
+    /** Löscht einen beendeten Space ganz (siehe [SpacePurge]). */
     suspend fun purge(id: SpaceId): PurgeResult = purge.purge(id)
+
+    /** Kennungen der Löschungen, die in diesem Prozess gerade laufen (für die Anzeige „Löschung unterbrochen“). */
+    val runningPurges: StateFlow<Set<String>> get() = purge.runningIds
 
     /**
      * Löscht alle beendeten Spaces, deren Aufbewahrung zu [now] abgelaufen ist (Paket 3.6c, ADR 0021). Gibt die gelöschten
@@ -100,9 +104,12 @@ class RetentionRepository(
         val stuck = spaces.allPurging().map { SpaceId(it.id) }
         for (id in (stuck + plan(now).purgeDue).distinct()) {
             try {
-                purge.purge(id)
-                RetentionLog.purgeSucceeded(id)
-                done += id
+                // Busy: eine laufende Übernahme. Dieser Space wartet auf den nächsten Lauf, die übrigen laufen weiter (ADR 0021, S2).
+                val result = purge.purgeWhenNotExporting(id)
+                if (result == PurgeResult.Purged) {
+                    RetentionLog.purgeSucceeded(id)
+                    done += id
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failed: Exception) {
@@ -113,8 +120,31 @@ class RetentionRepository(
         return done
     }
 
-    /** Entfernt einen gelöschten Space aus der Liste, samt Titelbild (siehe [SpacePurge.remove]). */
-    suspend fun remove(id: SpaceId): RemoveResult = purge.remove(id)
+    /**
+     * Verlängert einen abgelaufenen Space einmal um einen Tag ab [now] und merkt die Warnung zu diesem neuen Ende als gesendet.
+     * Liefert die Erinnerung zum neuen Ende, oder `null`, wenn die Verlängerung nicht (mehr) gilt. Die Warnung ist damit immer
+     * vermerkt, auch ohne Berechtigung: Ein späterer Ablauf löscht dann ohne zweite Verlängerung (ADR 0021, S1).
+     */
+    suspend fun extendExpired(
+        id: SpaceId,
+        now: Long,
+    ): RetentionReminder? =
+        database.withTransaction {
+            val row = spaces.find(id.value) ?: return@withTransaction null
+            if (row.status != SpaceStatus.ENDED.name || row.purging) return@withTransaction null
+            val record = row.toSpaceRecord()
+            val expired = RetentionReminderPlanner.purgeAt(record) ?: return@withTransaction null
+            if (expired > now) return@withTransaction null
+            val before = RetentionReminderPlanner.reminderOf(record) ?: return@withTransaction null
+            if (before.kind == RetentionReminderKind.SOFORT || record.retentionRemindedFor == before.plannedAt) {
+                return@withTransaction null
+            }
+            spaces.setRetentionUntil(id.value, RetentionRules.extendedAfterExpiry(now), now)
+            val extended = spaces.find(id.value)?.toSpaceRecord() ?: return@withTransaction null
+            val reminder = RetentionReminderPlanner.reminderOf(extended) ?: return@withTransaction null
+            spaces.setRemindedFor(id.value, reminder.plannedAt)
+            reminder
+        }
 
     /** Setzt unterbrochene Löschungen beim Start fort. */
     suspend fun resumePurges(): Int = purge.resumeAll()

@@ -15,11 +15,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 
 /**
- * Überlaufmenü der Galerie-Leiste. Hier liegt der Weg zu „Über & Lizenzen“ (ADR 0020). Die Galerie hat sonst keine Aktionen
- * in der Leiste, deshalb reicht ein einzelner Eintrag.
+ * Überlaufmenü der Galerie-Leiste. Hier liegen die Wege zu „Einstellungen“ (ADR 0035) und zu „Über & Lizenzen“ (ADR 0020).
+ * Die Galerie hat sonst keine Aktionen in der Leiste.
  */
 @Composable
-internal fun GalleryOverflowMenu(onAbout: () -> Unit) {
+internal fun GalleryOverflowMenu(
+    onAbout: () -> Unit,
+    onSettings: () -> Unit,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -32,6 +35,13 @@ internal fun GalleryOverflowMenu(onAbout: () -> Unit) {
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.feature_gallery_menu_settings)) },
+                onClick = {
+                    expanded = false
+                    onSettings()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.feature_gallery_menu_about)) },
                 onClick = {

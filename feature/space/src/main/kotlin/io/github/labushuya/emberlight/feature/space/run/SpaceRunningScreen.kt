@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -86,6 +87,8 @@ internal fun SpaceRunningScreen(
     confirmEnd: Boolean,
     onBack: () -> Unit,
     onSetup: (String) -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onOpenList: () -> Unit = {},
     viewModel: SpaceRunningViewModel = hiltViewModel(),
     uploadViewModel: HostUploadViewModel = hiltViewModel(),
     mediaViewModel: HostMediaViewModel = hiltViewModel(),
@@ -95,6 +98,10 @@ internal fun SpaceRunningScreen(
     val media by mediaViewModel.state.collectAsStateWithLifecycle()
     var showEndDialog by rememberSaveable { mutableStateOf(false) }
     var showExtendDialog by rememberSaveable { mutableStateOf(false) }
+    // Nur das Beenden in dieser Ansicht führt danach zum Detail. Ein schon beendeter Space bleibt hier.
+    var endRequested by rememberSaveable { mutableStateOf(false) }
+    // Beim Bestätigen gemerkt: Bei „Sofort“ geht es nach dem Ende in die Liste, nicht ins Detail.
+    var endedImmediately by rememberSaveable { mutableStateOf(false) }
     var extendProblem by remember { mutableStateOf<ExtendProblem?>(null) }
     var removing by remember { mutableStateOf<ParticipantInfo?>(null) }
     var rotating by rememberSaveable { mutableStateOf(false) }
@@ -114,6 +121,20 @@ internal fun SpaceRunningScreen(
     // Ein Tippen auf „Beenden“ in der Benachrichtigung öffnet nur die Bestätigung, nie das Ende selbst.
     LaunchedEffect(confirmEnd) {
         if (confirmEnd) showEndDialog = true
+    }
+    val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
+    val currentOnOpenList by rememberUpdatedState(onOpenList)
+    // Nach dem Beenden: Frist führt ins Detail, „Sofort“ in die Liste. Ist der Space schon gelöscht, geht es auch in die Liste,
+    // damit die Ansicht nicht hängt. „Noch nicht geladen“ löst nichts aus.
+    LaunchedEffect(state.record?.status, state.loaded) {
+        if (!endRequested || !state.loaded) return@LaunchedEffect
+        val record = state.record
+        if (record != null && !endedOpensDetail(endRequested, record.status)) return@LaunchedEffect
+        endRequested = false
+        when {
+            record == null || endedImmediately -> currentOnOpenList()
+            else -> currentOnOpenDetail(record.id.value)
+        }
     }
     // Die Medienansicht folgt dem Space, der gerade angezeigt wird (auch ohne Kennung aus der Benachrichtigung).
     val spaceId = state.record?.id
@@ -247,11 +268,13 @@ internal fun SpaceRunningScreen(
             onDismissRequest = { showEndDialog = false },
             properties = ConfirmDialogProperties,
             title = { Text(stringResource(R.string.space_running_end_title)) },
-            text = { EndDialogText() },
+            text = { EndDialogText(sofort = state.record?.settings?.retentionDays == 0) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showEndDialog = false
+                        endedImmediately = state.record?.settings?.retentionDays == 0
+                        endRequested = true
                         viewModel.end()
                     },
                 ) { Text(stringResource(R.string.space_running_end_confirm)) }
@@ -655,6 +678,15 @@ private fun failureTextRes(failure: StartOutcome?): Int? =
         }
     }
 
+/**
+ * Ob nach dem Beenden das Detail des Space öffnet: nur, wenn in dieser Ansicht beendet wurde und der Space jetzt beendet ist.
+ * Dort stehen Löschdatum, „In Galerie übernehmen“ und „Jetzt löschen“.
+ */
+internal fun endedOpensDetail(
+    endRequested: Boolean,
+    status: SpaceStatus?,
+): Boolean = endRequested && status == SpaceStatus.ENDED
+
 @Composable
 private fun statusLine(
     record: SpaceRecord,
@@ -701,10 +733,17 @@ private fun statusLine(
  * damit die Goldens dieselben Zeilen zeigen wie die App.
  */
 @Composable
-internal fun EndDialogText() {
+internal fun EndDialogText(sofort: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.space_running_end_text))
         Text(stringResource(R.string.space_running_end_notice))
+        // Bei „Sofort löschen“ (ADR 0021) löscht das Beenden alle Medien gleich: das muss vor dem Bestätigen klar sein.
+        if (sofort) {
+            Text(
+                text = stringResource(R.string.space_running_end_sofort),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 

@@ -15,9 +15,12 @@ class SpaceRunController
     constructor(
         @ApplicationContext private val context: Context,
     ) {
-        /** Beendet den laufenden oder unterbrochenen Space. Die Bestätigung hat die Oberfläche schon eingeholt. */
-        fun end() {
-            context.startService(SpaceServerService.stopIntent(context))
+        /**
+         * Beendet den laufenden oder unterbrochenen Space. Die Bestätigung hat die Oberfläche schon eingeholt. Mit [purgeSofort]
+         * hat die Nutzerin bzw. der Nutzer „Sofort löschen“ im Dialog bestätigt.
+         */
+        fun end(purgeSofort: Boolean = false) {
+            context.startService(SpaceServerService.stopIntent(context, purgeSofort))
         }
 
         /**

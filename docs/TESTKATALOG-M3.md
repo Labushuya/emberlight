@@ -245,9 +245,9 @@ Die Hinweise für Gäste zum Ende stehen in Abschnitt 6 (Vorgabe 3.5a). Die Punk
 - [ ] **10.27 Löschdatum in der Liste.** Handlung: Die Liste der Spaces öffnen. Erwartet: Beendete Spaces zeigen „Beendet“ und „Löschung am <Datum>“. Entwürfe zeigen weiterhin „Entwurf“. *(umgesetzt 3.6b, Gerät offen)*
 - [ ] **10.28 Löschung unterbrochen.** Handlung: Eine Löschung eines beendeten Space durch Beenden der App während des Vorgangs unterbrechen (kurz nach dem Bestätigen). Danach die App neu starten. Erwartet: Der Space ist entweder noch da (mit „Wird gerade gelöscht“) oder vollständig gelöscht. Nach dem Start ist kein halb gelöschter Space mehr übrig. *(umgesetzt 3.6b, Gerät offen, Entwickler-Prüfung: `SpacePurgeTest`)*
 - [ ] **10.29 Entwickler: Erinnerungslogik.** Handlung: Die Tests `RetentionRulesTest`, `RetentionReminderPlannerTest`, `RetentionRepositoryTest`, `RetentionRemindersTest`, `SpacePurgeTest`, `RetentionDetailViewModelTest`, `RetentionRoutesTest` und `SpacesDatabaseMigrationToVersionEightTest` laufen lassen. Erwartet: Alle grün. Die Goldens `SpaceRetention*` und `SpacesRetentionList*` (de und en) stimmen. *(umgesetzt 3.6b)*
-- [ ] **10.30 Gelöscht bleibt in der Liste.** Handlung: Einen beendeten Space „Jetzt löschen“ (mit Bestätigung) oder die Frist abwarten, danach die Liste öffnen. Erwartet: Der Space bleibt mit „Gelöscht“ und „Gelöscht am <Datum>“, Name, Farbe und Titelbild stehen dabei. Medien, Vorschauen, Teilnehmer und Einladung sind weg. *(umgesetzt in 3.6c, Gerät offen)*
-- [ ] **10.31 Aus Liste entfernen.** Handlung: Den gelöschten Space öffnen, „Aus Liste entfernen“ wählen, zuerst „Abbrechen“, dann „Entfernen“. Erwartet: Erst nach der Bestätigung verschwindet der Eintrag, das Titelbild ist mit entfernt. *(umgesetzt in 3.6c, Gerät offen)*
-- [ ] **10.32 Gelöschter Space bleibt geschlossen.** Handlung: Einen gelöschten Space öffnen. Erwartet: Kein Start und kein Bearbeiten. Angeboten werden nur „Als Vorlage für neuen Space“ und „Aus Liste entfernen“. *(umgesetzt in 3.6c, Gerät offen)*
+- [ ] **10.30 Gelöscht bleibt in der Liste.** Handlung: Einen beendeten Space „Jetzt löschen“ (mit Bestätigung) oder die Frist abwarten, danach die Liste öffnen. Erwartet: Der Space bleibt mit „Gelöscht“ und „Gelöscht am <Datum>“, Name, Farbe und Titelbild stehen dabei. Medien, Vorschauen, Teilnehmer und Einladung sind weg. *(umgesetzt in 3.6c, Gerät offen)* **Entfällt** (ADR 0021, Nachtrag 02.01.2027, ersetzt durch 10.48).
+- [ ] **10.31 Aus Liste entfernen.** Handlung: Den gelöschten Space öffnen, „Aus Liste entfernen“ wählen, zuerst „Abbrechen“, dann „Entfernen“. Erwartet: Erst nach der Bestätigung verschwindet der Eintrag, das Titelbild ist mit entfernt. *(umgesetzt in 3.6c, Gerät offen)* **Entfällt** (ADR 0021, Nachtrag 02.01.2027: „Aus Liste entfernen“ gibt es nicht mehr).*
+- [ ] **10.32 Gelöschter Space bleibt geschlossen.** Handlung: Einen gelöschten Space öffnen. Erwartet: Kein Start und kein Bearbeiten. Angeboten werden nur „Als Vorlage für neuen Space“ und „Aus Liste entfernen“. *(umgesetzt in 3.6c, Gerät offen)* **Entfällt** (ADR 0021, Nachtrag 02.01.2027: gelöschte Spaces sind weg, ersetzt durch 10.48).*
 - [ ] **10.33 Vorlage übernimmt Einstellungen und Titelbild.** Handlung: Einen beendeten Space mit Titelbild, Farbe und Aufbewahrung öffnen, „Als Vorlage für neuen Space“ wählen. Erwartet: Das Formular ist mit Name, Farbe, Titelbild, Laufzeit-Regel, Aufbewahrung und Speicherlimit vorbefüllt, ohne Medien und Teilnehmer. Speichern legt einen neuen Entwurf an. *(umgesetzt in 3.6c, Gerät offen)*
 - [ ] **10.34 Vorlage mit abgelaufenem festem Ende.** Handlung: Einen Space mit „Eigenes Ende“ beenden und die Vorlage nach dem Ende öffnen. Erwartet: Die Laufzeit steht auf der Voreinstellung, der Hinweis erscheint. *(umgesetzt in 3.6c, Gerät offen)*
 - [ ] **10.35 Vorlage mit verringertem Speicher.** Handlung: Einen Space mit großem Speicherlimit beenden, danach die Vorlage öffnen, wenn das Gerät weniger freien Speicher hat. Erwartet: Das Limit steht auf der größten zulässigen Voreinstellung, der Hinweis erscheint. *(umgesetzt in 3.6c, Gerät offen)*
@@ -259,10 +259,15 @@ Die Hinweise für Gäste zum Ende stehen in Abschnitt 6 (Vorgabe 3.5a). Die Punk
 - [ ] **10.41 Kacheln eines beendeten Space öffnen.** Handlung: Einen beendeten Space mit Fotos und einem Video öffnen, eine Kachel antippen (mit TalkBack: Doppeltipp). Erwartet: Die Detailansicht öffnet sich ohne Entfernen-Knopf, das Video spielt ab. Eine Kachel ohne lokale Datei ist nicht antippbar und wird von TalkBack nicht als Schaltfläche angesagt. *(Härtung vor rc.1, Gerät offen)*
 - [ ] **10.42 [Entwickler] Öffnen der Kacheln.** Handlung: Die Tests `HostMediaSectionOpenTest` (Schaltfläche und Rückruf, keine Schaltfläche ohne Datei) und `HostMediaViewModelTest.aTileIsOpenableOnlyWhenItsFileIsStoredLocally` ausführen. Erwartet: Alle grün.
 - [ ] **10.43 Abgelehnte Frist sichtbar.** Handlung: Einen laufenden Space nicht beenden, aber über die Liste oder eine Route die Frist ändern wollen (nur Entwickler-Weg möglich, sonst nicht erreichbar). Alternativ: Einen beendeten Space öffnen, „Frist ändern“ wählen, während er gerade gelöscht wird. Erwartet: Eine Meldung „Die Frist wurde nicht geändert.“ erscheint kurz, der Space bleibt unverändert. *(Härtung vor rc.1, Gerät offen)*
-- [ ] **10.44 Aus der Liste entfernen abgelehnt.** Handlung: Einen beendeten (nicht gelöschten) Space öffnen, wenn „Aus Liste entfernen“ über einen Umweg erreichbar ist. Erwartet: „Aus der Liste entfernen geht nur bei einem gelöschten Space.“ als Meldung, der Eintrag bleibt. *(Härtung vor rc.1, Gerät offen)*
+- [ ] **10.44 Aus der Liste entfernen abgelehnt.** Handlung: Einen beendeten (nicht gelöschten) Space öffnen, wenn „Aus Liste entfernen“ über einen Umweg erreichbar ist. Erwartet: „Aus der Liste entfernen geht nur bei einem gelöschten Space.“ als Meldung, der Eintrag bleibt. *(Härtung vor rc.1, Gerät offen)* **Entfällt** (ADR 0021, Nachtrag 02.01.2027: „Aus Liste entfernen“ gibt es nicht mehr).*
 - [ ] **10.45 [Entwickler] Meldungen der Aufbewahrung.** Handlung: Die Tests `RetentionDetailViewModelTest` (abgelehnte Frist, fehlender Space, Entfernen eines beendeten Space) und `DetailProblemSnackbarTest` (deutsche Meldung, quittiert) ausführen. Erwartet: Alle grün.
 - [ ] **10.46 Benachrichtigung „Jetzt löschen“ auf breitem Display.** Handlung: Auf einem Tablet oder dem aufgeklappten Faltdisplay die Erinnerung „Jetzt löschen“ antippen. Erwartet: Die Liste bleibt sichtbar, der Space steht daneben im Detail, die Bestätigung öffnet sich. „Zurück“ führt zur Galerie, nicht in den Lauf. *(Härtung vor rc.1, Gerät offen)*
 - [ ] **10.47 [Entwickler] Ziele aus der Erinnerung.** Handlung: Die Tests `LaunchRouteNavigationTest` (Handy: Liste bleibt unter dem Detail; breit: Auswahl ohne eigenes Detail-Ziel) ausführen. Erwartet: Alle grün.
+- [ ] **10.48 Gelöscht heißt weg.** Handlung: Einen beendeten Space „Jetzt löschen“ wählen und bestätigen. Erwartet: Die Detailansicht geht zur Liste zurück, der Eintrag ist nicht mehr da, auch nicht als „Gelöscht“. Fotos und Videos sind in der App nicht mehr abrufbar. Kopien in der Galerie bleiben. Rückfrage: „Die Fotos und Videos in … werden endgültig gelöscht. Der Space verschwindet aus der Liste. In die Galerie übernommene Kopien bleiben.“ *(Nachtrag ADR 0021 vom 02.01.2027, Gerät offen)*
+- [ ] **10.49 Automatisches Löschen ohne Eintrag.** Handlung: Einen beendeten Space mit kurzer Frist liegen lassen, die App nicht öffnen, bis die Frist abgelaufen ist, danach öffnen. Erwartet: Der Space ist weg, ohne „Gelöscht“-Eintrag in der Liste. Eine offene Detailseite eines solchen Space führt zur Liste. *(Nachtrag 02.01.2027, Gerät offen)*
+- [ ] **10.50 Löschung unterbrochen.** Handlung: Während einer Löschung die App beenden (Entwickler: Prozess beenden), danach die Liste und das Detail des Space öffnen. Erwartet: Der Space ist entweder noch da und zeigt „Löschung unterbrochen“ mit „Erneut versuchen“, oder er ist ganz weg. Nach einem Neustart bleibt keine halbe Löschung sichtbar. *(Nachtrag 02.01.2027, Gerät offen)*
+- [ ] **10.51 Altbestand mit „Gelöscht“.** Handlung: Auf einem Gerät mit alten Einträgen „Gelöscht“ (Stand v0.3.0-rc.2) die App starten. Erwartet: Die Einträge sind nach dem Start weg, samt Ordner. Beendete Spaces mit Medien bleiben unberührt. *(Nachtrag 02.01.2027, Gerät offen; Entwickler: `SpacePurgeTest`)*
+- [ ] **10.52 [Entwickler] Löschlogik nach Nachtrag 02.01.2027.** Handlung: Die Tests `SpacePurgeTest`, `RetentionRepositoryTest`, `RetentionFailureLogTest`, `ExportPurgeInteractionTest`, `GallerySurvivesSpaceCleanupTest`, `RetentionRemindersTest`, `RetentionDetailViewModelTest`, `SpaceEditTemplateTest`, `SpaceTemplateTest`, `DetailProblemSnackbarTest` und das Golden `SpaceRetentionPurge` (de und en) ausführen. Erwartet: Alle grün.
 
 ## 11 Übernahme in die Galerie (3.7, umgesetzt, Gerätetests offen)
 
@@ -724,3 +729,103 @@ Am Gerät noch nicht gelaufen. Gast auf Android 10 (Note 20), Gastgeber auf Andr
 - [ ] **R20.3 Kein Tipp.** Handlung: Wie R20.1, ohne Tipp warten. Erwartet: Nach rund 120 s Zustand „Fehler“ mit dem Text „Schließe das Android-Fenster, falls es noch offen ist …“. Fenster schließen, „Erneut versuchen“ tippen. Erwartet: Gast ist wieder drin, ohne neue Zulassung.
 - [ ] **R20.4 Android 11 unverändert.** Handlung: Gleicher Ablauf auf einem Gerät ab Android 11, falls verfügbar. Erwartet: Kein Hinweis auf ein Android-Fenster, Rückkehr wie bisher nach 60 s.
 - [ ] **R20.5 [Entwickler] Prüfungen.** `GuestSessionTest` (share:client): `androidTenReturnWaitsTwoMinutesAndKeepsTheGuest`, `androidElevenReturnStillWaitsOneMinute`. `JoinContentTest` (feature:space): die Texttests je Android-Stand, de und en. Erwartet: Alle grün.
+
+## 28 Speicher-Übersicht und Aufräumen der Reste (01.01.2027, ADR 0035)
+
+### 28a Automatisierte Tests
+
+- Werteableitung: Cache wird aus „Daten“ herausgerechnet, „Gesamt“ ohne Doppelzählung, negative Werte werden auf 0 gesetzt (`StorageModelTest`).
+- Fehlerzweig: Eine fehlgeschlagene Abfrage wird zur Zeile „Fehler“, der Abbruch der Coroutine bleibt erhalten (`StorageModelTest`).
+- Zählen nur erlaubter Ordner: Nur bekannte Dateien in `guest-space` und `guest-upload` zählen, unbekannte und Dateien außerhalb bleiben außen vor (`LeftoverCleanerTest`).
+- Sperre: Laufende Gast-Sitzung, Übertragung oder Übernahme verhindert das Löschen, bevor eine Datei entfernt ist. Die Sperre wird direkt vor dem Löschen erneut geprüft (`LeftoverCleanerTest`, `SettingsContentTest`).
+- Teilfehler: Nicht entfernbare Dateien werden gezählt und gemeldet (`LeftoverCleanerTest`).
+- Medien beendeter Spaces bleiben beim Aufräumen unberührt, mit echten Dateien im Testordner (`LeftoverCleanerTest`).
+- Symbolische Links werden weder gezählt noch verfolgt noch gelöscht (`LeftoverCleanerTest`).
+- Auswahldateien: Ein abgebrochener, nie gestarteter Auftrag und ein durch KEEP verworfener Auftrag lassen keine Datei zurück. Wartende und laufende Auswahl zählt nie als Rest (`SpaceExportQueueTest`, Rot-Nachweis im Commit `59f7ee2`).
+- Bedienung: Tippen auf einen beendeten Space öffnet dessen Detailseite, der laufende Space hat keinen Weg zum Löschen, Aufräumen fragt vor dem Löschen (`SettingsContentTest`).
+- Navigation: Überlaufmenü öffnet „Einstellungen“ und kehrt zur Galerie zurück (`SettingsNavigationTest`).
+- Goldens: `Settings_phone_de.png`, `Settings_phone_en.png` (über `recordRoborazziDebug`, jeweils angesehen).
+
+- Nicht vollständig gelöscht (`SpaceLeftoverListTest`, Compose): Eintrag mit Chip „Nicht vollständig gelöscht“ und Knopf „Nochmal löschen“, der Knopf löst ohne Rückfrage aus. Läuft die Löschung gerade, gibt es keinen Chip und der Knopf ist gesperrt („Wird gelöscht …“). Ein normal beendeter Space bekommt keinen Hinweis.
+- Zwischenzustand `DELETED` (`SpacePurgeTest`): Bleibt ein Verzeichnis übrig, steht der Eintrag weiter in der Liste, bis er ganz weg ist. Während des Vorgangs ist die Löschung als laufend gemerkt, danach nicht mehr. Rot-Nachweis: Mit dem alten Filter `status != 'DELETED'` schlägt `aDeletedLeftoverStaysInTheListUntilItIsGoneAndIsNoLongerRunning` fehl, ohne die Chip-Anzeige schlägt `SpaceLeftoverListTest` fehl.
+- Löschdatum (`DeletionDateTest`, Robolectric): heute, morgen, Datum, Jahreswechsel, Zeitzone des Geräts, Sprache Deutsch und Englisch, dieselbe Frist wie beim automatischen Löschen, Sofort-Löschung.
+- Einstellungen (`SettingsContentTest`): ohne Reste fehlt der Knopf „Aufräumen“ ganz. Das Löschdatum steht neben der Größe.
+- Update-Test (`PublishedReleaseUpgradeTest.rc2SpaceResumesWithNewInviteAndKeepsMedia`, Robolectric): Der Name ist kürzer als zuvor. Ein Lauf mit dem langen Namen brach einmal mit `SQLiteCantOpenDatabaseException` ab, danach fünf Läufe grün. Die Ursache ist nicht belegt (Vermutung: Pfadlänge unter Windows, nicht geprüft). Offen, kein Befund am Update-Pfad, siehe Testkommentar.
+- Goldens `SpacesRetentionList_phone_de` und `SpacesRetentionList_phone_en` neu aufgenommen: Die Karte zeigt jetzt „Wird am … gelöscht“ statt „Löschung am …“. Die Uhr für „heute“ ist dort fest gesetzt (`LocalDeletionClock`), damit der Text nicht vom Kalendertag des Prüflaufs abhängt.
+- Golden `SpacesLeftover_phone_de` (neu, angesehen): Der Eintrag mit Chip „Nicht vollständig gelöscht“ und Knopf „Nochmal löschen“, darunter ein normal beendeter Space mit „Wird am 21. Oktober gelöscht“.
+
+### 28b Messung am Gerät (offen)
+
+- Werte gegen die App-Info auf Android 10 und auf Android 14 vergleichen (App, Daten ohne Cache, Zwischenspeicher).
+- Sperre bei laufender Gast-Sitzung: Aufräumen ist gesperrt, mit dem passenden Grund.
+- Aufräumen: Zahl und Größe stimmen nach dem Löschen, die Zeile wird neu gezählt.
+- Sprung zum Space: Antippen eines beendeten Space führt zu seiner Detailseite, dort bleibt das endgültige Löschen mit Rückfrage.
+- Sperre bei laufender Übernahme in die Galerie.
+- [ ] **R28.6 Nicht vollständig gelöscht, Neustart.** Handlung: Beendeten Space mit Medien über „Jetzt löschen“ bestätigen, während des Löschens die App beenden (aus dem Speicher wischen), danach neu öffnen. Erwartet: Beim Öffnen setzt die App die Löschung fort, der Eintrag verschwindet ohne Chip. Medien und Verzeichnis sind weg.
+- [ ] **R28.7 Nochmal löschen ohne Rückfrage.** Handlung: Falls ein Eintrag mit „Nicht vollständig gelöscht“ stehen bleibt, in der Liste „Nochmal löschen“ tippen. Erwartet: Die Löschung startet sofort ohne Rückfrage, der Knopf zeigt „Wird gelöscht …“, danach verschwindet der Eintrag. Lässt sich der Zustand am Gerät nicht herstellen, Punkt als „nicht herstellbar“ markieren. Die automatischen Tests decken ihn ab.
+- [ ] **R28.8 Löschdatum.** Handlung: Space mit Aufbewahrung „1 Tag“ beenden, danach Übersicht und Einstellungen ansehen. Erwartet: „Wird morgen gelöscht“ auf der Karte und neben der Größe unter „Beendete Spaces“. Bei „Sofort löschen“: „Wird heute gelöscht“.
+- [ ] **R28.9 Aufräumen ohne Reste.** Handlung: Einstellungen öffnen, wenn keine Reste da sind. Erwartet: Nur „Hier gibt es nichts aufzuräumen.“, kein Knopf „Aufräumen“. Mit Resten erscheint der Knopf.
+- [ ] **R28.10 Überschrift „Spaces“.** Handlung: Einstellungen öffnen, während ein Space läuft und ein weiterer beendet ist. Erwartet: Abschnitt „Spaces“, oben „Läuft · … MB“ ohne Löschknopf, darunter der beendete Space mit Löschdatum. Ohne Spaces: „Hier liegen keine Spaces.“. *(Unit-Tests `SettingsContentTest`, Golden `Settings_phone_de`)*
+- [ ] **R28.11 Sperrgrund ohne Reste.** Handlung: Als Gast in einem Space sein, danach Einstellungen öffnen, ohne Reste. Erwartet: Nur „Hier gibt es nichts aufzuräumen.“, kein Sperrtext. Mit Resten steht „Gesperrt: Du bist gerade als Gast in einem Space.“. *(Unit-Test `SettingsContentTest`)*
+- [ ] **R28.12 Nach Beenden zum Detail.** Handlung: Einen laufenden Space über „Beenden“ und Bestätigung beenden. Erwartet: Sofort die Ansicht des beendeten Space mit Löschdatum, „In Galerie übernehmen“ und „Jetzt löschen“. „Zurück“ führt zur Liste, nicht in den Lauf. *(Unit-Test `SpaceRunningEndedTest`; Gerät offen)*
+
+
+## Nachtrag Navigation nach dem Beenden (02.01.2027)
+
+### Automatisierte Tests (`./gradlew check`)
+
+- `SpaceRunningAfterEndTest`: Beenden aus einer geöffneten Kennung führt ins Detail (Frist größer 0). Beenden aus der Benachrichtigung (ohne Kennung) führt ins Detail. „Sofort“ führt in die Liste, nicht ins Detail. Ein Space, der sofort nach dem Ende gelöscht ist, lässt die Ansicht nicht hängen. Eine Ansicht, die noch nicht geladen ist, navigiert nicht.
+- `SpacesNavigationStackTest`: Nach dem Beenden liegt das Detail über der Liste, „Zurück“ führt in die Liste, auch beim Einstieg über die Benachrichtigung. „Sofort“ landet in der Liste, von beiden Einstiegen aus.
+
+## 29 Pausenhinweis des Gasts (ADR 0033, Nachtrag 02.01.2027)
+
+### 29a Automatisierte Tests (`./gradlew check`)
+
+- `GuestPauseNoticeTest` (share:client, gestellte Uhr): Lücke über 60 s → Hinweis. WLAN-Abbruch, langsame Antwort, Wechsel offen/verdeckt → kein Hinweis. Verzögerung von 50 s → kein Hinweis. Schließen, erneutes Anhalten, neuer Beitritt und Verlassen setzen zurück.
+- `GuestPauseCardTest` (feature:space, Compose): Titel, Text und Hersteller-Hinweis, Knöpfe rufen je einmal auf, fehlgeschlagenes Öffnen wird gesagt.
+- `GuestPauseNoticeScreenshotTest`: Golden `GuestPauseNotice_phone_de` und `_en`. Die übrigen `GuestSpace*`-Goldens bleiben unverändert.
+
+### 29b Gerätetests (offen)
+
+- [ ] **R29.1 Honor als Gast, 20 Minuten ohne Kabel.** Handlung: Gast im Space, Display aus, kein Kabel, 20 Minuten warten, danach Display an und die App öffnen. Erwartet: Karte „emberlight war angehalten“ erscheint beim Öffnen. Knopf „Einstellung öffnen“ führt zur Honor-Einstellung, „Verstanden“ schließt sie.
+- [ ] **R29.2 Honor mit „App-Start manuell“.** Handlung: Wie R29.1, vorher in der Honor-Einstellung emberlight auf „Manuell verwalten“ mit allen drei Schaltern stellen. Erwartet: Keine Lücke, keine Karte.
+- [ ] **R29.3 WLAN-Abbruch ohne Anhalten.** Handlung: Gast im Space, Gastgeber-WLAN 2 Minuten aus, danach wieder an. Erwartet: Rückkehr ohne Karte.
+- [ ] **R29.4 Langsame Antwort.** Handlung: Gast im Space, Gastgeber unter Last (große Uploads). Erwartet: Keine Karte, solange die App nicht angehalten war.
+- [ ] **R29.5 Zweites Anhalten.** Handlung: Karte schließen, erneut 20 Minuten Display aus. Erwartet: Karte erscheint wieder.
+
+## 30 Befunde des Reviews vor v0.4.0 (ADR 0021, Nachtrag 02.01.2027 (3))
+
+### 30a Automatisierte Tests (`./gradlew check`)
+
+- `SpaceDetailScreenTest`: „Sofort löschen“ über das Detail fragt erst nach der Löschbestätigung, vorher ändert sich nichts.
+- `EndDialogSofortTest`: Der Beenden-Dialog warnt bei „Sofort löschen“.
+- `RetentionRemindersTest`: Abgelaufene Frist ohne Warnung wird einmal verlängert und gewarnt (auch nach dem Start und mit Wecker). Eine gewarnte Frist wird gelöscht. Ein Sprung der Uhr verlängert kein zweites Mal, auch ohne Berechtigung. Das Löschen läuft zu Ende, wenn die Ansicht vorher verlassen wird.
+- `RetentionReminderPlannerTest`: `extendDue` für ungewarnte, `purgeDue` für gewarnte und für eine Warnung zu einer älteren Frist `extendDue`.
+- `RetentionRepositoryTest`: Eine laufende Übernahme hält nur ihren Space zurück, die anderen werden gelöscht.
+- `UploadAcrossPurgeTest`: Der Strom eines Uploads liest nach der Kennzeichnung `purging` nicht weiter.
+- `SpaceExporterTest`: Eine sichtbare Kopie wird nie verworfen, auch wenn der Vermerk scheitert (Fehler `UNKNOWN`).
+- `SpaceRepositoryTest`: `delete` löscht nur Entwürfe, ein beendeter Space mit Medien bleibt.
+- `LeftoverCleanerTest`: Eine Sperre, die mitten im Lauf entsteht, stoppt das Aufräumen vor der nächsten Datei.
+
+### 30b Gerätetests (offen)
+
+- Frist „Sofort löschen“ im Detail: Bestätigung erscheint, Abbrechen lässt die Frist, Bestätigen löscht.
+- Beenden mit „Sofort löschen“: der Dialog zeigt den Warnhinweis.
+- Space mit abgelaufener Frist nach Neustart des Geräts oder mit vorgestellter Uhr: Warnung erscheint, Löschdatum ist einen Tag später, danach wird gelöscht.
+- Die Liste verlassen während einer Löschung: die Löschung ist danach trotzdem vollständig.
+
+## 31 Sofort löschen beim Beenden (ADR 0021, Nachtrag 02.01.2027 (4))
+
+### 31a Automatisierte Tests (`./gradlew check`)
+
+- `SpacePurgeTest`: Bestätigtes „Sofort“ entfernt Medien, Teilnehmer, Verzeichnis und Zeile direkt. Frist größer null, geänderte Frist und laufender Space bleiben unberührt. Ein Abbruch mitten in der Löschung wird beim nächsten Start fortgesetzt.
+- `SpaceRunnerTest`: Die Löschung wird erst nach dem Nachlauf gemeldet. Ohne Bestätigung gibt es keine Meldung. Ein Ende des Dienstes im Nachlauf meldet die bestätigte Löschung trotzdem. Ein unterbrochener Space ohne Server wird sofort gemeldet. Ohne Ende gibt es nichts.
+- `SpaceRunningViewModelTest`: Das Beenden mit Frist 0 gibt die Bestätigung an den Dienst weiter, mit Frist 7 nicht.
+
+### 31b Gerätetests (offen)
+
+- Space mit „Sofort löschen“ beenden: Der Space verschwindet nach dem Nachlauf von 60 s aus Liste und Detail, ohne weiteren Tipp.
+- Während des Nachlaufs die Liste öffnen: Der Space bleibt bis zum Ende des Nachlaufs erhalten.
+- Beenden mit „Sofort löschen“ und die App danach in den Hintergrund legen: Die Löschung läuft trotzdem zu Ende.
+- Beenden mit „Sofort löschen“ und die App während des Nachlaufs beenden: Nach dem nächsten Start ist der Space vollständig weg oder als „Nicht vollständig gelöscht“ mit „Nochmal löschen“ zu sehen.
+- Frist „1 Tag“ beenden: Der Space bleibt erhalten, Medien sind weiter da.

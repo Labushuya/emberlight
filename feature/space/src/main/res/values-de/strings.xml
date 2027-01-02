@@ -21,7 +21,6 @@
     <string name="space_detail_not_editable">Nur Entwürfe lassen sich bearbeiten. Ist ein Space aktiv, bleiben seine Einstellungen fest.</string>
     <string name="space_detail_missing">Dieser Space gibt es nicht mehr.</string>
     <string name="space_problem_retention_not_changed">Die Frist wurde nicht geändert.</string>
-    <string name="space_problem_remove_not_deleted">Aus der Liste entfernen geht nur bei einem gelöschten Space.</string>
     <string name="space_detail_select">Wähle einen Space aus, um die Details zu sehen.</string>
 
     <!-- Löschen -->
@@ -336,6 +335,7 @@
     <string name="space_participant_remove_confirm">Entfernen</string>
     <string name="space_running_media_uploader_removed">%1$s (entfernt)</string>
     <string name="space_running_end_notice">Verbundene Gäste erfahren es in emberlight nach wenigen Sekunden. Wer gerade nicht verbunden ist, sieht nur, dass die Verbindung fehlt.</string>
+    <string name="space_running_end_sofort">Aufbewahrung „Sofort löschen“: Mit dem Beenden werden alle Fotos und Videos im Space sofort gelöscht. Sichere vorher, was du behalten willst.</string>
     <string name="space_upload_add">Fotos oder Videos hinzufügen</string>
     <string name="space_upload_cancel">Upload abbrechen</string>
     <string name="space_upload_storage_warning">Der Speicher des Space ist fast voll.</string>
@@ -396,15 +396,20 @@
     <string name="space_retention_change_save">Frist setzen</string>
     <string name="space_retention_purge">Jetzt löschen</string>
     <string name="space_retention_purge_title">Jetzt löschen?</string>
-    <string name="space_retention_purge_text">Alle Medien, Vorschauen, Teilnehmer und die Einladung von „%1$s“ werden jetzt gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="space_retention_purge_text">Die Fotos und Videos in „%1$s“ werden endgültig gelöscht. Der Space verschwindet aus der Liste. In die Galerie übernommene Kopien bleiben.</string>
     <string name="space_retention_purge_confirm">Endgültig löschen</string>
-    <string name="space_retention_purge_failed">Die Löschung ist unterbrochen. Sie wird beim nächsten Start der App fortgesetzt.</string>
+    <string name="space_retention_purge_failed">Nicht vollständig gelöscht. Tippe auf „Nochmal löschen“, um es erneut zu versuchen.</string>
+    <string name="space_retention_interrupted">Nicht vollständig gelöscht</string>
+    <string name="space_retention_retry">Nochmal löschen</string>
+    <string name="space_leftover_running">Wird gelöscht …</string>
+    <string name="space_deletion_today">Wird heute gelöscht</string>
+    <string name="space_deletion_tomorrow">Wird morgen gelöscht</string>
+    <string name="space_deletion_on">Wird am %1$s gelöscht</string>
     <string name="space_retention_purging">Wird gerade gelöscht …</string>
     <string name="space_retention_notifications_off">Erinnerungen sind aus. Erlaube Benachrichtigungen in den Einstellungen, damit die App rechtzeitig erinnert.</string>
     <string name="space_retention_media_hint">Hier siehst du, was in der Aufbewahrung liegt. Mit „In Galerie übernehmen“ sicherst du Medien.</string>
     <string name="space_media_uploader_removed_tag">(entfernt)</string>
     <string name="space_participant_absent">Gerade nicht verbunden</string>
-    <string name="space_retention_list_until">Löschung am %1$s</string>
     <string name="space_running_extend">Verlängern</string>
     <string name="space_extend_title">Verlängern</string>
     <string name="space_extend_current">Aktuelles Ende: %1$s</string>
@@ -416,17 +421,10 @@
     <string name="space_extend_error_future">Das neue Ende muss in der Zukunft liegen.</string>
     <string name="space_extend_error_later">Das neue Ende muss nach dem bisherigen Ende liegen.</string>
     <string name="space_extend_error_too_long">Ein Space darf höchstens 30 Tage ab Start laufen.</string>
-    <string name="space_status_deleted">Gelöscht</string>
-    <string name="space_deleted_at">Gelöscht am %1$s</string>
-    <string name="space_deleted_note">Medien, Vorschauen, Teilnehmer und Einladung sind gelöscht. Name, Farbe, Titelbild und Einstellungen bleiben.</string>
     <string name="space_template_action">Als Vorlage für neuen Space</string>
     <string name="space_template_hint">Der neue Space übernimmt Einstellungen und Titelbild, aber keine Medien und keine Teilnehmer.</string>
     <string name="space_template_lifetime_reset">Das Ende des alten Space liegt in der Vergangenheit. Die Laufzeit steht auf der Voreinstellung.</string>
     <string name="space_template_limit_reset">Das Speicherlimit des alten Space ist auf diesem Gerät nicht mehr verfügbar. Es wurde auf den größten zulässigen Wert gesetzt.</string>
-    <string name="space_list_remove">Aus Liste entfernen</string>
-    <string name="space_list_remove_title">Aus Liste entfernen?</string>
-    <string name="space_list_remove_text">„%1$s“ verschwindet aus der Liste, das Titelbild wird ebenfalls entfernt. Das lässt sich nicht rückgängig machen.</string>
-    <string name="space_list_remove_confirm">Entfernen</string>
     <string name="space_upload_deleting">Der Space wird gelöscht. Uploads werden nicht mehr angenommen.</string>
     <!-- Übernahme in die Galerie (Paket 3.7, ADR 0022) -->
     <string name="space_export_entry">In Galerie übernehmen</string>
@@ -622,4 +620,44 @@
         <item quantity="one">%d liegt schon in deiner Galerie.</item>
         <item quantity="other">%d liegen schon in deiner Galerie.</item>
     </plurals>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_back">Zurück</string>
+    <string name="settings_storage_title">Speicher</string>
+    <string name="settings_storage_loading">Wird berechnet …</string>
+    <string name="settings_storage_failed">Der Speicher konnte nicht gelesen werden.</string>
+    <string name="settings_storage_retry">Erneut versuchen</string>
+    <string name="settings_storage_app">App</string>
+    <string name="settings_storage_data">Daten (ohne Cache)</string>
+    <string name="settings_storage_cache">Zwischenspeicher</string>
+    <string name="settings_storage_total">Gesamt</string>
+    <string name="settings_storage_note">Übernommene Fotos und Videos liegen in der Galerie deines Handys. Sie zählen hier nicht dazu.</string>
+    <string name="settings_storage_app_info">App-Info öffnen</string>
+    <string name="settings_spaces_title">Spaces</string>
+    <string name="settings_spaces_none">Hier liegen keine Spaces.</string>
+    <string name="settings_spaces_hint">Der laufende Space steht zuerst. Beendete Spaces öffnest du, um sie zu löschen.</string>
+    <string name="settings_spaces_open">Space öffnen</string>
+    <string name="settings_spaces_failed">Die Spaces konnten nicht gelesen werden.</string>
+    <string name="settings_spaces_ended_size">Beendet · %1$s</string>
+    <string name="settings_spaces_ended_size_until">Beendet · %1$s · %2$s</string>
+    <string name="settings_spaces_running_size">Läuft · %1$s</string>
+    <string name="settings_cleanup_title">Reste aufräumen</string>
+    <string name="settings_cleanup_summary">Dateien: %1$d, Größe: %2$s. Zwischenkopien, Vorschauen des Gast-Zugangs und übrig gebliebene Auswahlen.</string>
+    <string name="settings_cleanup_none">Hier gibt es nichts aufzuräumen.</string>
+    <string name="settings_cleanup_failed">Die Reste konnten nicht geprüft werden.</string>
+    <string name="settings_cleanup_block_unknown">Das Aufräumen ist gesperrt, bis der Stand geprüft werden kann.</string>
+    <string name="settings_cleanup_button">Aufräumen</string>
+    <string name="settings_cleanup_running">Wird aufgeräumt …</string>
+    <string name="settings_cleanup_done">Entfernt: %1$d.</string>
+    <string name="settings_cleanup_partial">Entfernt: %1$d. Nicht löschbar: %2$d.</string>
+    <string name="settings_cleanup_confirm_title">Reste aufräumen?</string>
+    <string name="settings_cleanup_confirm_text">Zwischenkopien, Vorschauen und übrig gebliebene Auswahlen werden gelöscht. Deine Fotos und Videos in den Spaces bleiben unberührt.</string>
+    <string name="settings_cleanup_confirm_yes">Löschen</string>
+    <string name="settings_cleanup_blocked_guest">Gesperrt: Du bist gerade als Gast in einem Space. Verlass ihn zuerst.</string>
+    <string name="settings_cleanup_blocked_transfer">Gesperrt: Eine Übertragung läuft. Warte, bis sie fertig ist.</string>
+    <string name="settings_cleanup_blocked_export">Gesperrt: Eine Übernahme in die Galerie läuft.</string>
+
+    <!-- Pausenhinweis des Gasts (ADR 0033, Nachtrag) -->
+    <string name="space_guest_pause_title">emberlight war angehalten</string>
+    <string name="space_guest_pause_text">Dein Handy hat emberlight angehalten. Übertragungen haben so lange gewartet und laufen jetzt weiter. Lass beim Senden das Display an oder erlaube emberlight, im Hintergrund zu laufen.</string>
+    <string name="space_guest_pause_close">Verstanden</string>
 </resources>

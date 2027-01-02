@@ -14,9 +14,14 @@ class SpacesRetentionListDePhoneScreenshotTest : SpaceRunScreenshotSupport() {
     @Test
     fun retentionListPhoneGerman() {
         capture({
-            SpacesListContent(RetentionFixtures.list(), null, {
-                null
-            }, {}, {})
+            SpacesListContent(
+                spaces = RetentionFixtures.list(),
+                selectedId = null,
+                coverFile = { null },
+                onSelect = {},
+                onCreate = {},
+                nowMillis = { SpaceFixtures.NOW },
+            )
         }, "src/test/screenshots/SpacesRetentionList_phone_de.png")
     }
 }

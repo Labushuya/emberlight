@@ -27,4 +27,21 @@ class SpaceExportGate {
         id: SpaceId,
         block: suspend () -> T,
     ): T = locks.computeIfAbsent(id.value) { Mutex() }.withLock { block() }
+
+    /**
+     * Führt [block] nur aus, wenn gerade keine Übernahme des Space läuft. Sonst liefert es `null`, ohne zu warten (ADR 0021,
+     * Nachtrag S2: die automatische Löschung überspringt den Space bis zum nächsten Lauf).
+     */
+    suspend fun <T> tryExclusive(
+        id: SpaceId,
+        block: suspend () -> T,
+    ): T? {
+        val mutex = locks.computeIfAbsent(id.value) { Mutex() }
+        if (!mutex.tryLock()) return null
+        try {
+            return block()
+        } finally {
+            mutex.unlock()
+        }
+    }
 }

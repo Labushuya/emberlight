@@ -226,6 +226,7 @@ class GalleryScreenshotTest {
                     playback = testPlayback(),
                     onAlbumClick = {},
                     onAbout = {},
+                    onSettings = {},
                     onZoomLevelChange = {},
                 )
             }
@@ -252,6 +253,7 @@ class GalleryScreenshotTest {
                     playback = testPlayback(),
                     onAlbumClick = {},
                     onAbout = {},
+                    onSettings = {},
                 )
             }
         }

@@ -2,6 +2,7 @@ package io.github.labushuya.emberlight.share.client
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,7 +22,7 @@ import javax.net.ssl.SSLHandshakeException
 private const val SPACE = "Grillabend"
 private const val FINGERPRINT = "ab"
 
-private class FakeRequest(
+internal class FakeRequest(
     val wpa3: Boolean,
     val timeoutMillis: Int,
     val emit: (WifiEvent) -> Unit,
@@ -29,7 +30,7 @@ private class FakeRequest(
     var closed = false
 }
 
-private class FakeWifi(
+internal class FakeWifi(
     override val wpa3Supported: Boolean = true,
 ) : GuestWifi {
     override val enabled = MutableStateFlow(true)
@@ -58,7 +59,7 @@ private class FakeWifi(
     fun refuse() = last.emit(WifiEvent.Unavailable)
 }
 
-private class FakeVault : GuestVault {
+internal class FakeVault : GuestVault {
     var stored: GuestMembership? = null
 
     /** Das bekannte Ende ist vorbei: kein Zugang mehr nach der Uhr, aber noch gemerkt. */
@@ -79,7 +80,7 @@ private class FakeVault : GuestVault {
     }
 }
 
-private class FakeRole : GuestRole {
+internal class FakeRole : GuestRole {
     var free = true
     var held = 0
 
@@ -94,11 +95,14 @@ private class FakeRole : GuestRole {
 }
 
 /** Der Gastgeber im Test: Antworten setzt der Test, Aufrufe zählt er. */
-private class FakeHost : GuestLinks {
+internal class FakeHost : GuestLinks {
     var answer = CompletableDeferred<JoinResult>()
     var joinFailure: Exception? = null
     var meFailure: Exception? = null
     var spaceFailure: Exception? = null
+
+    /** Antwortet der Gastgeber langsam, verzögert sich jede Auskunft um so viel. */
+    var spaceDelayMillis = 0L
     var joins = 0
     var cancelled = 0
     var mes = 0
@@ -148,6 +152,7 @@ private class FakeHost : GuestLinks {
 
             override suspend fun space(): SpaceInfo {
                 spaces++
+                if (spaceDelayMillis > 0) delay(spaceDelayMillis)
                 spaceFailure?.let { throw it }
                 return SpaceInfo(SPACE, 1, 0, 3_600, null, 1, UploadLimits(1, 1))
             }
@@ -174,7 +179,7 @@ class GuestSessionTest {
         GuestTarget("netz", "passwort", security, "192.168.43.1", 4443, FINGERPRINT, "geheim", SPACE)
 
     private fun TestScope.session(sdk: Int = 34) =
-        GuestSession(backgroundScope, wifi, host, vault, role, sdk, nowMillis = { 0L })
+        GuestSession(backgroundScope, wifi, host, vault, role, sdk, nowMillis = { 0L }, elapsedMillis = { 0L })
 
     private fun TestScope.asking(
         sdk: Int = 34,
@@ -788,7 +793,17 @@ class GuestSessionTest {
         runTest {
             val trace = GuestTrace(nowMillis = { testScheduler.currentTime })
             val session =
-                GuestSession(backgroundScope, wifi, host, vault, role, 34, nowMillis = { 0L }, trace = trace)
+                GuestSession(
+                    backgroundScope,
+                    wifi,
+                    host,
+                    vault,
+                    role,
+                    34,
+                    nowMillis = { 0L },
+                    elapsedMillis = { 0L },
+                    trace = trace,
+                )
             session.join(target(), "Anna")
             runCurrent()
             wifi.refuse()

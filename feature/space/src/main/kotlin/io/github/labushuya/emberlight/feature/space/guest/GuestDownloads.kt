@@ -107,8 +107,9 @@ class GuestDownloads internal constructor(
             override suspend fun commit() {
                 val current = handle ?: throw IOException("Keine Kopie.")
                 sink.publish(current)
-                ledger.edit { putString("$spaceId/${item.id}", current.uri) }
+                // Nach dem Sichtbarmachen nie mehr verwerfen, auch wenn der Vermerk danach scheitert (ADR 0022).
                 handle = null
+                ledger.edit { putString("$spaceId/${item.id}", current.uri) }
             }
 
             override suspend fun discard() {

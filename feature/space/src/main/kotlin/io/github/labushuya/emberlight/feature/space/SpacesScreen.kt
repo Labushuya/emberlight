@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -26,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -93,7 +96,9 @@ internal fun SpacesScreen(
     val detail by detailViewModel.state.collectAsStateWithLifecycle()
     val live by viewModel.live.collectAsStateWithLifecycle()
     val purgeFailed by detailViewModel.failure.collectAsStateWithLifecycle()
+    val purgeRunning by detailViewModel.purgeInProgress.collectAsStateWithLifecycle()
     val problem by detailViewModel.problem.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val context = LocalContext.current
     var guestSpace by remember { mutableStateOf<String?>(null) }
@@ -129,6 +134,8 @@ internal fun SpacesScreen(
                     onCreate = onCreate,
                     onJoin = onJoin,
                     guestSpace = guestSpace,
+                    deleting = deleting,
+                    onRetryDelete = { viewModel.retryDelete(it.id) },
                     modifier = Modifier.weight(0.4f).fillMaxHeight(),
                 )
                 VerticalDivider(modifier = Modifier.fillMaxHeight())
@@ -140,10 +147,10 @@ internal fun SpacesScreen(
                         onEdit = onEdit,
                         onDelete = { detailViewModel.delete(onDone = {}) },
                         onChangeRetention = { days -> detailViewModel.changeRetention(days) },
-                        onPurge = { detailViewModel.purge(onDone = {}) },
+                        onPurge = { detailViewModel.purge() },
+                        purgeRunning = purgeRunning,
                         onTemplate = onTemplate,
                         onExport = onExport,
-                        onRemove = { detailViewModel.removeFromList(onDone = {}) },
                         notificationsAllowed = detailViewModel.notificationsAllowed,
                         purgeFailed = purgeFailed,
                         confirmPurgeOnOpen = detailViewModel.confirmPurgeRequested,
@@ -163,6 +170,8 @@ internal fun SpacesScreen(
                 onCreate = onCreate,
                 onJoin = onJoin,
                 guestSpace = guestSpace,
+                deleting = deleting,
+                onRetryDelete = { viewModel.retryDelete(it.id) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -186,6 +195,12 @@ internal fun SpacesListContent(
     onJoin: () -> Unit = {},
     /** Name des Space, in dem dieses Handy Gast ist. */
     guestSpace: String? = null,
+    /** Kennungen der Löschungen, die gerade laufen. Ein Eintrag mit Rest, der hier fehlt, ist nicht vollständig gelöscht. */
+    deleting: Set<String> = emptySet(),
+    /** Erneutes Löschen eines Eintrags, der nicht vollständig gelöscht ist. */
+    onRetryDelete: (SpaceRecord) -> Unit = {},
+    /** Uhr für „heute“ im Löschdatum. Tests setzen eine feste Zeit. */
+    nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     val listState = rememberLazyListState()
     ShowNewEntry(spaces, listState, headerItems = if (guestSpace != null) 1 else 0)
@@ -224,6 +239,9 @@ internal fun SpacesListContent(
                         coverFile = coverFile(record),
                         selected = record.id.value == selectedId,
                         onClick = { onSelect(record) },
+                        deletingNow = record.id.value in deleting,
+                        onRetryDelete = { onRetryDelete(record) },
+                        nowMillis = nowMillis(),
                     )
                 }
             }
@@ -344,6 +362,45 @@ private fun SpacesEmptyState(
     }
 }
 
+/**
+ * Hinweis und Knopf für einen Rest. Nicht vollständig gelöscht: Chip und „Nochmal löschen“, ein Tipp startet sofort. Läuft
+ * die Löschung gerade, ist der Knopf gesperrt und zeigt „Wird gelöscht …“.
+ */
+@Composable
+private fun LeftoverAction(
+    deletingNow: Boolean,
+    onRetry: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(top = 4.dp)) {
+        if (!deletingNow) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    text = stringResource(R.string.space_retention_interrupted),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        OutlinedButton(
+            onClick = onRetry,
+            enabled = !deletingNow,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        if (deletingNow) R.string.space_leftover_running else R.string.space_retention_retry,
+                    ),
+            )
+        }
+    }
+}
+
 /** Karte eines Space: Titelbild oder Farbe, Name, Status, Laufzeit und Speicherlimit. Antippen wählt den Space. */
 @Composable
 private fun SpaceCard(
@@ -352,8 +409,14 @@ private fun SpaceCard(
     coverFile: File?,
     selected: Boolean,
     onClick: () -> Unit,
+    deletingNow: Boolean,
+    onRetryDelete: () -> Unit,
+    nowMillis: Long,
 ) {
     val name = record.settings.name
+    // Ein Rest ist ein Space mit `purging` oder im Zwischenzustand `DELETED`. Läuft seine Löschung in diesem Prozess, ist
+    // sie nicht unterbrochen und bekommt keinen Hinweis.
+    val leftover = record.purging || record.status == SpaceStatus.DELETED
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
@@ -399,17 +462,7 @@ private fun SpaceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // Gelöschte Spaces bleiben in der Liste mit dem Löschdatum (Paket 3.6c).
-                if (record.status == SpaceStatus.DELETED) {
-                    record.deletedAt?.let {
-                        Text(
-                            text = stringResource(R.string.space_deleted_at, formatDate(it)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                // Beendete Spaces zeigen das Löschdatum, sobald die Aufbewahrung läuft (Paket 3.6b).
+                // Beendete Spaces zeigen das Löschdatum, sobald die Aufbewahrung läuft (Paket 3.6b, ADR 0021).
                 if (record.status == SpaceStatus.ENDED && !record.purging) {
                     val until =
                         record.endedAt?.let {
@@ -417,11 +470,14 @@ private fun SpaceCard(
                         }
                     if (until != null) {
                         Text(
-                            text = stringResource(R.string.space_retention_list_until, formatDate(until)),
+                            text = deletionText(until, nowMillis),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                }
+                if (leftover) {
+                    LeftoverAction(deletingNow = deletingNow, onRetry = onRetryDelete)
                 }
             }
         }

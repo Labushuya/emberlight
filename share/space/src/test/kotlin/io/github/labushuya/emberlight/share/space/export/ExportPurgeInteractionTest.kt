@@ -101,8 +101,8 @@ class ExportPurgeInteractionTest {
             assertEquals(1, sink.published.size)
             assertTrue(sink.discarded.isEmpty())
             assertArrayEquals(MediaFixtures.jpeg(64), sink.contents[sink.published.single().uri])
-            // Der Space ist gelöscht, die Vermerke gehen mit ihm.
-            assertEquals("DELETED", database.spaces().find(ID)?.status)
+            // Der Space ist ganz weg, die Vermerke gehen mit ihm.
+            assertNull(database.spaces().find(ID))
             assertTrue(database.exports().exportedIds(ID).isEmpty())
             assertNull(database.exports().folderOf(ID))
         }

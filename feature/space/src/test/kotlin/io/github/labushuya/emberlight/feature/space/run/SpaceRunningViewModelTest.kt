@@ -150,6 +150,30 @@ class SpaceRunningViewModelTest {
             assertEquals(SpaceServerService.ACTION_STOP, nextStartedService().action)
         }
 
+    @Test
+    fun endingWithSofortLoeschenForwardsTheConfirmedPurgeToTheService() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR, retentionDays = 0)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.end()
+
+            assertTrue(nextStartedService().getBooleanExtra(SpaceServerService.EXTRA_PURGE_SOFORT, false))
+        }
+
+    @Test
+    fun endingWithAFristOfDaysForwardsNoPurge() =
+        runBlocking {
+            seed(SpaceStatus.ACTIVE, expiresAt = NOW + HOUR, retentionDays = 7)
+            val vm = viewModel()
+            awaitState { it.loaded }
+
+            vm.end()
+
+            assertFalse(nextStartedService().getBooleanExtra(SpaceServerService.EXTRA_PURGE_SOFORT, false))
+        }
+
     /** Geräterunde 17: Die Meldung zur fehlenden Berechtigung blieb nach dem Erteilen stehen. */
     @Test
     fun thePermissionMessageDisappearsOnReturnOnceNothingIsMissingAndNothingStarts() =
@@ -412,6 +436,7 @@ class SpaceRunningViewModelTest {
         status: SpaceStatus,
         expiresAt: Long?,
         lifetimeUntil: Long = expiresAt ?: (NOW + HOUR),
+        retentionDays: Int = 7,
     ) {
         database.spaces().upsert(
             SpaceEntity(
@@ -421,7 +446,7 @@ class SpaceRunningViewModelTest {
                 coverSha256 = null,
                 lifetimePreset = null,
                 lifetimeUntil = lifetimeUntil,
-                retentionDays = 7,
+                retentionDays = retentionDays,
                 storageLimitBytes = GIB,
                 status = status.name,
                 createdAt = NOW - DAY,

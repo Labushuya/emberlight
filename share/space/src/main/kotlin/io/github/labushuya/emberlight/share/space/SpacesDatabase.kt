@@ -327,8 +327,8 @@ data class SpaceEntity(
     /** Die Löschung läuft oder ist unterbrochen (Paket 3.6b, ADR 0021). Der Start des Prozesses setzt sie fort. */
     @ColumnInfo(name = "purging", defaultValue = "0") val purging: Boolean = false,
     /**
-     * Zeitpunkt der Löschung in UTC-Millisekunden (Paket 3.6c, ADR 0021). Gesetzt beim Übergang nach `DELETED`. Der Eintrag
-     * bleibt in der Liste, bis der Gastgeber ihn entfernt.
+     * Zeitpunkt der Löschung in UTC-Millisekunden (Paket 3.6c, ADR 0021). Gesetzt beim Übergang nach `DELETED`, der nur
+     * kurz gilt: danach ist der Eintrag ganz entfernt (ADR 0021, Nachtrag 02.01.2027). Abfragen für Liste und Detail lassen `DELETED` aus.
      */
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
 )
@@ -377,6 +377,7 @@ interface SpaceDao {
     @Query("SELECT id FROM space")
     suspend fun allIds(): List<String>
 
+    /** Auch `DELETED` ist sichtbar, solange der Eintrag noch da ist: dann sind Dateien übrig (ADR 0021, Nachtrag 02.01.2027). */
     @Query("SELECT * FROM space WHERE id = :id")
     fun observe(id: String): Flow<SpaceEntity?>
 
@@ -390,6 +391,10 @@ interface SpaceDao {
     @Query("SELECT * FROM space WHERE status = 'ACTIVE'")
     suspend fun allActive(): List<SpaceEntity>
 
+    /**
+     * Alle Zeilen, auch `DELETED`. Ein solcher Eintrag steht nur noch, weil Dateien übrig sind. Er bleibt sichtbar, bis er
+     * ganz weg ist (Liste: „Nicht vollständig gelöscht“).
+     */
     @Query("SELECT * FROM space ORDER BY created_at DESC, id")
     fun observeAll(): Flow<List<SpaceEntity>>
 

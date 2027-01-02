@@ -62,6 +62,7 @@ import io.github.labushuya.emberlight.feature.gallery.viewer.LocalViewerImageSou
 import io.github.labushuya.emberlight.feature.gallery.viewer.ViewerImageSourceContribution
 import io.github.labushuya.emberlight.feature.space.guest.GuestService
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceDetail
+import io.github.labushuya.emberlight.feature.space.navigateToSpaceDetailAfterEnd
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceEdit
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceExport
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceJoin
@@ -69,9 +70,12 @@ import io.github.labushuya.emberlight.feature.space.navigateToSpaceRunning
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceSetup
 import io.github.labushuya.emberlight.feature.space.navigateToSpaceTemplate
 import io.github.labushuya.emberlight.feature.space.navigateToSpaces
+import io.github.labushuya.emberlight.feature.space.navigateToSpacesAfterEnd
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesList
 import io.github.labushuya.emberlight.feature.space.navigateToSpacesSelecting
 import io.github.labushuya.emberlight.feature.space.retention.RetentionRoutes
+import io.github.labushuya.emberlight.feature.space.settings.navigateToSettings
+import io.github.labushuya.emberlight.feature.space.settings.settingsScreen
 import io.github.labushuya.emberlight.feature.space.spacesScreens
 import io.github.labushuya.emberlight.share.server.SpaceServerService
 
@@ -214,9 +218,14 @@ private fun AppNavHost(navController: NavHostController) {
         galleryScreen(
             onAlbumClick = { bucketId -> navController.navigateToAlbum(bucketId) },
             onAbout = { navController.navigateToAbout() },
+            onSettings = { navController.navigateToSettings() },
         )
         albumScreen(onBack = { navController.popBackStack() })
         aboutScreen(onBack = { navController.popBackStack() })
+        settingsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenSpace = { id -> navController.navigateToSpaceDetail(id) },
+        )
         spacesScreens(
             onCreate = { navController.navigateToSpaceEdit() },
             onOpen = { id -> navController.navigateToSpaceDetail(id) },
@@ -231,6 +240,8 @@ private fun AppNavHost(navController: NavHostController) {
             onStart = { id -> navController.navigateToSpaceSetup(id, startMode = true) },
             onSetup = { id -> navController.navigateToSpaceSetup(id) },
             onOpenRunning = { id -> navController.navigateToSpaceRunning(id) },
+            onOpenDetail = { id -> navController.navigateToSpaceDetailAfterEnd(id) },
+            onOpenList = { navController.navigateToSpacesAfterEnd() },
             onRunning = { id -> navController.navigateToSpaceRunning(id, afterStart = true) },
             onBack = { navController.popBackStack() },
         )

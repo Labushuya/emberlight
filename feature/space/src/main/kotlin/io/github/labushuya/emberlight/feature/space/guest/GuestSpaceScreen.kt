@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,9 +61,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -80,7 +84,12 @@ import io.github.labushuya.emberlight.feature.space.run.Tag
 import io.github.labushuya.emberlight.feature.space.run.UploaderCaption
 import io.github.labushuya.emberlight.feature.space.run.VideoPlayerDetail
 import io.github.labushuya.emberlight.feature.space.run.ZoomableImage
+import io.github.labushuya.emberlight.feature.space.setup.ContextOemPort
+import io.github.labushuya.emberlight.feature.space.setup.OemFamily
+import io.github.labushuya.emberlight.feature.space.setup.OemOpenResult
+import io.github.labushuya.emberlight.feature.space.setup.OemSettingsLauncher
 import io.github.labushuya.emberlight.feature.space.setup.SetupStore
+import io.github.labushuya.emberlight.feature.space.setup.oemTextRes
 import io.github.labushuya.emberlight.share.client.GuestContent
 import io.github.labushuya.emberlight.share.client.MediaItem
 import io.github.labushuya.emberlight.share.client.Transfer
@@ -109,6 +118,8 @@ internal data class GuestSpaceActions(
     val onCancel: (Long) -> Unit = {},
     val onRetry: (Long, Boolean) -> Unit = { _, _ -> },
     val onClearFinished: () -> Unit = {},
+    val onPauseOpen: () -> Unit = {},
+    val onPauseClose: () -> Unit = {},
 )
 
 /** Der Space aus Sicht des Gasts: Raster, Vollbild, Hinzufügen, Herunterladen, Zurückziehen, Verlassen. */
@@ -122,6 +133,8 @@ internal fun GuestSpaceScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val family = remember { OemFamily.detect(Build.MANUFACTURER, Build.BRAND) }
+    var pauseOemFailed by rememberSaveable { mutableStateOf(false) }
     // Für die Meldung des Dienstes mit „Verlassen“. Ohne sie läuft alles, nur ohne sichtbare Meldung.
     val notifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -178,6 +191,12 @@ internal fun GuestSpaceScreen(
                     onCancel = viewModel::cancel,
                     onRetry = viewModel::retry,
                     onClearFinished = viewModel::clearFinished,
+                    onPauseOpen = {
+                        // Derselbe Weg wie in der Einrichtung des Gastgebers: Herstellerseite, sonst App-Info.
+                        val result = OemSettingsLauncher(ContextOemPort(context.applicationContext)).open(family)
+                        pauseOemFailed = result == OemOpenResult.Failed
+                    },
+                    onPauseClose = viewModel::closePauseNotice,
                 ),
             preview = { item, modifier ->
                 val file by produceState<File?>(null, item.id, item.previewState) {
@@ -185,6 +204,8 @@ internal fun GuestSpaceScreen(
                 }
                 MediaPreview(source = file, previewState = item.previewState?.uppercase(), modifier = modifier)
             },
+            pauseFamily = family,
+            pauseOemFailed = pauseOemFailed,
             modifier = Modifier.padding(padding),
         )
     }
@@ -261,6 +282,8 @@ internal fun GuestSpaceContent(
     preview: @Composable (MediaItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     notice: GuestNotice? = null,
+    pauseFamily: OemFamily = OemFamily.OTHER,
+    pauseOemFailed: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text(
@@ -274,6 +297,15 @@ internal fun GuestSpaceContent(
                 text = remainingText(it),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state.pauseNotice) {
+            Spacer(Modifier.height(8.dp))
+            GuestPauseCard(
+                family = pauseFamily,
+                oemFailed = pauseOemFailed,
+                onOpen = actions.onPauseOpen,
+                onClose = actions.onPauseClose,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -330,6 +362,63 @@ internal fun GuestSpaceContent(
         }
         Spacer(Modifier.height(8.dp))
         MediaArea(state, actions, preview)
+    }
+}
+
+/**
+ * Ruhiger Hinweis nach einem Anhalten der App (ADR 0033, Nachtrag Pausenhinweis). Keine Fehlerfarbe: Die Übertragungen
+ * laufen weiter. Der Hersteller-Hinweis kommt aus der Einrichtung des Gastgebers, der Knopf öffnet denselben Weg.
+ */
+@Composable
+internal fun GuestPauseCard(
+    family: OemFamily,
+    oemFailed: Boolean,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.space_guest_pause_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.space_guest_pause_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(oemTextRes(family)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = onOpen,
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondaryContainer),
+                ) { Text(stringResource(R.string.space_setup_oem_open)) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onClose) { Text(stringResource(R.string.space_guest_pause_close)) }
+            }
+            if (oemFailed) {
+                Text(
+                    text = stringResource(R.string.space_setup_oem_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
     }
 }
 

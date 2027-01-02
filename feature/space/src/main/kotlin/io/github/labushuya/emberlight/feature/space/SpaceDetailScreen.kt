@@ -69,8 +69,14 @@ internal fun SpaceDetailScreen(
     val live by viewModel.live.collectAsStateWithLifecycle()
     val purgeFailed by viewModel.failure.collectAsStateWithLifecycle()
     val problem by viewModel.problem.collectAsStateWithLifecycle()
+    val purgeRunning by viewModel.purgeInProgress.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     DetailProblemEffect(problem = problem, onConsume = viewModel::consumeProblem, hostState = snackbarHost)
+    // Ist der Space weg (automatisch oder von Hand gelöscht, oder ein Link auf einen entfernten Space), geht es zur Liste.
+    val currentOnBack by rememberUpdatedState(onBack)
+    LaunchedEffect(state.selected, state.loading, state.record) {
+        if (state.selected != null && !state.loading && state.record == null) currentOnBack()
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(hostState = snackbarHost) },
@@ -95,12 +101,12 @@ internal fun SpaceDetailScreen(
             live = live,
             onDelete = { viewModel.delete(onDone = onBack) },
             onChangeRetention = { days -> viewModel.changeRetention(days) },
-            onPurge = { viewModel.purge(onDone = onBack) },
+            onPurge = { viewModel.purge() },
             onTemplate = onTemplate,
             onExport = onExport,
-            onRemove = { viewModel.removeFromList(onDone = onBack) },
             notificationsAllowed = viewModel.notificationsAllowed,
             purgeFailed = purgeFailed,
+            purgeRunning = purgeRunning,
             confirmPurgeOnOpen = viewModel.confirmPurgeRequested,
             onStart = onStart,
             onSetup = onSetup,
@@ -127,10 +133,10 @@ internal fun SpaceDetailPane(
     onPurge: () -> Unit,
     onTemplate: (String) -> Unit,
     onExport: (String) -> Unit,
-    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     notificationsAllowed: Boolean = true,
     purgeFailed: Boolean = false,
+    purgeRunning: Boolean = false,
     confirmPurgeOnOpen: Boolean = false,
     live: LiveRun = LiveRun(),
 ) {
@@ -160,11 +166,11 @@ internal fun SpaceDetailPane(
                 onOpenRunning = { onOpenRunning(record.id.value) },
                 onTemplate = { onTemplate(record.id.value) },
                 onExport = { onExport(record.id.value) },
-                onRemove = onRemove,
                 onChangeRetention = onChangeRetention,
                 onPurge = onPurge,
                 notificationsAllowed = notificationsAllowed,
                 purgeFailed = purgeFailed,
+                purgeRunning = purgeRunning,
                 confirmPurgeOnOpen = confirmPurgeOnOpen,
                 media = { RetentionMediaSection(record.id) },
                 modifier = modifier,
@@ -191,20 +197,21 @@ internal fun SpaceDetailContent(
     onPurge: () -> Unit = {},
     notificationsAllowed: Boolean = true,
     purgeFailed: Boolean = false,
+    purgeRunning: Boolean = false,
     confirmPurgeOnOpen: Boolean = false,
     onTemplate: () -> Unit = {},
     onExport: () -> Unit = {},
-    onRemove: () -> Unit = {},
     media: @Composable () -> Unit = {},
     live: LiveRun = LiveRun(),
 ) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var changingRetention by rememberSaveable { mutableStateOf(false) }
     var confirmPurge by rememberSaveable { mutableStateOf(confirmPurgeOnOpen) }
-    var confirmRemove by rememberSaveable { mutableStateOf(false) }
     val settings = record.settings
     val editable = record.status == SpaceStatus.DRAFT
     val ended = record.status == SpaceStatus.ENDED
+    // Ein Rest ist nicht vollständig gelöscht: `purging` oder der Zwischenzustand `DELETED` (ADR 0021, Nachtrag 02.01.2027).
+    val leftover = record.purging || record.status == SpaceStatus.DELETED
     val untilMillis =
         record.endedAt?.let {
             RetentionRules.effectiveUntil(it, settings.retentionDays, record.retentionUntil)
@@ -292,8 +299,12 @@ internal fun SpaceDetailContent(
                     Text(
                         text =
                             when {
-                                record.purging -> {
+                                record.purging && purgeRunning -> {
                                     stringResource(R.string.space_retention_purging)
+                                }
+
+                                record.purging -> {
+                                    stringResource(R.string.space_retention_interrupted)
                                 }
 
                                 sofort -> {
@@ -336,24 +347,13 @@ internal fun SpaceDetailContent(
                     media()
                 }
 
+                // Gelöschte Spaces sind nicht mehr abfragbar. Bleibt ein Rest übrig, steht er hier als unvollständig (ADR 0021, Nachtrag 02.01.2027).
                 SpaceStatus.DELETED -> {
-                    record.deletedAt?.let {
-                        Text(
-                            text = stringResource(R.string.space_deleted_at, formatDate(it)),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.space_deleted_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(R.string.space_retention_interrupted),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onClick = onTemplate, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.space_template_action))
-                    }
                 }
             }
             if (!editable) {
@@ -369,13 +369,24 @@ internal fun SpaceDetailContent(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            if (ended && !record.purging) {
+            if ((ended || leftover) && !purgeRunning) {
+                // Nicht vollständig: erneut löschen. Die Bestätigung gilt schon für diese Löschung, sie wird nicht noch einmal gefragt.
                 OutlinedButton(
-                    onClick = { confirmPurge = true },
+                    onClick = {
+                        if (leftover) {
+                            onPurge()
+                        } else {
+                            confirmPurge = true
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text(stringResource(R.string.space_retention_purge))
+                    Text(
+                        stringResource(
+                            if (leftover) R.string.space_retention_retry else R.string.space_retention_purge,
+                        ),
+                    )
                 }
                 if (purgeFailed) {
                     Spacer(Modifier.height(8.dp))
@@ -393,14 +404,6 @@ internal fun SpaceDetailContent(
                 ) {
                     Text(stringResource(R.string.space_detail_delete))
                 }
-            } else if (record.status == SpaceStatus.DELETED) {
-                OutlinedButton(
-                    onClick = { confirmRemove = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.space_list_remove))
-                }
             }
         }
 
@@ -414,7 +417,8 @@ internal fun SpaceDetailContent(
                 currentDays = currentDays,
                 onConfirm = { days ->
                     changingRetention = false
-                    onChangeRetention(days)
+                    // „Sofort“ löscht beim Bestätigen. Vorher kommt dieselbe Rückfrage wie bei „Jetzt löschen“ (ADR 0021).
+                    if (days == 0) confirmPurge = true else onChangeRetention(days)
                 },
                 onDismiss = { changingRetention = false },
             )
@@ -428,31 +432,6 @@ internal fun SpaceDetailContent(
                     onPurge()
                 },
                 onDismiss = { confirmPurge = false },
-            )
-        }
-
-        if (confirmRemove) {
-            AlertDialog(
-                onDismissRequest = { confirmRemove = false },
-                properties = ConfirmDialogProperties,
-                title = { Text(stringResource(R.string.space_list_remove_title)) },
-                text = { Text(stringResource(R.string.space_list_remove_text, settings.name)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirmRemove = false
-                            onRemove()
-                        },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Text(stringResource(R.string.space_list_remove_confirm))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmRemove = false }) {
-                        Text(stringResource(R.string.space_cancel))
-                    }
-                },
             )
         }
 
@@ -535,7 +514,6 @@ internal fun DetailProblem.messageRes(): Int =
     when (this) {
         DetailProblem.RETENTION_NOT_CHANGED -> R.string.space_problem_retention_not_changed
         DetailProblem.NOT_FOUND -> R.string.space_detail_missing
-        DetailProblem.REMOVE_NOT_DELETED -> R.string.space_problem_remove_not_deleted
     }
 
 @Composable

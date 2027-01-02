@@ -117,13 +117,48 @@ class RetentionReminderPlannerTest {
     }
 
     @Test
-    fun aSpaceWhoseKeepingHasRunOutIsPurgedAndNotReminded() {
+    fun anExpiredSpaceWithoutAWarningIsExtendedOnceNotPurged() {
         val expired = record(status = SpaceStatus.ENDED, retentionDays = 1, endedAt = ended)
 
         val plan = RetentionReminderPlanner.plan(listOf(expired), now = ended + day)
 
-        assertEquals(listOf(expired.id), plan.purgeDue)
+        assertEquals(listOf(expired.id), plan.extendDue)
+        assertTrue(plan.purgeDue.isEmpty())
         assertTrue(plan.due.isEmpty())
+    }
+
+    @Test
+    fun anExpiredSpaceWhoseWarningWasSentIsPurged() {
+        val warned =
+            record(
+                status = SpaceStatus.ENDED,
+                retentionDays = 1,
+                endedAt = ended,
+                retentionRemindedFor = ended + 12 * hour,
+            )
+
+        val plan = RetentionReminderPlanner.plan(listOf(warned), now = ended + day)
+
+        assertEquals(listOf(warned.id), plan.purgeDue)
+        assertTrue(plan.extendDue.isEmpty())
+    }
+
+    @Test
+    fun aSpaceWhoseWarningWasSentForAnOlderDeadlineIsExtendedNotPurged() {
+        // Die Warnung gilt einer früheren Frist. Nach einer Verlängerung ist sie nicht mehr gültig.
+        val space =
+            record(
+                status = SpaceStatus.ENDED,
+                retentionDays = 1,
+                endedAt = ended,
+                retentionUntil = ended + day,
+                retentionRemindedFor = ended + 5 * hour,
+            )
+
+        val plan = RetentionReminderPlanner.plan(listOf(space), now = ended + 3 * day)
+
+        assertEquals(listOf(space.id), plan.extendDue)
+        assertTrue(plan.purgeDue.isEmpty())
     }
 
     @Test

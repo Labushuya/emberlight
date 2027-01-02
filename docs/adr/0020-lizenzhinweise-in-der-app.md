@@ -58,3 +58,9 @@ Apache-2.0 verlangt bei Weitergabe die Lizenz und etwaige NOTICE-Texte. Die App 
 - Gradle Plugin Portal, `com.mikepenz.aboutlibraries.plugin`: https://plugins.gradle.org/plugin/com.mikepenz.aboutlibraries.plugin
 - SIL Open Font License 1.1: https://openfontlicense.org/
 - GNU GPL-3.0: https://www.gnu.org/licenses/gpl-3.0.html
+
+## Nachtrag: Keep-Regel und Prüfung im Release
+
+- **Fehler:** Der Resource-Shrinker entfernte im Release `raw/aboutlibraries`, weil die App die Ressource nur per `getIdentifier` lädt. Die Liste fehlte im Release, der Bildschirm zeigte nur den Hinweis „nicht enthalten“. Betroffen war `v0.3.0-rc.2`.
+- **Fix:** `app/src/main/res/raw/keep.xml` mit `tools:keep="@raw/aboutlibraries"`. Debug und Benchmark bleiben unverändert: Debug erzeugt die Liste nicht, Benchmark behält sie.
+- **Prüfung:** `checkReleaseLicenseList` (Konvention-Plugin `emberlight.release.manifest`) liest die fertige Release-APK und sucht den Inhalt, also den JSON-Kopf mit mindestens einer Bibliothek. Der Dateiname ist nicht maßgeblich, weil Resource-Path-Shortening ihn verkürzt (die Liste liegt als `res/<kurz>.json`). Die Aufgabe hängt wie `checkReleaseServerPipeline` und `checkReleaseManifestDebugEntry` an `check`. Sie läuft damit im CI-Job „Tests und Lint“ und im Release-Job „Prüfung ohne Secrets“.

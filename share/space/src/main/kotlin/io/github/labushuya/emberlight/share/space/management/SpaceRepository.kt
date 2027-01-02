@@ -100,12 +100,14 @@ class SpaceRepository(
     }
 
     /**
-     * Löscht den Space: Medien- und Space-Einträge in einer Transaktion, danach der gesamte Speicher (Titelbild, Medien,
-     * Verzeichnis). Liefert `false`, wenn es den Space nicht gibt.
+     * Löscht einen Entwurf: Medien- und Space-Einträge in einer Transaktion, danach der gesamte Speicher (Titelbild, Medien,
+     * Verzeichnis). Liefert `false`, wenn es den Space nicht gibt oder er kein Entwurf ist. Ein gespeicherter Space geht nur
+     * über die Aufbewahrung weg (ADR 0021).
      */
     suspend fun delete(id: SpaceId): Boolean {
         ensureSwept()
-        if (dao.find(id.value) == null) return false
+        val row = dao.find(id.value) ?: return false
+        if (row.status != SpaceStatus.DRAFT.name) return false
         database.withTransaction {
             dao.deleteMediaOf(id.value)
             database.pauses().deleteOf(id.value)

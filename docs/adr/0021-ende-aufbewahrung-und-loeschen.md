@@ -158,3 +158,149 @@ Ergänzung: Auch das Öffnen des Speichers selbst verträgt einen gleichzeitig v
 werden auf dem Haupt-Thread aufgelöst). Entfernt der Gastgeber ein Medium oder einen Gast und das Löschen der Dateien
 scheitert mit einer `IOException`, protokolliert `SpaceHostActions` nur die Art und meldet „nicht gefunden“, statt die
 App zu beenden. Reste räumt `SpaceVault.recover` beim nächsten Start auf.
+
+## Nachtrag 02.01.2027: Gelöscht heißt ganz weg
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 10, Punkte 10.48 bis 10.52). Dieser Nachtrag ersetzt die Abschnitte „Status `DELETED` mit Listeneintrag“ und „Aus Liste entfernen“ aus dem Nachtrag 3.6c. Die übrigen Nachträge gelten, soweit sie nicht widersprechen.
+
+**Entscheidung des Nutzers.** Ein gelöschter Space bleibt nicht mehr als Eintrag „Gelöscht“ in der Liste. „Jetzt löschen“ und die automatische Löschung nach Fristende entfernen den Space ganz: Eintrag, Medien, Vorschauen, Teilnehmer, Einladung, Verzeichnis und Titelbild. Die Aktion „Aus Liste entfernen“ entfällt.
+
+**Begründung.** Der Eintrag „Gelöscht“ hatte außer der Vorlage und dem Löschdatum keinen praktischen Nutzen. Nach dem Löschen lässt sich nichts mehr öffnen, weiterführen oder herunterladen, und das Löschdatum brauchte niemand. Die Vorlage gibt es weiter für beendete Spaces, die noch nicht gelöscht sind. In der Praxis blieben dadurch Dutzende leere Einträge stehen.
+
+### Ablauf des Löschens
+
+`SpacePurge.purge` (share/space, `retention/SpacePurge.kt`) in dieser Reihenfolge:
+
+1. Merkmal `purging` setzen. Der Space ist dann als „Löschung unterbrochen“ erkennbar, falls der Vorgang abbricht.
+2. Vault freigeben (`forgetVault`), Medien und Vorschauen entfernen (`SpaceCoverStore.deleteMediaOf`). Das Titelbild bleibt.
+3. In einer Transaktion Medien, Teilnehmer, Pausen und Exporte löschen und den Übergang nach `DELETED` setzen (`SpaceDao.markDeleted`). `DELETED` ist nur noch ein kurzer Zwischenzustand. Die Abfragen für Liste und Detail lassen ihn aus (`SpacesDatabase`, `observeAll` und `observe`).
+4. `discard`: erst das Verzeichnis samt Titelbild (`SpaceCoverStore.deleteSpace`), dann die Zeile (`SpaceDao.delete`).
+
+Es gibt keinen Schemawechsel. Die Spalte `deleted_at` bleibt in der Datenbank, wird aber nicht mehr angezeigt.
+
+### Abbruch an jeder Stelle
+
+| Abbruch nach | Zustand beim nächsten Start | Was passiert |
+|---|---|---|
+| vor Schritt 1 | unverändert | nichts |
+| Schritt 1 bis 2, Dateien noch da | `ENDED`, `purging` | `resumeAll` setzt fort; der Eintrag bleibt sichtbar mit „Löschung unterbrochen“ und „Erneut versuchen“ |
+| Schritt 2, Medien schon weg | `ENDED`, `purging` | `resumeAll` setzt fort; Medienzeilen fallen mit der Transaktion |
+| Schritt 3 (Transaktion) | atomar: entweder `ENDED`+`purging` oder `DELETED` | wie oben |
+| Schritt 4, Verzeichnis weg, Zeile noch da | `DELETED` | `resumeAll` entfernt den Rest |
+| Schritt 4, Zeile wird entfernt | fertig | — |
+
+Ein Eintrag verschwindet nie aus der Liste, solange Medien im Space liegen. Die Liste zeigt `DELETED` nicht. Scheitert das Entfernen des Verzeichnisses nach dem Übergang, liegen nur noch Titelbild und Zwischenzustand vor, keine Medien. Der Eintrag ist dann aus der Liste verschwunden und wird beim nächsten Start ganz entfernt.
+
+**Start.** `resumeAll` entfernt zuerst alle `DELETED`-Reste samt Verzeichnis (auch Altbestand aus v0.3.0-rc.2). Danach setzt es alle `purging`-Spaces fort. Beendete, nicht gelöschte Spaces mit Medien bleiben unberührt.
+
+### Oberfläche
+
+- Liste und Detail zeigen keinen Status „Gelöscht“, kein „Gelöscht am“ und keinen Eintrag „Aus Liste entfernen“. Texte, Dialoge und toter Code sind entfernt (`space_status_deleted`, `space_deleted_at`, `space_deleted_note`, `space_list_remove*`, `space_problem_remove_not_deleted`, `DetailProblem.REMOVE_NOT_DELETED`, `RemoveResult`, `SpacePurge.remove`, `SpaceCoverStore.clearLeftovers`).
+- Ein beendeter Space mit `purging` zeigt im Detail „Löschung unterbrochen“ mit „Erneut versuchen“. Während des Vorgangs in diesem Prozess steht „Wird gerade gelöscht …“. Laufende Löschungen meldet `SpacePurge.runningIds`, im Speicher dieses Prozesses.
+- Nach dem Löschen im Detail verlässt die Anzeige das Detail von selbst, sobald der Eintrag fehlt (`SpaceDetailScreen`, Effekt über `state.record == null`). Das gilt auch für eine offene Detailseite eines automatisch gelöschten Space und für einen Link auf einen entfernten Space. Beides führt zur Liste, ohne Absturz.
+- Die Rückfrage sagt: „Die Fotos und Videos in „…“ werden endgültig gelöscht. Der Space verschwindet aus der Liste. In die Galerie übernommene Kopien bleiben.“ (de) bzw. „The photos and videos in “…” will be deleted permanently. The space disappears from the list. Copies already saved to your gallery stay.“ (en).
+- „Als Vorlage für neuen Space“ bleibt für beendete, nicht gelöschte Spaces. Die Vorlage nimmt keinen gelöschten Space mehr an (`SpaceEditViewModel`).
+- Ein Bestätigungshinweis nach dem Löschen entfällt. Die App hat dafür keinen Baustein; die Meldungsleiste ist für Fehler gedacht (`DetailProblem`).
+
+### Randfälle
+
+- Erinnerung, Wecker und WorkManager für entfernte Spaces: Die Planung liest nur `ENDED` und `ACTIVE`. Ein entfernter Space bekommt keine Erinnerung mehr.
+- Laufende Übernahme (`exportGate`): Die Löschung wartet weiter auf die Übernahme, wie in 3.7 (ADR 0022).
+- Gäste mit altem Zugang: Während des Nachlaufs antwortet der Server mit `410 space_closed` (ADR 0014). Danach läuft kein Server mehr, der Gast bekommt eine Verbindungsablehnung. Das entspricht dem Verhalten beendeter Spaces vor diesem Nachtrag.
+- Exportierte Medien in der Galerie werden nie angefasst.
+
+### Geänderte und entfallene Tests
+
+Siehe Testkatalog, Abschnitt 10, Punkte 10.30 bis 10.32, 10.44 (entfallen) und 10.48 bis 10.52 (neu, offen). Die Goldens `SpaceRemoveDialog` und `SpacesDeletedList` (de und en) entfallen. Geändert hat sich nur `SpaceRetentionPurge` (de und en), wegen des neuen Dialogtexts.
+
+## Nachtrag 02.01.2027 (2): Rest bleibt sichtbar, Löschdatum
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 28b). Dieser Nachtrag ändert den Abschnitt „Oberfläche“ des vorigen Nachtrags: Die Abfragen `SpaceDao.observeAll` und `SpaceDao.observe` lassen `DELETED` nicht mehr aus, solange die Zeile da ist. Ein Eintrag bleibt damit sichtbar, bis wirklich alles weg ist, auch wenn nur noch das Verzeichnis oder das Titelbild übrig ist.
+
+**Nicht vollständig gelöscht.** Ein Eintrag mit `purging` oder im Zwischenzustand `DELETED`, dessen Löschung in diesem Prozess nicht läuft (`SpacePurge.runningIds`), zeigt:
+
+- an der Karte in der Übersicht den Chip „Nicht vollständig gelöscht“ und direkt darunter den Knopf „Nochmal löschen“,
+- in der Detailseite denselben Text und den Knopf.
+
+Ein Tipp auf „Nochmal löschen“ startet `SpacePurge.purge` sofort, ohne Detailseite und ohne erneute Rückfrage, denn das Löschen wurde schon bestätigt (`SpacesListViewModel.retryDelete`). Während die Löschung läuft, gibt es keinen Chip. Der Knopf ist gesperrt und zeigt „Wird gelöscht …“.
+
+Scheitert die erneute Löschung, bleibt der Eintrag mit Chip stehen. Der nächste Start (`resumeAll`) und jede Prüfung (`checkNow`) setzen die Löschung fort. Ist der Eintrag danach weg, ist er ganz weg.
+
+`DELETED` läuft in `SpacePurge.purge` jetzt ebenfalls als laufende Löschung, also auch beim Entfernen des Verzeichnisses.
+
+**Löschdatum.** Beendete Spaces zeigen auf der Karte und in den Einstellungen neben der Größe, wann sie gelöscht werden: „Wird heute gelöscht“, „Wird morgen gelöscht“ oder „Wird am 9. Januar gelöscht“. Das Jahr steht nur dabei, wenn es vom laufenden Jahr abweicht. Der Tag kommt aus derselben Rechnung wie das automatische Löschen (`RetentionRules.effectiveUntil`) in der Zeitzone des Geräts (`DeletionDay`, `deletionDay`). Eine Frist „ohne Ablauf“ gibt es nicht. Die Frist liegt zwischen 0 und 90 Tagen, deshalb entfällt die Variante „Bleibt, bis du ihn löschst“.
+
+**Begründung.** Ein Rest darf nicht unsichtbar sein: Dann bleiben Medien im Speicher, ohne dass jemand sieht, dass der Space noch da ist. Der Hinweis steht deshalb am Eintrag selbst, nicht in einer eigenen Ansicht.
+
+
+## Nachtrag 02.01.2027 (3): Review vor v0.4.0 (Löschen, Fristen, Übernahme)
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 30b). Ergänzt die Nachträge oben. Wo sie sich widersprechen, gilt dieser.
+
+**Sofort löschen über das Detail.** Wählt man bei einem beendeten Space „Sofort löschen“, erscheint dieselbe Bestätigung wie bei „Jetzt löschen“. Erst nach dem Bestätigen wird gelöscht. Abbrechen lässt die alte Frist stehen (`SpaceDetailScreen`). Der Beenden-Dialog warnt bei einem Space mit „Sofort löschen“, dass das Beenden alle Medien sofort löscht.
+
+**Abgelaufene Frist ohne Vorwarnung.** Eine Löschung erfolgt nur, wenn die Warnung zu dieser Frist gesendet ist oder „Sofort löschen“ ausdrücklich bestätigt wurde. Ist die Frist abgelaufen und wurde für sie keine Warnung ausgelöst (Handy aus, Uhr vorgesprungen, Start nach langer Pause), wird die Frist **einmal** auf jetzt plus einen Tag verlängert. Die Warnung zum neuen Ende wird gezeigt, bzw. als gesendet vermerkt, wenn Benachrichtigungen nicht erlaubt sind. Das neue Löschdatum steht im Detail und in der Liste. Der Vermerk `retention_reminded_for` ist dafür der einzige Zustand, kein Schemawechsel. Ein späterer Ablauf löscht, weil die Warnung vermerkt ist, auch nach Zeitsprüngen. Es gibt also kein wiederholtes Verlängern. Planung: `RetentionReminderPlanner.plan` liefert `extendDue`, `RetentionRepository.extendExpired` verlängert. Die Regel in einem Satz: Gelöscht wird nur nach gesendeter Warnung oder bestätigtem „Sofort“, sonst einmal um einen Tag verlängern und warnen.
+
+**Keine Löschung, während eine Übernahme läuft.** Die automatische Löschung (Start, Lauf, Wecker, Liste, Änderung der Frist) wartet nicht auf die Übernahmesperre `SpaceExportGate`. Sie überspringt den Space (`PurgeResult.Busy`) bis zum nächsten Lauf und hält die übrigen Spaces nicht auf. Die Löschung aus dem Detail wartet weiter (`purge`). `SpaceExportGate.tryExclusive` ist dafür die nicht wartende Variante.
+
+**Löschen und Prüfen sind vom Bildschirm entkoppelt.** `RetentionReminders` führt Löschen, Verlängern und Prüfen in einem prozessweiten Scope aus (Muster wie `GuestRuntime`). Der Aufrufer wartet nur auf das Ergebnis. Verlässt die Nutzerin bzw. der Nutzer die Ansicht, läuft die Löschung zu Ende.
+
+**Uploads während der Löschung.** Der Strom eines Uploads prüft alle 16 Stücke, ob der Space gelöscht wird oder die Vault geschlossen ist. Dann bricht er ab und liest nicht weiter (`SpaceVault.writeBody`). Die Teildatei wird entfernt.
+
+**Fertige Kopien.** Nach dem Sichtbarmachen einer Kopie in der Galerie wird sie nie mehr verworfen (`SpaceExporter.copyOne`, `GuestDownloads.commit`). Scheitert der Vermerk, wird das als Fehler gemeldet. Der Vermerk wird in `NonCancellable` nachgeholt.
+
+**Gelöscht werden nur Entwürfe über den Speicher-Zugriff.** `SpaceRepository.delete` löscht nur `DRAFT`. Ein gespeicherter Space geht nur über die Aufbewahrung (ADR 0021).
+
+**Nicht geändert.** Das Verzeichnis eines Space wird beim Öffnen des Speichers weiter angelegt (`SpaceStorage.init`). Das Anlegen hängt an Lese- und Schreibwegen (Titelbild, Vorschau, Temp). Eine Änderung dort könnte Gast-Uploads brechen. Folge: Ein leerer Ordner kann nach dem Löschen wieder entstehen, ohne Medien. Bleibt so.
+
+**Nicht bestätigt.** Ein offenes Datei-Handle nach dem Löschen (Note 20, Android 10) ließ sich im Code nicht belegen. Vorschau-Renderer und Stückuploads schließen ihre Handles über `use` oder `finally`. Einzige nicht selbst geschlossene Stelle ist die Auslieferung über Ktor (`LocalFileContent`). Ein Gerätetest wäre nötig.
+
+## Nachtrag 02.01.2027 (4): „Sofort löschen“ beim Beenden
+
+Status: umgesetzt, Gerätetest offen (Testkatalog Abschnitt 30b). Ergänzt den Nachtrag (3). Wo sie sich widersprechen, gilt dieser.
+
+**Befund (Integration 17, Xperia Android 14 und Note 20 Android 10).** Das Beenden mit bestätigtem „Sofort löschen“ setzte nur den
+Status `ENDED`. Die Löschung lief erst mit dem nächsten Prüflauf `RetentionReminders.checkNow`. Nach dem Beenden startete niemand
+einen Prüflauf. Der Space stand als „Wird heute gelöscht“, bis ein anderer Auslöser kam.
+
+**Entscheidung.** Bestätigt die Nutzerin bzw. der Nutzer im Beenden-Dialog „Sofort löschen“ (Frist 0 Tage, ohne geänderte Frist),
+löscht der Betrieb den Space direkt nach dem Ende: sobald Server und Hotspot aus sind. Der Nachlauf von 60 s bleibt, damit Gäste das
+Ende wie bisher erfahren. Die Löschung folgt danach und läuft wie „Jetzt löschen“ (`SpacePurge.purgeSofortAfterEnd`).
+
+**Weg der Bestätigung.**
+- `SpaceRunningViewModel.end` gibt die Bestätigung nur weiter, wenn die Frist 0 Tage ist. Der Stopp-Intent trägt das Extra
+  `EXTRA_PURGE_SOFORT`. Der Dienst ist nicht exportiert, also kann nur die App selbst diesen Stopp mit Löschung senden.
+- `RunCommand.Stop(USER, purgeSofort = true)` merkt den Space im Betrieb (`SpaceRunner.sofortPurge`). Gemeldet wird er über
+  `RunHost.purgeSofort` erst dann: nach dem Nachlauf (`finishClosing`), bei einer Pause direkt nach dem Stopp des Servers, bei einem
+  unterbrochenen Space ohne Server direkt nach dem Ende. Ein Abbruch des Nachlaufs durch den Dienst (`DESTROYED`) meldet ebenfalls.
+- Die Löschung läuft im Prozess (`SpacePurge.launchSofortAfterEnd`, eigener Prozess-Scope). Sie hängt nicht an der Ansicht und nicht am
+  Dienst. Die Bedingung (beendet, Frist 0, keine geänderte Frist) wird unter der Sperre der Löschung erneut geprüft.
+- Oberfläche und Dienst teilen sich eine Instanz (`SpacePurge.shared`). Eine Sperre serialisiert Löschungen je Instanz, damit zwei
+  Läufe nie denselben Space gleichzeitig räumen.
+
+**Während des Nachlaufs.** Der Prüflauf `checkNow` löscht dann nichts. Er plant nach dem Nachlauf erneut (Wecker), damit der Fall
+„Ablauf ohne Bestätigung“ nach dem Nachlauf trotzdem gelöscht wird.
+
+**Wege, auf denen ein Space endet (Stand nach diesem Nachtrag).**
+
+| Weg | Frist | Verhalten |
+|---|---|---|
+| Beenden im Dialog, bestätigt | 0 Tage, keine Änderung | `ENDED`, Nachlauf 60 s, dann direkt gelöscht (neu) |
+| Beenden im Dialog, bestätigt | 1 bis 90 Tage | unverändert: `ENDED`, Löschung nach Frist |
+| Beenden im Dialog, bei Unterbrechung ohne Server | 0 Tage | Ende, sofort gelöscht (neu) |
+| Frist läuft ab, Server läuft | 0 Tage | `ENDED`, Vorwarnung zehn Minuten vor dem Ende, Nachlauf; Löschung durch den Wecker nach dem Nachlauf (Prüflauf ist im Nachlauf gesperrt, der Wecker plant erneut) |
+| Frist läuft ab, kein Server | 0 Tage | wie oben ohne Nachlauf, Löschung durch den Wecker |
+| Frist abgelaufen ohne Vorwarnung | beliebig | einmal um einen Tag verlängert und gewarnt (Nachtrag 3), keine Löschung |
+| Benachrichtigung „Ansehen“ | beliebig | nur Detail öffnen, kein Ende |
+| Benachrichtigung „1 Tag länger“ | beliebig | Frist verlängern, nichts löschen |
+| Benachrichtigung „Jetzt löschen“ | nach Ende | öffnet die Bestätigung im Detail, Löschung nur nach dem Bestätigen |
+| Hotspot fällt aus | beliebig | Space bleibt aktiv, Pause, kein Ende, keine Löschung |
+| App-Abbruch oder Prozess-Tod (`DESTROYED`) | beliebig | Space bleibt aktiv, kein Ende, keine Löschung; der nächste Start setzt ihn fort |
+| Neustart des Handys | beliebig | wie App-Abbruch: aktiv, kein Ende, keine Löschung |
+| Unterbrechung ohne Server, Gastgeber beendet nicht | 0 Tage | Ende erst durch Bestätigung oder Fristende |
+
+**Was unverändert bleibt.** Die Löschung ohne Bestätigung folgt nur nach gesendeter Warnung oder bestätigtem „Sofort“ (Nachtrag 3).
+Scheitert eine Löschung, bleibt der Space `purging`. Die Liste zeigt „Nicht vollständig gelöscht“ mit „Nochmal löschen“.
+
+**Tests.** `SpacePurgeTest` (Sofort mit Medien, Frist größer null, geänderte Frist, laufender Space, Abbruch mitten in der Löschung),
+`SpaceRunnerTest` (Sofort erst nach dem Nachlauf, ohne Bestätigung nichts, Abbruch im Nachlauf, unterbrochener Space, `DESTROYED`).

@@ -10,15 +10,20 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
-import io.github.labushuya.emberlight.share.space.retention.RemoveResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
 import io.github.labushuya.emberlight.share.space.retention.RetentionRepository
 import io.github.labushuya.emberlight.share.space.retention.RetentionRules
 import io.github.labushuya.emberlight.share.space.retention.SpacePurge
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -128,49 +133,94 @@ class RetentionRemindersTest {
         val result = runBlocking { reminders.purge(SpaceId.parse(ID)!!) }
 
         assertEquals(PurgeResult.Purged, result)
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
     }
 
     @Test
-    fun aSpaceWhoseKeepingHasRunOutIsDeletedAutomaticallyAtTheCheck() {
+    fun anExpiredSpaceWithoutAWarningIsExtendedOnceAndWarnedNotDeleted() {
         grantNotifications()
         insertEnded(ID, retentionDays = 1)
 
-        // Die Frist ist um. Die Löschung kommt vor der Erinnerung, für den gelöschten Space geht keine mehr.
+        // Die Frist ist um, ohne Vorwarnung (ADR 0021, Nachtrag 02.01.2027 Teil 3): einmal ein Tag ab jetzt, mit Erinnerung.
         runBlocking { reminders.checkNow(endedAt + day) }
 
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
-        assertEquals(0, shownNotifications())
+        assertEquals(endedAt + 2 * day, runBlocking { database.spaces().find(ID) }?.retentionUntil)
+        assertEquals(1, shownNotifications())
     }
 
     @Test
-    fun theStartupDeletesWhatExpiredWhileTheAppWasNotRunning() {
+    fun aSpaceThatWasWarnedBeforeItsKeepingRunsOutIsDeletedAtTheEnd() {
+        grantNotifications()
+        insertEnded(ID, retentionDays = 1)
+
+        runBlocking { reminders.checkNow(now) }
+        runBlocking { reminders.checkNow(endedAt + day) }
+
+        assertNull(runBlocking { database.spaces().find(ID) })
+    }
+
+    @Test
+    fun anExtensionHappensOnlyOnceEvenAfterALongClockJumpAndWithoutPermission() {
+        insertEnded(ID, retentionDays = 1)
+
+        runBlocking { reminders.checkNow(endedAt + day) }
+        // Ohne Berechtigung ist der Zeitpunkt trotzdem vermerkt. Ein Sprung der Uhr verlängert kein zweites Mal.
+        assertEquals(endedAt + day, runBlocking { database.spaces().find(ID) }?.retentionRemindedFor)
+        runBlocking { reminders.checkNow(endedAt + 30 * day) }
+
+        assertNull(runBlocking { database.spaces().find(ID) })
+    }
+
+    @Test
+    fun aDeletionKeepsRunningWhenTheCallerLeavesTheScreen() {
+        insertEnded(ID, retentionDays = 1)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val slow =
+            RetentionRepository(
+                database,
+                SpacePurge(database, SpaceCoverStore(spacesDir)) {
+                    entered.complete(Unit)
+                    release.await()
+                },
+            )
+        val leaving = RetentionReminders(context, slow, RetentionNotifier(context))
+
+        runBlocking {
+            val caller = launch(Dispatchers.Default) { leaving.purge(SpaceId.parse(ID)!!) }
+            entered.await()
+            // Die Ansicht wird verlassen, während die Löschung noch läuft.
+            caller.cancel()
+            release.complete(Unit)
+            withTimeout(5_000) {
+                while (database.spaces().find(ID) != null) delay(20)
+            }
+        }
+
+        assertNull(runBlocking { database.spaces().find(ID) })
+    }
+
+    @Test
+    fun theStartupExtendsWhatExpiredWhileTheAppWasNotRunningAndWarnsInsteadOfDeleting() {
+        grantNotifications()
         insertEnded(ID, retentionDays = 1)
 
         runBlocking { reminders.startupCatchUp() }
 
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
-    }
-
-    @Test
-    fun onlyDeletedSpacesCanBeRemovedFromTheList() {
-        insertEnded(ID, retentionDays = 1)
-        assertEquals(RemoveResult.NotDeleted, runBlocking { reminders.removeFromList(SpaceId.parse(ID)!!) })
-
-        runBlocking { reminders.purge(SpaceId.parse(ID)!!) }
-
-        assertEquals(RemoveResult.Removed, runBlocking { reminders.removeFromList(SpaceId.parse(ID)!!) })
-        assertNull(runBlocking { database.spaces().find(ID) })
+        val row = runBlocking { database.spaces().find(ID) }
+        assertTrue(row?.retentionUntil != null && row.retentionUntil!! > System.currentTimeMillis())
+        assertEquals(1, shownNotifications())
     }
 
     @Suppress("DEPRECATION")
     @Test
-    fun noFurtherReminderMeansNoAlarm() {
+    fun theAlarmForAnExtendedSpaceShowsTheNewDeadline() {
         insertEnded(ID, retentionDays = 1)
         runBlocking { reminders.checkNow(endedAt + 20 * day) }
 
-        // Der Space ist nach der Frist gelöscht. Es gibt keinen weiteren Termin, also keinen Wecker.
-        assertNull(shadowOf(context.getSystemService(AlarmManager::class.java)).nextScheduledAlarm)
+        // Verlängert um einen Tag ab jetzt: der Wecker zeigt auf das neue Ende.
+        val alarm = shadowOf(context.getSystemService(AlarmManager::class.java)).nextScheduledAlarm
+        assertEquals(endedAt + 21 * day, alarm?.triggerAtTime)
     }
 
     private fun shownNotifications(): Int =

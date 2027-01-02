@@ -153,3 +153,8 @@ haben (`checkSpaceSources`). Die Übernahme braucht deshalb eine eigene Schreibs
   Hash-Prüfung und die Sperre gegen die Löschung begrenzt.
 - `SpacePurge` bekommt einen Parameter für die Sperre. Die Löschung wartet damit auf eine laufende Übernahme.
 - Die Datenbank ist Version 11.
+
+## Nachtrag 02.01.2027: Review vor v0.4.0
+
+- Nach dem Sichtbarmachen einer Kopie (`publish`) wird sie nie mehr verworfen. Scheitert der Vermerk in `export_media`, meldet die Übernahme den Fehler, die Kopie bleibt (`SpaceExporter.copyOne`). Gleiches beim Gast-Download (`GuestDownloads.commit`). Siehe [ADR 0021](0021-ende-aufbewahrung-und-loeschen.md), Nachtrag 02.01.2027 (3).
+- Die automatische Löschung wartet nicht auf eine laufende Übernahme. Sie überspringt den Space bis zum nächsten Lauf (`SpaceExportGate.tryExclusive`, `PurgeResult.Busy`).

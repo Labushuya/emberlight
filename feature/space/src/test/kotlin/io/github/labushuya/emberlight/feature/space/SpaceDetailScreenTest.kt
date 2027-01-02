@@ -67,6 +67,36 @@ class SpaceDetailScreenTest {
     }
 
     @Test
+    fun choosingImmediateDeletionAsksForTheSameConfirmationAsPurgingAndChangesNothingBeforeIt() {
+        val changed = mutableListOf<Int>()
+        var purged = 0
+        composeRule.setContent {
+            EmberlightTheme {
+                SpaceDetailContent(
+                    record = RetentionFixtures.ended("Hochzeit", days = 7),
+                    coverFile = null,
+                    onEdit = {},
+                    onDelete = {},
+                    onChangeRetention = { changed += it },
+                    onPurge = { purged++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.space_retention_change)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.space_retention_immediate)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.space_retention_change_save)).performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.space_retention_purge_title)).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), changed)
+        assertEquals(0, purged)
+
+        composeRule.onNodeWithText(context.getString(R.string.space_retention_purge_confirm)).performClick()
+        assertEquals(1, purged)
+        assertEquals(emptyList<Int>(), changed)
+    }
+
+    @Test
     fun editIsOnlyEnabledForDrafts() {
         composeRule.setContent {
             EmberlightTheme {

@@ -18,6 +18,9 @@ internal class FakeExportSink : ExportSink {
     val corruptFor = mutableSetOf<String>()
     var beforePublish: suspend (ExportHandle) -> Unit = {}
 
+    /** Läuft nach dem Sichtbarmachen, also nachdem die Kopie in der Galerie liegt (Vermerk-Fehler simulieren). */
+    var afterPublish: suspend (ExportHandle) -> Unit = {}
+
     val created = mutableListOf<ExportFileMeta>()
     val published = mutableListOf<ExportHandle>()
     val discarded = mutableListOf<ExportHandle>()
@@ -64,6 +67,7 @@ internal class FakeExportSink : ExportSink {
         pending -= handle.uri
         published += handle
         existing += "${folderOf(handle)}/${handle.fileName}".lowercase()
+        afterPublish(handle)
     }
 
     override suspend fun discard(handle: ExportHandle) {
