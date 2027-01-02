@@ -21,7 +21,14 @@ abstract class SettingsScreenshotSupport : SpaceRunScreenshotSupport() {
                 Load.Ready(
                     listOf(
                         SpaceStorageRow("RUN-ID", "Wanderung", 120_000_000L, SpaceStorageState.RUNNING),
-                        SpaceStorageRow("ENDED-ID", "Sommerfest", 860_000_000L, SpaceStorageState.ENDED),
+                        SpaceStorageRow(
+                            "ENDED-ID",
+                            "Sommerfest",
+                            860_000_000L,
+                            SpaceStorageState.ENDED,
+                            // Fest gewählt, damit das Datum im Golden stabil bleibt (15.03.2030, 12:00 UTC).
+                            deletionUntil = 1_899_806_400_000L,
+                        ),
                     ),
                 ),
             leftovers = Load.Ready(LeftoverSummary(files = 14, bytes = 52_000_000L)),
