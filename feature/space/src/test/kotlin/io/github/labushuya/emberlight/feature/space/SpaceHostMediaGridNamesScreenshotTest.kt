@@ -56,7 +56,7 @@ abstract class SpaceNamesScreenshotSupport : SpaceRunScreenshotSupport() {
             loaded = true,
             filter = MediaFilter.ALL,
             items =
-                listOf("Anna", "Maximilian", "Sophie", "Konstantin", "Jo", "Bärbel", "Lukas", "Christopher-Alexander")
+                listOf("Anna", "Maximilian", "Sophie", "Konstantin", "Jo", "Bärbel", "Lukas", "Maximilian-Konstantin")
                     .mapIndexed { index, name ->
                         HostMediaItem(
                             id = "name-$index",
