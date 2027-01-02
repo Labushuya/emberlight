@@ -93,6 +93,7 @@ internal fun SpacesScreen(
     val detail by detailViewModel.state.collectAsStateWithLifecycle()
     val live by viewModel.live.collectAsStateWithLifecycle()
     val purgeFailed by detailViewModel.failure.collectAsStateWithLifecycle()
+    val purgeRunning by detailViewModel.purgeInProgress.collectAsStateWithLifecycle()
     val problem by detailViewModel.problem.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -140,10 +141,10 @@ internal fun SpacesScreen(
                         onEdit = onEdit,
                         onDelete = { detailViewModel.delete(onDone = {}) },
                         onChangeRetention = { days -> detailViewModel.changeRetention(days) },
-                        onPurge = { detailViewModel.purge(onDone = {}) },
+                        onPurge = { detailViewModel.purge() },
+                        purgeRunning = purgeRunning,
                         onTemplate = onTemplate,
                         onExport = onExport,
-                        onRemove = { detailViewModel.removeFromList(onDone = {}) },
                         notificationsAllowed = detailViewModel.notificationsAllowed,
                         purgeFailed = purgeFailed,
                         confirmPurgeOnOpen = detailViewModel.confirmPurgeRequested,
@@ -399,16 +400,6 @@ private fun SpaceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // Gelöschte Spaces bleiben in der Liste mit dem Löschdatum (Paket 3.6c).
-                if (record.status == SpaceStatus.DELETED) {
-                    record.deletedAt?.let {
-                        Text(
-                            text = stringResource(R.string.space_deleted_at, formatDate(it)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 // Beendete Spaces zeigen das Löschdatum, sobald die Aufbewahrung läuft (Paket 3.6b).
                 if (record.status == SpaceStatus.ENDED && !record.purging) {
                     val until =

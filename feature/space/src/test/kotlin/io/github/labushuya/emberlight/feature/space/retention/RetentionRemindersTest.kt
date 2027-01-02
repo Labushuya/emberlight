@@ -10,7 +10,6 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.SpacesDatabase
 import io.github.labushuya.emberlight.share.space.management.SpaceCoverStore
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
-import io.github.labushuya.emberlight.share.space.retention.RemoveResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
 import io.github.labushuya.emberlight.share.space.retention.RetentionRepository
 import io.github.labushuya.emberlight.share.space.retention.RetentionRules
@@ -128,7 +127,7 @@ class RetentionRemindersTest {
         val result = runBlocking { reminders.purge(SpaceId.parse(ID)!!) }
 
         assertEquals(PurgeResult.Purged, result)
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
     }
 
     @Test
@@ -139,7 +138,7 @@ class RetentionRemindersTest {
         // Die Frist ist um. Die Löschung kommt vor der Erinnerung, für den gelöschten Space geht keine mehr.
         runBlocking { reminders.checkNow(endedAt + day) }
 
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
         assertEquals(0, shownNotifications())
     }
 
@@ -149,17 +148,6 @@ class RetentionRemindersTest {
 
         runBlocking { reminders.startupCatchUp() }
 
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
-    }
-
-    @Test
-    fun onlyDeletedSpacesCanBeRemovedFromTheList() {
-        insertEnded(ID, retentionDays = 1)
-        assertEquals(RemoveResult.NotDeleted, runBlocking { reminders.removeFromList(SpaceId.parse(ID)!!) })
-
-        runBlocking { reminders.purge(SpaceId.parse(ID)!!) }
-
-        assertEquals(RemoveResult.Removed, runBlocking { reminders.removeFromList(SpaceId.parse(ID)!!) })
         assertNull(runBlocking { database.spaces().find(ID) })
     }
 

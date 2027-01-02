@@ -24,12 +24,12 @@ internal object RetentionLog {
         Log.w(TAG, "Löschung fehlgeschlagen: space=${id.value}, ${failure.javaClass.name}, Versuch $attempt")
     }
 
-    /** Ein Aufräumen nach der Löschung ist gescheitert. Der nächste Start versucht es erneut. */
-    fun leftoversFailed(
+    /** Das Entfernen eines gelöschten Space ist gescheitert. Der nächste Start versucht es erneut. */
+    fun removalFailed(
         id: SpaceId,
         failure: Throwable,
     ) {
-        Log.w(TAG, "Aufräumen fehlgeschlagen: space=${id.value}, ${failure.javaClass.name}")
+        Log.w(TAG, "Entfernen fehlgeschlagen: space=${id.value}, ${failure.javaClass.name}")
     }
 
     /** Ein erfolgreicher Lauf setzt den Zähler des Space zurück. */

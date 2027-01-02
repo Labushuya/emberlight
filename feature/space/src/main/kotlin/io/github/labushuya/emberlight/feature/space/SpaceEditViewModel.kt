@@ -78,13 +78,13 @@ class SpaceEditViewModel
                 val existing = if (routeId != null) repository.find(spaceId) else null
                 saved = existing
                 val ceiling = repository.storageCeilingBytes()
-                // Vorlage (Paket 3.6c): nur ein beendeter oder gelöschter Space dient als Vorlage.
+                // Vorlage (Paket 3.6c): nur ein beendeter Space dient als Vorlage. Gelöschte Spaces gibt es nicht mehr (ADR 0021, Nachtrag 02.01.2027).
                 val source =
                     if (routeId == null) {
                         templateId
                             ?.let { SpaceId.parse(it) }
                             ?.let { repository.find(it) }
-                            ?.takeIf { it.status == SpaceStatus.ENDED || it.status == SpaceStatus.DELETED }
+                            ?.takeIf { it.status == SpaceStatus.ENDED }
                     } else {
                         null
                     }

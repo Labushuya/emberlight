@@ -327,8 +327,8 @@ data class SpaceEntity(
     /** Die Löschung läuft oder ist unterbrochen (Paket 3.6b, ADR 0021). Der Start des Prozesses setzt sie fort. */
     @ColumnInfo(name = "purging", defaultValue = "0") val purging: Boolean = false,
     /**
-     * Zeitpunkt der Löschung in UTC-Millisekunden (Paket 3.6c, ADR 0021). Gesetzt beim Übergang nach `DELETED`. Der Eintrag
-     * bleibt in der Liste, bis der Gastgeber ihn entfernt.
+     * Zeitpunkt der Löschung in UTC-Millisekunden (Paket 3.6c, ADR 0021). Gesetzt beim Übergang nach `DELETED`, der nur
+     * kurz gilt: danach ist der Eintrag ganz entfernt (ADR 0021, Nachtrag 02.01.2027). Abfragen für Liste und Detail lassen `DELETED` aus.
      */
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
 )
@@ -377,7 +377,7 @@ interface SpaceDao {
     @Query("SELECT id FROM space")
     suspend fun allIds(): List<String>
 
-    @Query("SELECT * FROM space WHERE id = :id")
+    @Query("SELECT * FROM space WHERE id = :id AND status != 'DELETED'")
     fun observe(id: String): Flow<SpaceEntity?>
 
     /** Der aktive Space, höchstens einer (Paket 3.3: nur ein aktiver Space gleichzeitig). */
@@ -390,7 +390,7 @@ interface SpaceDao {
     @Query("SELECT * FROM space WHERE status = 'ACTIVE'")
     suspend fun allActive(): List<SpaceEntity>
 
-    @Query("SELECT * FROM space ORDER BY created_at DESC, id")
+    @Query("SELECT * FROM space WHERE status != 'DELETED' ORDER BY created_at DESC, id")
     fun observeAll(): Flow<List<SpaceEntity>>
 
     @Query("DELETE FROM space WHERE id = :id")

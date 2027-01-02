@@ -7,6 +7,7 @@ import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceStatus
 import io.github.labushuya.emberlight.share.space.management.toSpaceRecord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
 
 /** Ergebnis einer Änderung der Frist. */
 sealed interface RetentionChange {
@@ -85,8 +86,11 @@ class RetentionRepository(
         spaces.setRemindedFor(id.value, plannedAt)
     }
 
-    /** Löscht einen beendeten Space (siehe [SpacePurge]). */
+    /** Löscht einen beendeten Space ganz (siehe [SpacePurge]). */
     suspend fun purge(id: SpaceId): PurgeResult = purge.purge(id)
+
+    /** Kennungen der Löschungen, die in diesem Prozess gerade laufen (für die Anzeige „Löschung unterbrochen“). */
+    val runningPurges: StateFlow<Set<String>> get() = purge.runningIds
 
     /**
      * Löscht alle beendeten Spaces, deren Aufbewahrung zu [now] abgelaufen ist (Paket 3.6c, ADR 0021). Gibt die gelöschten
@@ -112,9 +116,6 @@ class RetentionRepository(
         }
         return done
     }
-
-    /** Entfernt einen gelöschten Space aus der Liste, samt Titelbild (siehe [SpacePurge.remove]). */
-    suspend fun remove(id: SpaceId): RemoveResult = purge.remove(id)
 
     /** Setzt unterbrochene Löschungen beim Start fort. */
     suspend fun resumePurges(): Int = purge.resumeAll()

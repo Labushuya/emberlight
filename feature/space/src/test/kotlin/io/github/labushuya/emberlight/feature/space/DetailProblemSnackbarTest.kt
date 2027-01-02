@@ -47,22 +47,4 @@ class DetailProblemSnackbarTest {
             .onNodeWithText(context.getString(R.string.space_problem_retention_not_changed))
             .assertIsDisplayed()
     }
-
-    @Test
-    fun aRemoveThatIsRefusedNamesTheCondition() {
-        var problem by mutableStateOf<DetailProblem?>(null)
-        composeRule.setContent {
-            val hostState = remember { SnackbarHostState() }
-            EmberlightTheme {
-                SnackbarHost(hostState = hostState)
-            }
-            DetailProblemEffect(problem = problem, onConsume = { problem = null }, hostState = hostState)
-        }
-
-        composeRule.runOnIdle { problem = DetailProblem.REMOVE_NOT_DELETED }
-
-        composeRule
-            .onNodeWithText(context.getString(R.string.space_problem_remove_not_deleted))
-            .assertIsDisplayed()
-    }
 }

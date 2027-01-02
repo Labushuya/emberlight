@@ -9,13 +9,13 @@ import io.github.labushuya.emberlight.share.space.SpaceId
 import io.github.labushuya.emberlight.share.space.management.SpaceRecord
 import io.github.labushuya.emberlight.share.space.management.SpaceRepository
 import io.github.labushuya.emberlight.share.space.retention.PurgeResult
-import io.github.labushuya.emberlight.share.space.retention.RemoveResult
 import io.github.labushuya.emberlight.share.space.retention.RetentionChange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -34,9 +34,6 @@ enum class DetailProblem {
 
     /** Der Space gibt es nicht mehr. */
     NOT_FOUND,
-
-    /** Aus der Liste entfernen geht nur bei einem gelöschten Space. */
-    REMOVE_NOT_DELETED,
 }
 
 /** Zustand des Detail: der gewählte Space, sobald geladen. [record] ist `null`, wenn es ihn nicht (mehr) gibt. */
@@ -64,6 +61,11 @@ class SpaceDetailViewModel
         private val retention: RetentionReminders,
     ) : ViewModel() {
         private val selected = MutableStateFlow(savedStateHandle.get<String>(ARG_ID)?.let { SpaceId.parse(it) })
+
+        /** Der gewählte Space wird gerade in diesem Prozess gelöscht. Ein `purging`-Space, der hier fehlt, ist unterbrochen. */
+        val purgeInProgress: StateFlow<Boolean> =
+            combine(retention.runningPurges, selected) { ids, id -> id != null && ids.contains(id.value) }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
 
         /** Die Bestätigung „Jetzt löschen“ öffnet sich gleich, wenn die Route es verlangt (Benachrichtigung). */
         val confirmPurgeRequested: Boolean = savedStateHandle.get<Boolean>(ARG_CONFIRM_PURGE) ?: false
@@ -146,33 +148,18 @@ class SpaceDetailViewModel
             }
         }
 
-        /** Entfernt den gelöschten Space aus der Liste, samt Titelbild (Paket 3.6c). Danach [onDone]. */
-        fun removeFromList(onDone: () -> Unit) {
-            val id = selected.value ?: return
-            viewModelScope.launch {
-                when (retention.removeFromList(id)) {
-                    RemoveResult.Removed -> {
-                        selected.value = null
-                        onDone()
-                    }
-
-                    RemoveResult.NotDeleted -> {
-                        problemState.value = DetailProblem.REMOVE_NOT_DELETED
-                    }
-                }
-            }
-        }
-
-        /** Löscht den gewählten beendeten Space nach der Bestätigung. Danach [onDone]. Bei Fehler bleibt die Anzeige. */
-        fun purge(onDone: () -> Unit) {
+        /**
+         * Löscht den gewählten beendeten Space nach der Bestätigung, ganz (ADR 0021, Nachtrag 02.01.2027). Danach ist der
+         * Space nicht mehr da. Die Oberfläche verlässt das Detail von selbst, sobald der Eintrag fehlt. Bei Fehler bleibt die
+         * Anzeige mit „Löschung unterbrochen“ und dem erneuten Versuch.
+         */
+        fun purge() {
             val id = selected.value ?: return
             viewModelScope.launch {
                 try {
                     when (retention.purge(id)) {
                         PurgeResult.Purged -> {
                             purgeFailed.value = false
-                            // Der Eintrag bleibt als „Gelöscht“ in der Liste und im Detail (Paket 3.6c).
-                            onDone()
                         }
 
                         PurgeResult.NotEnded -> {

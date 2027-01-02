@@ -160,7 +160,7 @@ class RetentionRepositoryTest {
                 repository.purge(SpaceId(ID))
             },
         )
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
     }
 
     @Test
@@ -173,7 +173,7 @@ class RetentionRepositoryTest {
 
         val due = runBlocking { repository.purgeDue(now = endedAt + day) }
         assertEquals(listOf(SpaceId(ID)), due)
-        assertEquals("DELETED", runBlocking { database.spaces().find(ID) }?.status)
+        assertNull(runBlocking { database.spaces().find(ID) })
         assertEquals("ENDED", runBlocking { database.spaces().find(OTHER_ID) }?.status)
     }
 
@@ -194,12 +194,12 @@ class RetentionRepositoryTest {
     }
 
     @Test
-    fun aRemovedDeletedSpaceIsNoLongerInTheDatabase() {
+    fun aPurgedSpaceIsGoneFromTheDatabaseAndTheListDoesNotShowIt() {
         insertEnded(ID, retentionDays = 1)
         runBlocking { repository.purgeDue(now = endedAt + day) }
 
-        assertEquals(RemoveResult.Removed, runBlocking { repository.remove(SpaceId(ID)) })
         assertNull(runBlocking { database.spaces().find(ID) })
+        assertNull(runBlocking { repository.find(SpaceId(ID)) })
     }
 
     private fun insertEnded(

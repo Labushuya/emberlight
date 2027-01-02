@@ -47,7 +47,6 @@ class SpaceDetailPaneActionsTest {
                     onPurge = {},
                     onTemplate = {},
                     onExport = {},
-                    onRemove = {},
                 )
             }
         }
