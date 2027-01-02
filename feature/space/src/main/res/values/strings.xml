@@ -618,4 +618,9 @@
         <item quantity="one">%d is already in your gallery.</item>
         <item quantity="other">%d are already in your gallery.</item>
     </plurals>
+
+    <!-- Pausenhinweis des Gasts (ADR 0033, Nachtrag) -->
+    <string name="space_guest_pause_title">emberlight was paused</string>
+    <string name="space_guest_pause_text">Your phone paused emberlight. Transfers waited that long and are running again. While sending, keep the screen on or allow emberlight to run in the background.</string>
+    <string name="space_guest_pause_close">Got it</string>
 </resources>

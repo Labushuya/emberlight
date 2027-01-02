@@ -622,4 +622,9 @@
         <item quantity="one">%d liegt schon in deiner Galerie.</item>
         <item quantity="other">%d liegen schon in deiner Galerie.</item>
     </plurals>
+
+    <!-- Pausenhinweis des Gasts (ADR 0033, Nachtrag) -->
+    <string name="space_guest_pause_title">emberlight war angehalten</string>
+    <string name="space_guest_pause_text">Dein Handy hat emberlight angehalten. Übertragungen haben so lange gewartet und laufen jetzt weiter. Lass beim Senden das Display an oder erlaube emberlight, im Hintergrund zu laufen.</string>
+    <string name="space_guest_pause_close">Verstanden</string>
 </resources>

@@ -534,7 +534,7 @@ private fun bodyText(
     )
 
 /** Text der Hersteller-Anleitung. Honor und Huawei teilen sich den Text, unbekannte Hersteller die allgemeine Anleitung. */
-private fun oemTextRes(family: OemFamily): Int =
+internal fun oemTextRes(family: OemFamily): Int =
     when (family) {
         OemFamily.HONOR, OemFamily.HUAWEI -> R.string.space_setup_oem_honor
         OemFamily.XIAOMI -> R.string.space_setup_oem_xiaomi
