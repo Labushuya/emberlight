@@ -182,6 +182,47 @@ class SpaceRepositoryTest {
         }
 
     @Test
+    fun deleteOnlyRemovesDraftsAndRefusesAnEndedSpaceWithItsMedia() =
+        runBlocking {
+            val id = SpaceId.generate()
+            repository.create(id, settings(), null)
+            database.spaces().upsert(
+                SpaceEntity(
+                    id = id.value,
+                    name = "Beendet",
+                    colorIndex = 1,
+                    coverSha256 = null,
+                    lifetimePreset = "ONE_DAY",
+                    lifetimeUntil = null,
+                    retentionDays = 1,
+                    storageLimitBytes = 4L * 1024 * 1024 * 1024,
+                    status = "ENDED",
+                    createdAt = NOW,
+                    updatedAt = NOW,
+                    endedAt = NOW,
+                ),
+            )
+            database.media().insert(
+                MediaEntity(
+                    id = "medium-2",
+                    spaceId = id.value,
+                    sha256 = "1".repeat(64),
+                    mime = "image/jpeg",
+                    sizeBytes = 3,
+                    originalName = "b.jpg",
+                    uploaderId = "teilnehmer-1",
+                    createdAt = NOW,
+                    state = "READY",
+                ),
+            )
+
+            assertFalse(repository.delete(id))
+
+            assertEquals("ENDED", repository.find(id)?.status?.name)
+            assertEquals("medium-2", database.media().findById("medium-2")?.id)
+        }
+
+    @Test
     fun deleteOfAnUnknownSpaceReturnsFalse() =
         runBlocking {
             assertFalse(repository.delete(SpaceId.generate()))
