@@ -162,7 +162,7 @@ class SpaceDetailViewModel
                             purgeFailed.value = false
                         }
 
-                        PurgeResult.NotEnded -> {
+                        PurgeResult.NotEnded, PurgeResult.Busy -> {
                             purgeFailed.value = true
                         }
                     }

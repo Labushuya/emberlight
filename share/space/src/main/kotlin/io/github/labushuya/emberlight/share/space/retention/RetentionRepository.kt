@@ -104,9 +104,12 @@ class RetentionRepository(
         val stuck = spaces.allPurging().map { SpaceId(it.id) }
         for (id in (stuck + plan(now).purgeDue).distinct()) {
             try {
-                purge.purge(id)
-                RetentionLog.purgeSucceeded(id)
-                done += id
+                // Busy: eine laufende Übernahme. Dieser Space wartet auf den nächsten Lauf, die übrigen laufen weiter (ADR 0021, S2).
+                val result = purge.purgeWhenNotExporting(id)
+                if (result == PurgeResult.Purged) {
+                    RetentionLog.purgeSucceeded(id)
+                    done += id
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failed: Exception) {
@@ -116,6 +119,32 @@ class RetentionRepository(
         }
         return done
     }
+
+    /**
+     * Verlängert einen abgelaufenen Space einmal um einen Tag ab [now] und merkt die Warnung zu diesem neuen Ende als gesendet.
+     * Liefert die Erinnerung zum neuen Ende, oder `null`, wenn die Verlängerung nicht (mehr) gilt. Die Warnung ist damit immer
+     * vermerkt, auch ohne Berechtigung: Ein späterer Ablauf löscht dann ohne zweite Verlängerung (ADR 0021, S1).
+     */
+    suspend fun extendExpired(
+        id: SpaceId,
+        now: Long,
+    ): RetentionReminder? =
+        database.withTransaction {
+            val row = spaces.find(id.value) ?: return@withTransaction null
+            if (row.status != SpaceStatus.ENDED.name || row.purging) return@withTransaction null
+            val record = row.toSpaceRecord()
+            val expired = RetentionReminderPlanner.purgeAt(record) ?: return@withTransaction null
+            if (expired > now) return@withTransaction null
+            val before = RetentionReminderPlanner.reminderOf(record) ?: return@withTransaction null
+            if (before.kind == RetentionReminderKind.SOFORT || record.retentionRemindedFor == before.plannedAt) {
+                return@withTransaction null
+            }
+            spaces.setRetentionUntil(id.value, RetentionRules.extendedAfterExpiry(now), now)
+            val extended = spaces.find(id.value)?.toSpaceRecord() ?: return@withTransaction null
+            val reminder = RetentionReminderPlanner.reminderOf(extended) ?: return@withTransaction null
+            spaces.setRemindedFor(id.value, reminder.plannedAt)
+            reminder
+        }
 
     /** Setzt unterbrochene Löschungen beim Start fort. */
     suspend fun resumePurges(): Int = purge.resumeAll()

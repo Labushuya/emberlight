@@ -30,6 +30,11 @@ data class RetentionPlan(
     val nextCheckAt: Long?,
     /** Beendete Spaces, deren Aufbewahrung abgelaufen ist und die jetzt gelöscht werden (Paket 3.6c, ADR 0021). */
     val purgeDue: List<SpaceId>,
+    /**
+     * Beendete Spaces, deren Frist abgelaufen ist, ohne dass die Warnung dazu gesendet wurde. Sie werden einmal verlängert und
+     * gewarnt, statt ohne Vorwarnung gelöscht zu werden (ADR 0021, Nachtrag 02.01.2027 Teil 3).
+     */
+    val extendDue: List<SpaceId> = emptyList(),
 )
 
 /**
@@ -44,11 +49,19 @@ object RetentionReminderPlanner {
         val due = mutableListOf<RetentionReminder>()
         val later = mutableListOf<Long>()
         val purgeDue = mutableListOf<SpaceId>()
+        val extendDue = mutableListOf<SpaceId>()
         for (space in spaces) {
             val until = purgeAt(space)
             if (until != null && until <= now) {
-                // Ein Space, dessen Aufbewahrung abgelaufen ist, wird gelöscht und bekommt keine Erinnerung mehr.
-                purgeDue += space.id
+                // Abgelaufen: gelöscht wird nur, wenn die Warnung dazu schon gesendet oder „sofort“ bestätigt ist. Sonst
+                // wird einmal verlängert und gewarnt (ADR 0021, Nachtrag 02.01.2027 Teil 3).
+                val reminder = reminderOf(space)
+                val warned = reminder != null && space.retentionRemindedFor == reminder.plannedAt
+                if (reminder == null || reminder.kind == RetentionReminderKind.SOFORT || warned) {
+                    purgeDue += space.id
+                } else {
+                    extendDue += space.id
+                }
                 continue
             }
             if (until != null) later += until
@@ -59,7 +72,7 @@ object RetentionReminderPlanner {
                 later += reminder.plannedAt
             }
         }
-        return RetentionPlan(due = due, nextCheckAt = later.minOrNull(), purgeDue = purgeDue)
+        return RetentionPlan(due = due, nextCheckAt = later.minOrNull(), purgeDue = purgeDue, extendDue = extendDue)
     }
 
     /**
