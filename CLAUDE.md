@@ -71,7 +71,7 @@ Modular aufbauen, damit Galerie und Sharing unabhängig wachsen:
 - Paket-PRs werden bei grüner CI gemergt (Freigabe der Nutzerin bzw. des Nutzers vom 21.10.2026).
 - Endtest durch die Nutzerin bzw. den Nutzer beim Vorab-Release (Testkatalog in `docs/TESTKATALOG-M3.md`).
 - Gerätetests durch Agenten, wenn das Gerät angeschlossen ist.
-- Gradle-Temp für Agenten einheitlich `C:/Users/Christopher/AppData/Local/Temp/emberlight-work/gradle-tmp` (`GRADLE_OPTS=-Djava.io.tmpdir=…`), vermeidet viele Daemons.
+- Gradle-Temp für Agenten einheitlich `<LOCALAPPDATA>/Temp/emberlight-work/gradle-tmp` (`LOCALAPPDATA` ist die Windows-Umgebungsvariable des Benutzerprofils) (`GRADLE_OPTS=-Djava.io.tmpdir=…`), vermeidet viele Daemons.
 
 ## Meilensteine
 

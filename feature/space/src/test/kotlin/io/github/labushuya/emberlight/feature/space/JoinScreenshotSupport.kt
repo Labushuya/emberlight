@@ -115,7 +115,7 @@ abstract class JoinScreenshotSupport {
                     listOf(
                         item("a", uploader = "Ben"),
                         item("b", type = "video/mp4", mine = true),
-                        item("c", uploader = "Christopher-Alexander", removed = true),
+                        item("c", uploader = "Maximilian-Friedemann", removed = true),
                         item("d", uploader = null),
                     ),
                     loaded = true,
